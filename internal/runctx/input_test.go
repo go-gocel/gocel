@@ -1,0 +1,172 @@
+package runctx
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	contract "github.com/go-gocel/gocel/contract"
+	"github.com/go-gocel/gocel/internal/channel"
+	"github.com/go-gocel/gocel/internal/state"
+	"github.com/go-gocel/gocel/protocol"
+)
+
+// observed captures what the "human" saw while the run awaited input.
+type observed struct {
+	phase     contract.Phase
+	pending   bool
+	requestID string
+}
+
+// TestRequestInputRecordsPendingAndFlipsPhase pins HITL as a run STATE: while
+// the run waits for a human, Phase() is awaiting-input and the pending request
+// is recorded authoritatively in the State port (not only on a droppable
+// frame); once the reply arrives the run is running again and the record is
+// gone.
+//
+// TestRequestInputRecordsPendingAndFlipsPhase 把 HITL 钉为运行状态：运行时等待
+// 人类期间 Phase() 为 awaiting-input，待决请求权威记录在 State 端口（而非仅在可丢
+// 帧上）；应答到达后运行回到 running，记录已清。
+func TestRequestInputRecordsPendingAndFlipsPhase(t *testing.T) {
+	state := state.New()
+	ch := channel.New()
+	env := New("s", "inv", "agent", nil, state, ch, nil)
+
+	if got := env.Phase(); got != contract.PhaseRunning {
+		t.Fatalf("initial phase = %q, want running", got)
+	}
+
+	seen := make(chan observed, 1)
+	go func() {
+		for ev := range ch.Events(context.Background()) {
+			if ev.Kind != protocol.FrameMark || ev.Mark != protocol.MarkInterrupt {
+				continue
+			}
+			_, pending := state.Get(protocol.PendingInputStateKey(ev.RequestID))
+			seen <- observed{phase: env.Phase(), pending: pending, requestID: ev.RequestID}
+			_ = ch.Send(context.Background(), protocol.Inbound{
+				ReplyTo: ev.RequestID,
+				Kind:    protocol.InboundApproval,
+				Content: "approve",
+			})
+			return
+		}
+	}()
+
+	in, err := env.RequestInput(context.Background(), protocol.PendingInput{
+		Kind:   protocol.InputKindApproval,
+		Prompt: "approve tool call",
+	})
+	if err != nil {
+		t.Fatalf("RequestInput: %v", err)
+	}
+	if in.Content != "approve" {
+		t.Fatalf("input content = %q, want approve", in.Content)
+	}
+
+	obs := <-seen
+	if obs.phase != contract.PhaseAwaitingInput {
+		t.Fatalf("phase while waiting = %q, want awaiting-input", obs.phase)
+	}
+	if !obs.pending {
+		t.Fatal("pending request was not recorded authoritatively during the wait")
+	}
+	if got := env.Phase(); got != contract.PhaseRunning {
+		t.Fatalf("phase after reply = %q, want running", got)
+	}
+	if _, ok := state.Get(protocol.PendingInputStateKey(obs.requestID)); ok {
+		t.Fatal("pending record must be cleared once the reply arrives")
+	}
+}
+
+// TestRequestInputExposesPendingOnContext pins that a caller holding the run
+// context — the session's Run handle — can read the request the run is parked
+// on, so it can answer it. It is the in-process handle of the authoritative
+// State record.
+//
+// TestRequestInputExposesPendingOnContext 钉住：持有运行上下文的调用方——会话的
+// Run 句柄——能读到运行停驻于其上的请求，从而作答。它是权威 State 记录的进程内
+// 句柄。
+func TestRequestInputExposesPendingOnContext(t *testing.T) {
+	state := state.New()
+	ch := channel.New()
+	env := New("s", "inv", "agent", nil, state, ch, nil)
+
+	if _, ok := env.Pending(); ok {
+		t.Fatal("no pending request before RequestInput")
+	}
+
+	released := make(chan struct{})
+	go func() {
+		for ev := range ch.Events(context.Background()) {
+			if ev.Kind != protocol.FrameMark || ev.Mark != protocol.MarkInterrupt {
+				continue
+			}
+			if _, ok := env.Pending(); !ok {
+				t.Errorf("Pending() must report the request while the run awaits input")
+			}
+			close(released)
+			_ = ch.Send(context.Background(), protocol.Inbound{ReplyTo: ev.RequestID, Kind: protocol.InboundApproval, Content: "approve"})
+			return
+		}
+	}()
+
+	if _, err := env.RequestInput(context.Background(), protocol.PendingInput{Kind: protocol.InputKindApproval, Tool: "shell"}); err != nil {
+		t.Fatalf("RequestInput: %v", err)
+	}
+	<-released
+	if got, ok := env.Pending(); ok {
+		t.Fatalf("Pending() after reply = %+v, want none", got)
+	}
+}
+
+// TestRequestInputWithoutChannelFailsClosed pins that an approval with no
+// channel to reach a human is unavailable, not silently allowed.
+//
+// TestRequestInputWithoutChannelFailsClosed 钉住：无法抵达人类的审批是「不可用」，
+// 而非静默放行。
+func TestRequestInputWithoutChannelFailsClosed(t *testing.T) {
+	env := New("s", "inv", "agent", nil, nil, nil, nil)
+	_, err := env.RequestInput(context.Background(), protocol.PendingInput{Kind: protocol.InputKindApproval})
+	if !errors.Is(err, contract.ErrInputUnavailable) {
+		t.Fatalf("err = %v, want ErrInputUnavailable", err)
+	}
+}
+
+// recordingResolver is a fake InputResolver pinning that the port is the
+// strategy seam RequestInput delegates to.
+type recordingResolver struct {
+	got protocol.PendingInput
+	in  protocol.Inbound
+	err error
+}
+
+func (r *recordingResolver) ResolveInput(_ context.Context, _ contract.RunContext, req protocol.PendingInput) (protocol.Inbound, error) {
+	r.got = req
+	return r.in, r.err
+}
+
+// TestRequestInputDelegatesToResolver pins the pluggable strategy port: the
+// in-process resolver is only the default; a host strategy is used instead.
+//
+// TestRequestInputDelegatesToResolver 钉住可插拔策略端口：进程内求解器只是默认；
+// 宿主策略会被改用。
+func TestRequestInputDelegatesToResolver(t *testing.T) {
+	res := &recordingResolver{in: protocol.Inbound{Content: "allow"}}
+	env := New("s", "inv", "agent", nil, state.New(), channel.New(), nil,
+		WithInputResolver(res))
+
+	in, err := env.RequestInput(context.Background(), protocol.PendingInput{Kind: protocol.InputKindApproval, Prompt: "p"})
+	if err != nil {
+		t.Fatalf("RequestInput: %v", err)
+	}
+	if in.Content != "allow" {
+		t.Fatalf("input = %q, want allow", in.Content)
+	}
+	if res.got.Prompt != "p" || res.got.RunPath != "agent" {
+		t.Fatalf("resolver got %+v, want the request with run path stamped", res.got)
+	}
+	if res.got.RequestID == "" {
+		t.Fatal("RequestInput must mint a request id before delegating")
+	}
+}

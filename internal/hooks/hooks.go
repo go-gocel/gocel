@@ -1,0 +1,137 @@
+package hooks
+
+import (
+	"context"
+	"sync"
+
+	contract "github.com/go-gocel/gocel/contract"
+	"github.com/go-gocel/gocel/internal/stepindex"
+	"github.com/go-gocel/gocel/protocol"
+)
+
+// ── Interceptor set storage ─────────────────────────────────────────────
+
+type hookEntry[T any] struct {
+	id uint64
+	fn T
+}
+
+// hookSet is a concurrency-safe, snapshot-firing callback list. Registration
+// order is onion order: first registered fires first / sits outermost.
+//
+// hookSet 是并发安全、快照触发的回调列表。注册顺序即洋葱顺序：先注册先触发/
+// 居外层。
+type hookSet[T any] struct {
+	mu      sync.RWMutex
+	entries []hookEntry[T]
+	nextID  uint64
+}
+
+func (s *hookSet[T]) add(fn T) func() {
+	s.mu.Lock()
+	s.nextID++
+	id := s.nextID
+	s.entries = append(s.entries, hookEntry[T]{id: id, fn: fn})
+	s.mu.Unlock()
+	return func() { s.remove(id) }
+}
+
+func (s *hookSet[T]) remove(id uint64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.entries {
+		if s.entries[i].id == id {
+			s.entries = append(s.entries[:i], s.entries[i+1:]...)
+			return
+		}
+	}
+}
+
+func (s *hookSet[T]) snapshot() []T {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]T, 0, len(s.entries))
+	for _, e := range s.entries {
+		out = append(out, e.fn)
+	}
+	return out
+}
+
+// Hooks is the concrete interceptor collection used by the Executor. It
+// implements contract.Registrar, so the mechanism lives entirely inside this
+// package and the rest of the tree sees it only as contract.Registrar.
+//
+// Hooks 是 Executor 使用的具体拦截器集合。它实现 contract.Registrar，使机制完全留在
+// 本包，树中其余部分只以 contract.Registrar 看见它。
+type Hooks struct {
+	interceptors hookSet[contract.Interceptor]
+}
+
+// NewHooks creates an empty interceptor collection.
+//
+// NewHooks 创建空拦截器集合。
+func New() *Hooks { return &Hooks{} }
+
+// is the hook-collection capability an Executor consumes:
+// registration (Registrar) plus the ordered snapshot the model/tool dispatch
+// reads. It is declared at the consumer — the executor — as an unexported
+// need; *Hooks is the in-tree implementation.
+//
+// interceptorRegistry 是 Executor 消费的钩子集合能力：注册（Registrar）加上
+// 模型/工具派发读取的有序快照。它声明在消费侧（executor）以非导出需求的形式
+// 表达；*Hooks 是树内实现。
+type Registry interface {
+	contract.Registrar
+	Interceptors() []contract.Interceptor
+}
+
+var _ contract.Registrar = (*Hooks)(nil)
+
+// correlation reads run/step identity from the explicit runCtx and the step
+// cursor in ctx (-1 outside a step loop). The agent name is the last segment
+// of the run path (a root run's path equals its agent name).
+//
+// correlation 从显式 runCtx 读取运行/步身份，步骤序号取自 ctx 的步骤游标
+// （step 循环外为 -1）。agent 名是 run path 的末段（根运行的 path 等于其
+// agent 名）。
+func correlation(ctx context.Context, runCtx contract.RunContext) (invocationID, agentName string, stepIndex int) {
+	stepIndex = -1
+	if runCtx != nil {
+		invocationID = runCtx.Invocation()
+		agentName = protocol.AgentNameFromRunPath(runCtx.RunPath())
+	}
+	if n, ok := stepindex.FromContext(ctx); ok {
+		stepIndex = n
+	}
+	return invocationID, agentName, stepIndex
+}
+
+// ── Registration (contract.Registrar) ───────────────────────────────────────
+
+func (h *Hooks) OnInterceptor(fn contract.Interceptor) func() {
+	return h.interceptors.add(fn)
+}
+
+// Interceptors returns the current interceptor snapshot, in onion order: the
+// first registered is outermost.
+//
+// Interceptors 返回当前拦截器快照，按洋葱顺序：先注册者居最外层。
+func (h *Hooks) Interceptors() []contract.Interceptor {
+	if h == nil {
+		return nil
+	}
+	return h.interceptors.snapshot()
+}
+
+// StampCall stamps a Call envelope with the run/step identity before the
+// interceptor chain fires, so an interceptor reads identity instead of
+// reconstructing it.
+//
+// StampCall 在拦截器链触发前把运行/步身份盖上 Call 信封，使拦截器读取身份而非
+// 重建。
+func StampCall(ctx context.Context, runCtx contract.RunContext, call *contract.Call) {
+	if call == nil {
+		return
+	}
+	call.InvocationID, call.AgentName, call.StepIndex = correlation(ctx, runCtx)
+}
