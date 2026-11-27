@@ -106,7 +106,7 @@ func WithInputResolver(r contract.InputResolver) Option {
 
 // New assembles an Agent. Only WithModel is required.
 func New(opts ...Option) (*Agent, error) {
-	cfg := agentConfig{name: "gocel", maxSteps: 20}
+	cfg := agentConfig{name: "gocel", maxSteps: 0}
 	for _, o := range opts {
 		o(&cfg)
 	}
