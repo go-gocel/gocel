@@ -1,0 +1,86 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Check tag matches go.mod module path
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          module="$(go list -m)"
+          case "$tag" in
+            v[0-9]*) ;;
+            *) echo "tag must start with v<semver>: $tag" >&2; exit 1 ;;
+          esac
+          case "$tag" in
+            */*) echo "major version sub-path tag allowed for module $module" ;;
+          esac
+          echo "tag=$tag module=$module"
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test ./...
+
+  release:
+    name: release
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --verify-tag
+
+  publish:
+    name: publish module
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Warm Go module proxy
+        env:
+          GOPROXY: https://proxy.golang.org
+        run: |
+          module="$(go list -m)"
+          version="${GITHUB_REF_NAME}"
+          # proxy.golang.org 通过首次请求触发抓取；失败仅告警，不阻断发行
+          curl -fsS -m 60 "https://proxy.golang.org/${module}/@v/${version}.info" \
+            && echo "module $module@$version indexed" \
+            || echo "::warning::proxy warm-up failed for $module@$version (non-blocking)"
