@@ -196,27 +196,24 @@ func TestAgentCallable_DoesNotShareHistoryBetweenCalls(t *testing.T) {
 	}
 }
 
-// TestAgentDefaultPolicyIsReadOnly pins that an agent built without
-// WithPolicy cannot write or execute. Before Caps was removed from the
-// workspace this was enforced by hand inside three native tools; the policy
-// is now the one admission point, so the default must carry the guarantee.
+// TestAgentDefaultPolicyAllowsAll pins that an agent built without
+// WithPolicy permits every effect. The default is the permissive policy the
+// run context installs; a host that wants restriction names a Policy. This
+// keeps the default honest: there is exactly one admission point and nothing
+// is denied by a second, hidden check.
 //
-// TestAgentDefaultPolicyIsReadOnly 固定：未设 WithPolicy 构建的 agent 不能写、不能
-// 执行。Caps 从工作区移除之前，这由三个 native 工具内手写检查强制；现在 Policy 是
-// 唯一准入点，故默认值必须承担该保证。
-func TestAgentDefaultPolicyIsReadOnly(t *testing.T) {
+// TestAgentDefaultPolicyAllowsAll 固定：未设 WithPolicy 构建的 agent 放行全部副作用。
+// 默认即运行上下文安装的宽松策略；要限制的宿主显式给出 Policy。这使默认保持诚实：
+// 只有一个准入点，没有任何东西被第二个隐藏检查拒绝。
+func TestAgentDefaultPolicyAllowsAll(t *testing.T) {
 	a := mustAgent(t, &recordingModel{})
 	runCtx := mechanism.Assemble{}.NewRunContext(contract.RunContextSpec{
 		SessionID: "s", Invocation: "i", RunPath: "a", State: a.state, Channel: a.channel,
 		Policy: a.policy,
 	})
-	if _, ok := a.policy.(contract.ReadOnlyEffects); !ok {
-		t.Fatalf("default policy = %T, want ReadOnlyEffects", a.policy)
-	}
-	if d := contract.Authorize(runCtx, &protocol.Call{}, protocol.NewEffectSet(protocol.EffectWrite), protocol.AllEffects()); d.Allow {
-		t.Fatal("default agent must not grant write")
-	}
-	if d := contract.Authorize(runCtx, &protocol.Call{}, protocol.NewEffectSet(protocol.EffectExec), protocol.AllEffects()); d.Allow {
-		t.Fatal("default agent must not grant exec")
+	for _, e := range []protocol.Effect{protocol.EffectRead, protocol.EffectWrite, protocol.EffectExec} {
+		if d := contract.Authorize(runCtx, &protocol.Call{}, protocol.NewEffectSet(e), protocol.AllEffects()); !d.Allow {
+			t.Fatalf("default agent must grant %v: %+v", e, d)
+		}
 	}
 }

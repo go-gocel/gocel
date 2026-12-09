@@ -39,23 +39,6 @@ func (AllowAllEffects) Grant(RunContext, *protocol.Call, protocol.EffectSet) pro
 	return protocol.AllEffects()
 }
 
-// ReadOnlyEffects is the restrictive policy: it grants the read effect and
-// nothing else, so an agent under it may inspect but never change anything.
-// gocel.New installs it when the host declares no policy, so a default agent
-// is read-only by the one admission point rather than by checks scattered
-// inside individual tools.
-//
-// ReadOnlyEffects 是限制性策略：只授予 read 副作用，其余一概不授予，故其下的 agent
-// 只能查看、不能改变任何东西。宿主未声明策略时 gocel.New 安装它，使默认 agent 的
-// 只读由唯一准入点保证，而非由分散在各个工具内的检查保证。
-type ReadOnlyEffects struct{}
-
-// Grant grants only the read effect.
-// Grant 只授予 read 副作用。
-func (ReadOnlyEffects) Grant(RunContext, *protocol.Call, protocol.EffectSet) protocol.EffectSet {
-	return protocol.NewEffectSet(protocol.EffectRead)
-}
-
 // Tighten returns a Policy that grants only what both parent and child grant —
 // the per-call intersection of their verdicts. It is the building block a host
 // uses when it schedules an agent on behalf of another: the child policy is

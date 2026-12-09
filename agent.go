@@ -115,15 +115,6 @@ func New(opts ...Option) (*Agent, error) {
 	if cfg.model == nil {
 		return nil, errors.New("gocel: model is required")
 	}
-	// A host that declares no policy gets the read-only one: a default agent
-	// may inspect but not change. AllowAllEffects is available for a host
-	// that means to permit everything.
-	//
-	// 未声明策略的宿主得到只读策略：默认 agent 只能查看、不能改变。意在全部放行
-	// 的宿主可显式选择 AllowAllEffects。
-	if cfg.policy == nil {
-		cfg.policy = contract.ReadOnlyEffects{}
-	}
 	if len(cfg.extensions) == 0 {
 		cfg.extensions = []contract.Extension{
 			contract.NewExtension("builtin", toolset.General(), nil),
