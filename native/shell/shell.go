@@ -375,9 +375,6 @@ func resolveTimeout(declared string, cfg *config) (time.Duration, error) {
 }
 
 func terminalWithConfig(ctx context.Context, env contract.RunContext, args terminalArgs, cfg *config) (string, error) {
-	if env != nil && env.Workspace() != nil && !env.Workspace().Caps().Exec {
-		return "", fmt.Errorf("%w: terminal", contract.ErrCapability)
-	}
 
 	wd := "."
 	if env != nil && env.Workspace() != nil {

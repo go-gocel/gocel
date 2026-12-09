@@ -11,21 +11,17 @@ import (
 )
 
 type config struct {
-	caps        contract.Caps
 	containment contract.Containment
 	execDir     string
 }
 
 // Option configures Open. The zero construction (no options) is the strictest
-// tier: read-only + ContainRoot.
+// path tier: ContainRoot. What the agent may do to the files is the policy's
+// decision (contract.Policy), not the workspace's.
 //
-// Option 配置 Open。零构造（无选项）是最严档：只读 + ContainRoot。
+// Option 配置 Open。零构造（无选项）是最严路径档：ContainRoot。agent 能对文件做
+// 什么由策略决定（contract.Policy），而非工作区。
 type Option func(*config)
-
-// WithCaps sets the file-capability projection.
-//
-// WithCaps 设置文件能力投影。
-func WithCaps(c contract.Caps) Option { return func(cfg *config) { cfg.caps = c } }
 
 // WithContainment sets the path-containment policy.
 //
@@ -38,16 +34,15 @@ func WithContainment(c contract.Containment) Option { return func(cfg *config) {
 // WithExecDir 设置默认执行目录（shell cwd）。相对值相对 root 解析。
 func WithExecDir(dir string) Option { return func(cfg *config) { cfg.execDir = dir } }
 
-// Workspace is an immutable path and capability projection. Once Open
-// returns, its values never change; a session that widens permission opens a
-// new workspace for the next turn.
+// Workspace is an immutable path projection. Once Open returns, its values
+// never change; a session that widens containment opens a new workspace for
+// the next turn.
 //
-// Workspace 是不可变的路径与能力投影。Open 返回后取值不变；放宽权限的会话
-// 为下一轮打开新工作区。
+// Workspace 是不可变的路径投影。Open 返回后取值不变；放宽越界策略的会话为
+// 下一轮打开新工作区。
 type Workspace struct {
 	root        string // absolute, cleaned
 	realRoot    string // root with symlinks resolved
-	caps        contract.Caps
 	containment contract.Containment
 	execDir     string
 	readFS      fs.FS
@@ -56,14 +51,12 @@ type Workspace struct {
 var _ contract.Workspace = (*Workspace)(nil)
 
 // Open creates a workspace rooted at root. The root must exist and be a
-// directory; no options yields the strictest tier (read-only + ContainRoot).
-// Read-only is enforced: the write, edit and terminal tools refuse to run
-// under it. A host that wants the agent to change files or run commands asks
-// for it explicitly: Open(dir, WithCaps(Caps{Read: true, Write: true, Exec: true})).
+// directory; no options yields the strictest path tier (ContainRoot). Whether
+// the agent may read, write or execute is decided by its Policy at the single
+// admission point, not here.
 //
-// Open 创建以 root 为根的工作区。root 必须存在且为目录；无选项即最严档
-// （只读 + ContainRoot）。只读是被强制的：write、edit、terminal 工具在此之下拒绍运行。
-// 要让 agent 改文件或跑命令的宿主必须显式声明：Open(dir, WithCaps(Caps{Read: true, Write: true, Exec: true}))。
+// Open 创建以 root 为根的工作区。root 必须存在且为目录；无选项即最严路径档
+// （ContainRoot）。agent 能否读、写、执行由其 Policy 在唯一准入点决定，而非在此。
 func Open(root string, opts ...Option) (*Workspace, error) {
 	if strings.TrimSpace(root) == "" {
 		return nil, errors.New("workspace: root must not be empty")
@@ -85,7 +78,7 @@ func Open(root string, opts ...Option) (*Workspace, error) {
 		return nil, err
 	}
 
-	cfg := config{caps: contract.Caps{Read: true}}
+	cfg := config{}
 	for _, opt := range opts {
 		opt(&cfg)
 	}
@@ -93,7 +86,6 @@ func Open(root string, opts ...Option) (*Workspace, error) {
 	w := &Workspace{
 		root:        abs,
 		realRoot:    filepath.Clean(realRoot),
-		caps:        cfg.caps,
 		containment: cfg.containment,
 		execDir:     abs,
 	}
@@ -112,11 +104,6 @@ func Open(root string, opts ...Option) (*Workspace, error) {
 //
 // Root 返回绝对、清理后的工作区根。
 func (w *Workspace) Root() string { return w.root }
-
-// Caps returns the workspace's file-capability projection.
-//
-// Caps 返回工作区的文件能力投影。
-func (w *Workspace) Caps() contract.Caps { return w.caps }
 
 // Containment returns the workspace's path-containment policy.
 //
@@ -184,17 +171,15 @@ func (w *Workspace) ReadFS() fs.FS {
 	return w.readFS
 }
 
-// WriteFile writes data to rel, gated by the Write capability and resolved
-// (and thus containment-checked) first.
+// WriteFile writes data to rel, resolved (and thus containment-checked)
+// first. Admission is the caller's: the engine authorizes the write effect
+// before a tool reaches here.
 //
-// WriteFile 将 data 写入 rel，先受 Write 能力门控并 Resolve（因而经过越界
-// 校验）。
+// WriteFile 将 data 写入 rel，先 Resolve（因而经过越界校验）。准入归调用方：
+// 引擎在工具抵达此处之前已授权 write 副作用。
 func (w *Workspace) WriteFile(rel string, data []byte, perm fs.FileMode) error {
 	if w == nil {
 		return errors.New("workspace: nil workspace")
-	}
-	if !w.caps.Write {
-		return contract.ErrCapability
 	}
 	abs, err := w.Resolve(rel)
 	if err != nil {
@@ -266,9 +251,6 @@ type resolveFS struct{ w *Workspace }
 // Open implements fs.FS.
 // Open 实现 fs.FS。
 func (r *resolveFS) Open(name string) (fs.File, error) {
-	if !r.w.caps.Read {
-		return nil, contract.ErrCapability
-	}
 	if !fs.ValidPath(name) {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
 	}

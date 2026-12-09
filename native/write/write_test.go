@@ -3,14 +3,12 @@ package write
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
-	"github.com/go-gocel/gocel/builtin/workspace"
 	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/protocol"
 	"github.com/go-gocel/gocel/toolutil"
@@ -48,24 +46,6 @@ func (c *capRunContext) Pending() (protocol.PendingInput, bool) {
 func (c *capRunContext) Emit(_ context.Context, ev *protocol.Frame) bool { return true }
 
 var _ contract.RunContext = (*capRunContext)(nil)
-
-// TestWriteFile_RejectsWithoutWriteCaps proves the Write capability is checked
-// at the tool entry: a workspace with Write=false must refuse the write.
-func TestWriteFile_RejectsWithoutWriteCaps(t *testing.T) {
-	ws, err := workspace.Open(t.TempDir(), workspace.WithCaps(contract.Caps{Read: true, Write: false, Exec: false}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	env := &capRunContext{ws: ws}
-	wt := newWriteTool()
-	_, err = wt.Run(context.Background(), env, makeArgs(map[string]any{"path": "f.txt", "content": "x"}))
-	if err == nil {
-		t.Fatal("write with Write=false must be rejected")
-	}
-	if !errors.Is(err, contract.ErrCapability) {
-		t.Fatalf("err = %v, want contract.ErrCapability", err)
-	}
-}
 
 // newWriteTool resolves the standard-API tool instance.
 func newWriteTool() contract.Callable { return Tools()[0] }

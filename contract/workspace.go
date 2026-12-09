@@ -5,16 +5,6 @@ import (
 	"io/fs"
 )
 
-// Caps is the workspace file-capability projection: read, write and execute
-// permissions the session derives from its own policy.
-//
-// Caps 是工作区文件能力投影：读、写、执行权限，由会话据自身策略派生。
-type Caps struct {
-	Read  bool
-	Write bool
-	Exec  bool
-}
-
 // Containment is the path-containment policy of a workspace.
 //
 // Containment 是工作区的路径越界策略。
@@ -29,12 +19,12 @@ const (
 	ContainNone
 )
 
-// Workspace is the single, immutable source of root, path-resolution and
-// capability facts bound to one turn. It is the port every workspace
+// Workspace is the single, immutable source of root and path-resolution facts
+// bound to one turn. It is the port every workspace
 // implementation satisfies: the default one in builtin/workspace, and any
 // other a host supplies.
 //
-// Workspace 是一次 turn 绑定的根、路径解析与能力事实的单一不可变来源。
+// Workspace 是一次 turn 绑定的根与路径解析的单一不可变来源。
 // 它是每个工作区实现都满足的端口：builtin/workspace 中的默认实现，以及宿主
 // 提供的任何其他实现。
 type Workspace interface {
@@ -51,10 +41,6 @@ type Workspace interface {
 	// ExecDir 返回 shell 命令的默认目录。
 	ExecDir() string
 
-	// Caps returns the workspace file-capability projection.
-	// Caps 返回工作区的文件能力投影。
-	Caps() Caps
-
 	// Containment returns the workspace path-containment policy.
 	// Containment 返回工作区的路径越界策略。
 	Containment() Containment
@@ -63,8 +49,9 @@ type Workspace interface {
 	// Contains 报告 p 归一后是否落在 root 内。
 	Contains(p string) bool
 
-	// ReadFS returns a read-only filesystem view gated by the Read capability.
-	// ReadFS 返回受 Read 能力门控的只读文件系统视图。
+	// ReadFS returns a read-only filesystem view resolved through the
+	// workspace's containment policy.
+	// ReadFS 返回经工作区越界策略解析的只读文件系统视图。
 	ReadFS() fs.FS
 }
 
@@ -72,8 +59,3 @@ type Workspace interface {
 //
 // ErrEscape 报告逃离 ContainRoot 工作区的路径。
 var ErrEscape = errors.New("workspace: path escapes root")
-
-// ErrCapability reports an operation denied by the workspace Caps.
-//
-// ErrCapability 报告被工作区 Caps 拒绝的操作。
-var ErrCapability = errors.New("workspace: operation not permitted by caps")

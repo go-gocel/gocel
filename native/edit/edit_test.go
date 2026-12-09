@@ -3,14 +3,12 @@ package edit
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
-	"github.com/go-gocel/gocel/builtin/workspace"
 	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/protocol"
 	"github.com/go-gocel/gocel/toolutil"
@@ -48,29 +46,6 @@ func (c *capRunContext) Pending() (protocol.PendingInput, bool) {
 func (c *capRunContext) Emit(_ context.Context, ev *protocol.Frame) bool { return true }
 
 var _ contract.RunContext = (*capRunContext)(nil)
-
-// TestEdit_RejectsWithoutWriteCaps proves the Write capability is checked at
-// the tool entry: a workspace with Write=false must refuse the edit.
-func TestEdit_RejectsWithoutWriteCaps(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "f.txt")
-	if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	ws, err := workspace.Open(dir, workspace.WithCaps(contract.Caps{Read: true, Write: false, Exec: false}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	env := &capRunContext{ws: ws}
-	et := newEditTool()
-	_, err = et.Run(context.Background(), env, makeArgs(map[string]any{"path": "f.txt", "old_string": "x", "new_string": "y"}))
-	if err == nil {
-		t.Fatal("edit with Write=false must be rejected")
-	}
-	if !errors.Is(err, contract.ErrCapability) {
-		t.Fatalf("err = %v, want contract.ErrCapability", err)
-	}
-}
 
 // newEditTool resolves the standard-API tool instance.
 func newEditTool() contract.Callable { return Tools()[0] }

@@ -162,3 +162,24 @@ func TestTightenNilSideImposesNoCeiling(t *testing.T) {
 		t.Fatal("contract.Tighten(nil, nil) must be nil")
 	}
 }
+
+// TestReadOnlyEffectsGrantsOnlyRead pins the read-only policy: it grants the
+// read effect and nothing else, so a write or exec call is denied by
+// Authorize while a read passes.
+//
+// TestReadOnlyEffectsGrantsOnlyRead 固定只读策略：它只授予 read 副作用，其余一概
+// 不授予，故写与执行调用被 Authorize 拒绝，读取放行。
+func TestReadOnlyEffectsGrantsOnlyRead(t *testing.T) {
+	var p contract.ReadOnlyEffects
+	granted := p.Grant(&policyRunCtx{}, &protocol.Call{}, protocol.AllEffects())
+	want := protocol.NewEffectSet(protocol.EffectRead)
+	if granted != want {
+		t.Fatalf("granted = %v, want %v", granted, want)
+	}
+	if d := contract.Authorize(&policyRunCtx{policy: p}, &protocol.Call{}, protocol.NewEffectSet(protocol.EffectWrite), protocol.AllEffects()); d.Allow {
+		t.Fatal("write must be denied under read-only policy")
+	}
+	if d := contract.Authorize(&policyRunCtx{policy: p}, &protocol.Call{}, protocol.NewEffectSet(protocol.EffectRead), protocol.AllEffects()); !d.Allow {
+		t.Fatalf("read must be allowed under read-only policy: %+v", d)
+	}
+}

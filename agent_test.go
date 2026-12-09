@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/go-gocel/gocel/contract"
+	"github.com/go-gocel/gocel/internal/mechanism"
 	"github.com/go-gocel/gocel/protocol"
 )
 
@@ -192,5 +193,30 @@ func TestAgentCallable_DoesNotShareHistoryBetweenCalls(t *testing.T) {
 	}
 	if !sawSecond {
 		t.Fatal("second call did not carry its own user message")
+	}
+}
+
+// TestAgentDefaultPolicyIsReadOnly pins that an agent built without
+// WithPolicy cannot write or execute. Before Caps was removed from the
+// workspace this was enforced by hand inside three native tools; the policy
+// is now the one admission point, so the default must carry the guarantee.
+//
+// TestAgentDefaultPolicyIsReadOnly 固定：未设 WithPolicy 构建的 agent 不能写、不能
+// 执行。Caps 从工作区移除之前，这由三个 native 工具内手写检查强制；现在 Policy 是
+// 唯一准入点，故默认值必须承担该保证。
+func TestAgentDefaultPolicyIsReadOnly(t *testing.T) {
+	a := mustAgent(t, &recordingModel{})
+	runCtx := mechanism.Assemble{}.NewRunContext(contract.RunContextSpec{
+		SessionID: "s", Invocation: "i", RunPath: "a", State: a.state, Channel: a.channel,
+		Policy: a.policy,
+	})
+	if _, ok := a.policy.(contract.ReadOnlyEffects); !ok {
+		t.Fatalf("default policy = %T, want ReadOnlyEffects", a.policy)
+	}
+	if d := contract.Authorize(runCtx, &protocol.Call{}, protocol.NewEffectSet(protocol.EffectWrite), protocol.AllEffects()); d.Allow {
+		t.Fatal("default agent must not grant write")
+	}
+	if d := contract.Authorize(runCtx, &protocol.Call{}, protocol.NewEffectSet(protocol.EffectExec), protocol.AllEffects()); d.Allow {
+		t.Fatal("default agent must not grant exec")
 	}
 }

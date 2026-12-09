@@ -69,10 +69,6 @@ func call(ctx context.Context, env contract.RunContext, args editArgs) (string, 
 	default:
 	}
 
-	if env != nil && env.Workspace() != nil && !env.Workspace().Caps().Write {
-		return "", fmt.Errorf("%w: edit", contract.ErrCapability)
-	}
-
 	if args.Path == "" {
 		return "", fmt.Errorf("edit: path is required")
 	}

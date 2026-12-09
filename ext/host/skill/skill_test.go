@@ -147,7 +147,7 @@ var _ abi.ExtInvoker = (*invoker)(nil)
 func runCtxWithWorkspace(t *testing.T, root string) contract.RunContext {
 	t.Helper()
 	ws, err := workspace.Open(root,
-		workspace.WithCaps(contract.Caps{Read: true, Write: true}),
+		
 		workspace.WithContainment(contract.ContainRoot),
 	)
 	if err != nil {
