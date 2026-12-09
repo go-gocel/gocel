@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-gocel/gocel/builtin/toolset"
 	"github.com/go-gocel/gocel/contract"
+	"github.com/go-gocel/gocel/ext/set"
 	"github.com/go-gocel/gocel/internal/mechanism"
 	"github.com/go-gocel/gocel/protocol"
 )
@@ -27,7 +28,8 @@ type Agent struct {
 	hooks        contract.Registrar
 	state        contract.StateManager
 	channel      contract.Channel
-	conversation contract.Conversation
+
+	exts *set.Set
 
 	workspace     contract.Workspace
 	policy        contract.Policy
@@ -129,7 +131,6 @@ func New(opts ...Option) (*Agent, error) {
 		hooks:        m.NewHooks(),
 		state:        m.NewStateManager(),
 		channel:      m.NewChannel(),
-		conversation: m.NewConversation(),
 
 		workspace:     cfg.workspace,
 		policy:        cfg.policy,
@@ -141,16 +142,59 @@ func New(opts ...Option) (*Agent, error) {
 	}
 
 	ctx := context.Background()
+	exts, err := set.NewSet(a.registry, a.hooks)
+	if err != nil {
+		return nil, err
+	}
+	a.exts = exts
 	for _, ext := range cfg.extensions {
-		for _, c := range ext.Callables() {
-			if err := a.registry.Add(ctx, c); err != nil {
-				return nil, err
-			}
+		if err := a.rejectForeignCallableNames(ctx, ext); err != nil {
+			_ = ext.Release()
+			return nil, err
 		}
-		_ = ext.RegisterHooks(a.hooks)
+		if err := a.exts.Install(ctx, ext); err != nil {
+			return nil, err
+		}
 	}
 
 	return a, nil
+}
+
+// rejectForeignCallableNames fails when one of ext's callable names is already
+// owned by a DIFFERENT installed extension. Same-name reinstall (the set's
+// documented replace-in-place semantics) stays allowed; what is rejected is a
+// silent cross-extension takeover, where a later extension would quietly
+// shadow a tool the model already sees from another. Admission is the
+// assembly root's job: ext/set intentionally knows nothing about other
+// extensions' tool ownership.
+func (a *Agent) rejectForeignCallableNames(ctx context.Context, ext contract.Extension) error {
+	installed := a.exts.List()
+	owner := make(map[string]string, len(installed))
+	for _, info := range installed {
+		for _, n := range info.Callables {
+			owner[n] = info.Name
+		}
+	}
+	for _, c := range ext.Callables() {
+		if c == nil {
+			continue
+		}
+		if o, taken := owner[c.Name()]; taken && o != ext.Name() {
+			return fmt.Errorf("gocel: extension %q: callable %q already registered by extension %q",
+				ext.Name(), c.Name(), o)
+		}
+	}
+	return nil
+}
+
+// Close tears the agent down, releasing every installed extension. It is the
+// single teardown seam: the extension set releases in reverse installation
+// order and detaches any hooks, mirroring how it was installed.
+func (a *Agent) Close() error {
+	if a.exts == nil {
+		return nil
+	}
+	return a.exts.Release()
 }
 
 // ── Turn execution ────────────────────────────────────────────────────────
@@ -281,9 +325,13 @@ func (c *agentCallable) Run(ctx context.Context, _ contract.RunContext, argsJSON
 	if err != nil {
 		return "", err
 	}
-	res := c.agent.run(ctx, c.agent.conversation, protocol.AgentInput{
-		Messages: []*protocol.Message{protocol.NewUserMessage(message)},
+	res, err := c.agent.RunTurn(ctx, c.agent.NewConversation(), protocol.AgentInput{
+		SystemPrompt: c.agent.systemPrompt,
+		Messages:     []*protocol.Message{protocol.NewUserMessage(message)},
 	})
+	if err != nil {
+		return "", err
+	}
 	if res.Err != nil {
 		return "", res.Err
 	}

@@ -1,0 +1,196 @@
+package gocel
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+
+	"github.com/go-gocel/gocel/contract"
+	"github.com/go-gocel/gocel/protocol"
+)
+
+// recordingModel is a ChatModel fake that records the messages each Generate
+// call receives and returns a fixed assistant message. It models a provider
+// that answers without requesting tools, so a run ends after a single step.
+type recordingModel struct {
+	mu    sync.Mutex
+	calls [][]*protocol.Message
+}
+
+func (m *recordingModel) CountTokens(_ context.Context, _ []*protocol.Message, _ ...protocol.GenOption) (int, error) {
+	return 0, nil
+}
+
+func (m *recordingModel) Generate(_ context.Context, msgs []*protocol.Message, _ ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error) {
+	m.mu.Lock()
+	m.calls = append(m.calls, append([]*protocol.Message(nil), msgs...))
+	m.mu.Unlock()
+	return protocol.NewAssistantMessage("done"), nil, nil
+}
+
+func (m *recordingModel) Stream(_ context.Context, _ []*protocol.Message, _ ...protocol.GenOption) (protocol.StreamReader, error) {
+	return nil, errors.New("recordingModel: Stream not expected")
+}
+
+func (m *recordingModel) snapshot() [][]*protocol.Message {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([][]*protocol.Message(nil), m.calls...)
+}
+
+// firstCall returns the messages of the model's first Generate call.
+func (m *recordingModel) firstCall(t *testing.T) []*protocol.Message {
+	t.Helper()
+	calls := m.snapshot()
+	if len(calls) == 0 {
+		t.Fatal("model was never called")
+	}
+	return calls[0]
+}
+
+func mustAgent(t *testing.T, m protocol.ChatModel, opts ...Option) *Agent {
+	t.Helper()
+	a, err := New(append([]Option{WithModel(m)}, opts...)...)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	return a
+}
+
+// TestAgentCallable_DoesNotClearSystemPrompt pins that running an agent as a
+// tool does not blank the system prompt. The pre-fix path called run() with an
+// empty AgentInput.SystemPrompt, which ran conv.SetSystemPrompt("") and dropped
+// the agent's charter from the model context. The model must see the charter as
+// the leading system message.
+func TestAgentCallable_DoesNotClearSystemPrompt(t *testing.T) {
+	m := &recordingModel{}
+	child := mustAgent(t, m, WithSystemPrompt("child-charter"))
+
+	callable := child.Callables()[0]
+	if _, err := callable.Run(context.Background(), nil, `{"message":"hi"}`); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	msgs := m.firstCall(t)
+	if len(msgs) == 0 {
+		t.Fatal("model received no messages")
+	}
+	first := msgs[0]
+	if first.Role != protocol.RoleSystem {
+		t.Fatalf("first message role = %q, want %q; system prompt was cleared", first.Role, protocol.RoleSystem)
+	}
+	if first.Content != "child-charter" {
+		t.Fatalf("first message content = %q, want %q", first.Content, "child-charter")
+	}
+}
+
+// releaseRecordingExtension is a minimal contract.Extension that records how
+// many times its Release method is invoked. It is used to assert the Agent's
+// Close teardown releases installed extensions exactly once.
+type releaseRecordingExtension struct {
+	name  string
+	tools []contract.Callable
+
+	mu       sync.Mutex
+	released int
+}
+
+func (e *releaseRecordingExtension) Name() string                   { return e.name }
+func (e *releaseRecordingExtension) Callables() []contract.Callable { return e.tools }
+func (e *releaseRecordingExtension) RegisterHooks(contract.Registrar) func() {
+	return nil
+}
+func (e *releaseRecordingExtension) Release() error {
+	e.mu.Lock()
+	e.released++
+	e.mu.Unlock()
+	return nil
+}
+
+func (e *releaseRecordingExtension) releaseCount() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.released
+}
+
+// nameCallable is a minimal contract.Callable exposing only a fixed name. It
+// is used to build extensions whose callable names collide.
+type nameCallable struct{ name string }
+
+func (c nameCallable) Name() string            { return c.name }
+func (c nameCallable) Description() string     { return "" }
+func (c nameCallable) Schema() map[string]any  { return nil }
+func (c nameCallable) Meta() protocol.ToolMeta { return protocol.ToolMeta{} }
+func (c nameCallable) Run(context.Context, contract.RunContext, string) (string, error) {
+	return "", nil
+}
+
+// TestAgentCloseReleasesExtensions pins that closing an Agent releases each
+// installed extension once. The pre-refactor New never called ext.Release at
+// all; Close is the seam that finally runs the set's teardown.
+func TestAgentCloseReleasesExtensions(t *testing.T) {
+	ext := &releaseRecordingExtension{name: "rec", tools: []contract.Callable{nameCallable{name: "rec-tool"}}}
+	a, err := New(WithModel(&recordingModel{}), With(ext))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if got := ext.releaseCount(); got != 1 {
+		t.Fatalf("extension released %d times, want 1", got)
+	}
+}
+
+// TestAgentNewRejectsCallableNameConflict pins that installing two extensions
+// whose callable names collide makes New return an error. This is the pre-
+// existing behaviour preserved by delegating installation to ext.Set.
+func TestAgentNewRejectsCallableNameConflict(t *testing.T) {
+	mk := func(name string) contract.Extension {
+		return contract.NewExtension(name, []contract.Callable{nameCallable{name: "dup"}}, nil)
+	}
+	_, err := New(WithModel(&recordingModel{}), With(mk("one"), mk("two")))
+	if err == nil {
+		t.Fatal("New: want error for colliding callable names, got nil")
+	}
+}
+
+// TestAgentCallable_DoesNotShareHistoryBetweenCalls pins that two calls of the
+// same agent-as-tool do not share a conversation. The pre-fix path reused
+// c.agent.conversation across calls, so the second call inherited the first
+// call's transcript. Each call must see only its own user message (plus the
+// charter).
+func TestAgentCallable_DoesNotShareHistoryBetweenCalls(t *testing.T) {
+	m := &recordingModel{}
+	child := mustAgent(t, m, WithSystemPrompt("child-charter"))
+	callable := child.Callables()[0]
+
+	if _, err := callable.Run(context.Background(), nil, `{"message":"first"}`); err != nil {
+		t.Fatalf("first Run: %v", err)
+	}
+	if _, err := callable.Run(context.Background(), nil, `{"message":"second"}`); err != nil {
+		t.Fatalf("second Run: %v", err)
+	}
+
+	calls := m.snapshot()
+	if len(calls) != 2 {
+		t.Fatalf("model called %d times, want 2", len(calls))
+	}
+	second := calls[1]
+	for _, msg := range second {
+		if msg.Role == protocol.RoleUser && msg.Content == "first" {
+			t.Fatalf("second call inherited first call's user message; conversation was shared")
+		}
+	}
+	// The second call must still carry its own user message.
+	var sawSecond bool
+	for _, msg := range second {
+		if msg.Role == protocol.RoleUser && msg.Content == "second" {
+			sawSecond = true
+		}
+	}
+	if !sawSecond {
+		t.Fatal("second call did not carry its own user message")
+	}
+}
