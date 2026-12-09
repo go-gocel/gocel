@@ -49,7 +49,7 @@ func newHosts(withHooks bool) *host.Registry {
 // newProvider builds the tool provider over a real extension set.
 func newProvider(t *testing.T, withHooks bool) (*provider, *extset.Set) {
 	t.Helper()
-	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks())
+	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks(nil))
 	if err != nil {
 		t.Fatalf("NewSet: %v", err)
 	}
@@ -241,7 +241,7 @@ func TestListIncludesModulePosition(t *testing.T) {
 }
 
 func TestNewBuildsTheThreeTools(t *testing.T) {
-	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks())
+	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks(nil))
 	if err != nil {
 		t.Fatalf("NewSet: %v", err)
 	}
@@ -264,7 +264,7 @@ func TestNewBuildsTheThreeTools(t *testing.T) {
 }
 
 func TestNewRejectsMissingCollaborators(t *testing.T) {
-	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks())
+	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks(nil))
 	if err != nil {
 		t.Fatalf("NewSet: %v", err)
 	}
@@ -283,7 +283,7 @@ func TestNewRejectsMissingCollaborators(t *testing.T) {
 // TestEvolveToolsDeclareEvolveEffect 钉住契约：改变能力的工具声明 EffectEvolve
 // （自成一类），而非借用 exec；只读列举仍是 read。
 func TestEvolveToolsDeclareEvolveEffect(t *testing.T) {
-	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks())
+	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks(nil))
 	if err != nil {
 		t.Fatalf("NewSet: %v", err)
 	}
@@ -425,7 +425,7 @@ func TestInstallConfigAndCodeBase64AreEquivalent(t *testing.T) {
 // 文字）不把 config 说成配置驱动宿主的唯一途径。相信这一点的模型要么拒绝一个本来可
 // 用的调用，要么为了满足实现里并不存在的规则而扭曲自己的参数。
 func TestInstallDescriptionDoesNotClaimExclusiveConfig(t *testing.T) {
-	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks())
+	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks(nil))
 	if err != nil {
 		t.Fatalf("NewSet: %v", err)
 	}
@@ -508,7 +508,7 @@ func TestInstallSchemaDescribesEveryRegisteredHost(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks())
+	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks(nil))
 	if err != nil {
 		t.Fatalf("NewSet: %v", err)
 	}
@@ -558,7 +558,7 @@ func TestExportedNamesMatchExposedTools(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks())
+	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks(nil))
 	if err != nil {
 		t.Fatalf("NewSet: %v", err)
 	}
