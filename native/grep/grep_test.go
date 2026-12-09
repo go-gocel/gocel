@@ -13,7 +13,7 @@ import (
 )
 
 // newGrepTool resolves the standard-API tool instance.
-func newGrepTool() contract.Callable { return AllCallables()[0] }
+func newGrepTool() contract.Callable { return Tools()[0] }
 
 func makeArgs(m map[string]any) string {
 	data, _ := json.Marshal(m)
@@ -21,11 +21,7 @@ func makeArgs(m map[string]any) string {
 }
 
 func TestToolName(t *testing.T) {
-	p := New()
-	tools, err := p.ListTools(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
+	tools := Tools()
 	if len(tools) != 1 {
 		t.Fatalf("expected 1 tool, got %d", len(tools))
 	}

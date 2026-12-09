@@ -22,7 +22,7 @@ import (
 // cannot resize without an image codec dependency, so it inlines the original
 // bytes and bounds them instead.
 //
-// maxImageBytes 限制一次读取可内联的图片大小。Provider 自己会拒绝过大的图片
+// maxImageBytes 限制一次读取可内联的图片大小。read 工具自己会拒绝过大的图片
 // 片段；在此处带大小与下一步提示失败是诚实的，而静默丢弃附件会让模型声称
 // 看到了从未收到的图片。
 //

@@ -42,7 +42,7 @@ func TestReadRawThenEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	readTool := read.AllCallables()[0]
+	readTool := read.Tools()[0]
 	readOut, err := readTool.Run(context.Background(), nil, argsJSON(map[string]any{
 		"path": path, "offset": 4, "limit": 1, "raw": true,
 	}))
@@ -59,7 +59,7 @@ func TestReadRawThenEdit(t *testing.T) {
 		t.Fatal("read raw must return a version for the edit guard")
 	}
 
-	editTool := edit.AllCallables()[0]
+	editTool := edit.Tools()[0]
 	if _, err := editTool.Run(context.Background(), nil, argsJSON(map[string]any{
 		"path": path, "old_string": snippet, "new_string": "\tprintln(\"bye\")", "expect_version": version,
 	})); err != nil {
@@ -81,7 +81,7 @@ func TestReadRawThenEditStaleRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	readTool := read.AllCallables()[0]
+	readTool := read.Tools()[0]
 	readOut, err := readTool.Run(context.Background(), nil, argsJSON(map[string]any{"path": path, "raw": true}))
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +92,7 @@ func TestReadRawThenEditStaleRejected(t *testing.T) {
 	if err := os.WriteFile(path, []byte("package main\n\nvar x = 2\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	editTool := edit.AllCallables()[0]
+	editTool := edit.Tools()[0]
 	_, err = editTool.Run(context.Background(), nil, argsJSON(map[string]any{
 		"path": path, "old_string": "var x = 2", "new_string": "var x = 3", "expect_version": version,
 	}))

@@ -8,10 +8,11 @@ import (
 	"strings"
 
 	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/ext"
 	"github.com/go-gocel/gocel/ext/abi"
+	"github.com/go-gocel/gocel/ext/callable"
 	"github.com/go-gocel/gocel/ext/host"
 	"github.com/go-gocel/gocel/ext/lifecycle"
+	"github.com/go-gocel/gocel/ext/set"
 	"github.com/go-gocel/gocel/protocol"
 	"github.com/go-gocel/gocel/toolutil"
 )
@@ -54,7 +55,7 @@ func ToolNames() []string {
 //
 // New 在给定宿主注册表与已装扩展集合之上返回自进化扩展。它暴露的两个工具都是
 // 普通可调用：agent 通过与读文件、跑命令同一套机制来安装、移除与列举扩展。
-func New(hosts *host.Registry, set *ext.Set) (contract.Extension, error) {
+func New(hosts *host.Registry, set *set.Set) (contract.Extension, error) {
 	if hosts == nil {
 		return nil, fmt.Errorf("evolve: nil host registry")
 	}
@@ -63,20 +64,20 @@ func New(hosts *host.Registry, set *ext.Set) (contract.Extension, error) {
 	}
 	p := &provider{hosts: hosts, set: set}
 	return contract.NewExtension(ExtensionName, []contract.Callable{
-		ext.MustNew(ToolInstall, p.install,
-			ext.WithDescription(installDescription(hosts)),
-			ext.WithEffects(protocol.EffectEvolve),
-			ext.WithSource(protocol.HostGo),
+		callable.MustNew(ToolInstall, p.install,
+			callable.WithDescription(installDescription(hosts)),
+			callable.WithEffects(protocol.EffectEvolve),
+			callable.WithSource(protocol.HostGo),
 		),
-		ext.MustNew(ToolRemove, p.remove,
-			ext.WithDescription("Remove a previously installed extension by name, as given to install (the bare name, not the qualified tool key). Only installed extensions can be removed — built-in tools are never affected."),
-			ext.WithEffects(protocol.EffectEvolve),
-			ext.WithSource(protocol.HostGo),
+		callable.MustNew(ToolRemove, p.remove,
+			callable.WithDescription("Remove a previously installed extension by name, as given to install (the bare name, not the qualified tool key). Only installed extensions can be removed — built-in tools are never affected."),
+			callable.WithEffects(protocol.EffectEvolve),
+			callable.WithSource(protocol.HostGo),
 		),
-		ext.MustNew(ToolList, p.list,
-			ext.WithDescription("List the extensions currently installed in this session. This covers every extension in the session's set, including the ones shipped in the binary (read, write, edit, find, grep, terminal — kind \"native\") and the ones compiled from a host blob (wasm, lua, mcp, jsonrpc, skill — kind \"external\"). These evolve tools are themselves a native extension. Tools registered on the registry without going through an extension do not appear."),
-			ext.WithEffects(protocol.EffectRead),
-			ext.WithSource(protocol.HostGo),
+		callable.MustNew(ToolList, p.list,
+			callable.WithDescription("List the extensions currently installed in this session. This covers every extension in the session's set, including the ones shipped in the binary (read, write, edit, find, grep, terminal — kind \"native\") and the ones compiled from a host blob (wasm, lua, mcp, jsonrpc, skill — kind \"external\"). These evolve tools are themselves a native extension. Tools registered on the registry without going through an extension do not appear."),
+			callable.WithEffects(protocol.EffectRead),
+			callable.WithSource(protocol.HostGo),
 		),
 	}, nil), nil
 }
@@ -85,7 +86,7 @@ func New(hosts *host.Registry, set *ext.Set) (contract.Extension, error) {
 // provider 承载工具所操作的两个协作者。
 type provider struct {
 	hosts *host.Registry
-	set   *ext.Set
+	set   *set.Set
 }
 
 // installDescription states the install mechanism once, then appends every

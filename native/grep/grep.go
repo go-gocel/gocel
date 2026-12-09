@@ -6,41 +6,22 @@ import (
 	"os"
 
 	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/ext"
+	"github.com/go-gocel/gocel/ext/callable"
 	"github.com/go-gocel/gocel/ext/pathspec"
 	"github.com/go-gocel/gocel/protocol"
 )
 
-// Provider is the tool provider that exposes the grep ext.
-// Provider 是提供 grep 工具的工具提供者。
-
-type Provider struct {
-	tools []contract.Callable
-}
-
-// New creates a new grep provider.
-// New 创建新的 grep 工具提供者。
-func New() *Provider {
-	p := &Provider{}
-	p.tools = []contract.Callable{ext.MustFromFunc((&grepTool{}).call,
-		ext.WithName("grep"),
-		ext.WithDescription("Search file contents recursively, grep-style. Regex by default (literal for plain text). "+
+// Tools returns the grep tool.
+// Tools 返回 grep 工具。
+func Tools() []contract.Callable {
+	return []contract.Callable{callable.MustFromFunc((&grepTool{}).call,
+		callable.WithName("grep"),
+		callable.WithDescription("Search file contents recursively, grep-style. Regex by default (literal for plain text). "+
 			"Supports invert/word/whole-line matching, only-matching output, counts, file lists, context lines, "+
 			"multiple patterns, byte offsets, case control, glob/type filters, and .gitignore."),
-		ext.WithEffects(protocol.EffectRead),
-		ext.WithSource(protocol.HostGo),
+		callable.WithEffects(protocol.EffectRead),
+		callable.WithSource(protocol.HostGo),
 	)}
-	return p
-}
-
-// Name returns the provider name (single-tool provider: registers unprefixed).
-// Name 返回提供者名称（单工具提供者：注册时不加前缀）。
-func (p *Provider) Name() string { return "grep" }
-
-// ListTools returns the tools provided by this provider.
-// ListTools 返回该提供者提供的工具列表。
-func (p *Provider) ListTools(_ context.Context) ([]contract.Callable, error) {
-	return p.tools, nil
 }
 
 // grepTool carries the search implementation; the tool surface itself is
@@ -119,15 +100,8 @@ func (t *grepTool) call(ctx context.Context, env contract.RunContext, args grepA
 	return t.grepDirectory(ctx, env, o, target)
 }
 
-// AllCallables returns all tools in this package.
-// AllCallables 返回本包的全部工具。
-func AllCallables() []contract.Callable {
-	tools, _ := New().ListTools(context.Background())
-	return tools
-}
-
 // Ext returns the grep capability as a native extension under its bare name.
 // Ext 将 grep 能力作为原生扩展以裸名返回。
 func Ext() contract.Extension {
-	return contract.NewExtension(New().Name(), AllCallables(), nil)
+	return contract.NewExtension("grep", Tools(), nil)
 }

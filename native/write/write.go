@@ -8,42 +8,20 @@ import (
 	"path/filepath"
 
 	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/ext"
+	"github.com/go-gocel/gocel/ext/callable"
 	"github.com/go-gocel/gocel/ext/pathspec"
 	"github.com/go-gocel/gocel/toolutil"
 )
 
-// Provider supplies the file-writing ext.
-//
-// Provider 提供文件写入工具。
-
-type Provider struct {
-	tools []contract.Callable
-}
-
-// New creates a write provider.
-//
-// New 创建写文件 provider。
-func New() *Provider {
-	p := &Provider{}
-	p.tools = []contract.Callable{ext.MustFromFunc(p.call,
-		ext.WithName("write"),
-		ext.WithDescription("Write content to a file, creating parent directories if needed. Use this for full-file writes; prefer edit for surgical changes. Pass expect_version from a read to reject overwriting a file changed since that read."),
-		ext.WithEffects(protocol.EffectWrite),
-		ext.WithSource(protocol.HostGo),
+// Tools returns the write tool.
+// Tools 返回 write 工具。
+func Tools() []contract.Callable {
+	return []contract.Callable{callable.MustFromFunc(call,
+		callable.WithName("write"),
+		callable.WithDescription("Write content to a file, creating parent directories if needed. Use this for full-file writes; prefer edit for surgical changes. Pass expect_version from a read to reject overwriting a file changed since that read."),
+		callable.WithEffects(protocol.EffectWrite),
+		callable.WithSource(protocol.HostGo),
 	)}
-	return p
-}
-
-// Name returns the provider name (single-tool provider: registers unprefixed).
-// Name 返回提供者名称（单工具提供者：注册时不加前缀）。
-func (p *Provider) Name() string { return "write" }
-
-// ListTools returns the provider's tools.
-//
-// ListTools 返回该 provider 提供的工具列表。
-func (p *Provider) ListTools(_ context.Context) ([]contract.Callable, error) {
-	return p.tools, nil
 }
 
 // writeArgs is the write tool's input: the schema is derived from the tags.
@@ -60,7 +38,7 @@ type writeArgs struct {
 // and create-if-absent options.
 //
 // call 把内容写入文件，并遵循版本校验、备份与 create_if_absent 选项。
-func (p *Provider) call(ctx context.Context, env contract.RunContext, args writeArgs) (string, error) {
+func call(ctx context.Context, env contract.RunContext, args writeArgs) (string, error) {
 	select {
 	case <-ctx.Done():
 		return "", ctx.Err()
@@ -145,16 +123,8 @@ func copyFile(src, dst string) error {
 	return toolutil.WriteFileAtomic(dst, data, toolutil.FilePerm(src, toolutil.DefaultPerm()))
 }
 
-// AllCallables returns all tools in this package.
-//
-// AllCallables 返回本包的全部工具。
-func AllCallables() []contract.Callable {
-	tools, _ := New().ListTools(context.Background())
-	return tools
-}
-
 // Ext returns the write capability as a native extension under its bare name.
 // Ext 将 write 能力作为原生扩展以裸名返回。
 func Ext() contract.Extension {
-	return contract.NewExtension(New().Name(), AllCallables(), nil)
+	return contract.NewExtension("write", Tools(), nil)
 }

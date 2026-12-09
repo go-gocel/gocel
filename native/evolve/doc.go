@@ -7,12 +7,13 @@
 // tools in ext/native — its job is to change the session's capability set,
 // not to act on the workspace.
 //
-// Open surface: New(hosts *host.Registry, set *ext.Set)
+// Open surface: New(hosts *host.Registry, set *set.Set)
 // (contract.Extension, error).
 //
-// May depend on: ext, ext/abi, ext/host, ext/lifecycle, protocol, runtime.
+// May depend on: ext/callable, ext/abi, ext/host, ext/lifecycle, ext/set,
+// protocol, runtime.
 //
-// Must not: import internal/*; hold session state of its own; bypass ext.Set
+// Must not: import internal/*; hold session state of its own; bypass set.Set
 // to make a callable or interceptor visible.
 //
 // Status: implemented. Moved here from ext/native/evolve; it is no longer a
@@ -25,12 +26,13 @@
 // 层：L4（扩展）。模块：元能力，与 ext/native 中的业务工具相区别——其职责是改变
 // 会话的能力集，而非作用于工作区。
 //
-// 开放能力（计划）：New(hosts *host.Registry, set *ext.Set)
+// 开放能力（计划）：New(hosts *host.Registry, set *set.Set)
 // (contract.Extension, error)。
 //
-// 允许依赖：ext、ext/abi、ext/host、ext/lifecycle、protocol、runtime。
+// 允许依赖：ext/callable、ext/abi、ext/host、ext/lifecycle、ext/set、protocol、
+// runtime。
 //
-// 禁止：import internal/*；自持会话状态；绕过 ext.Set 使可调用或拦截器可见。
+// 禁止：import internal/*；自持会话状态；绕过 set.Set 使可调用或拦截器可见。
 //
 // 状态：已实现。已自 ext/native/evolve 迁入；它不再是 ext/native 下的业务工具，
 // 而是扩展子树中的元能力。

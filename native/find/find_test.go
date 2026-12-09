@@ -14,7 +14,7 @@ import (
 
 func newFindTool(t *testing.T) contract.Callable {
 	t.Helper()
-	return AllCallables()[0]
+	return Tools()[0]
 }
 
 func writeFile(t *testing.T, path, content string) {
@@ -60,11 +60,7 @@ func filesOf(t *testing.T, result toolutil.ToolResult) []string {
 }
 
 func TestToolName(t *testing.T) {
-	p := New()
-	tools, err := p.ListTools(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
+	tools := Tools()
 	if len(tools) != 1 || tools[0].Name() != "find" {
 		t.Fatalf("expected single tool named find, got %v", tools)
 	}

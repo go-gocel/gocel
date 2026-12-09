@@ -1,5 +1,5 @@
 // Package shell provides shell execution tools for gocel agents: a terminal
-// provider (AllCallables) and the Terminal entry that runs a command in the
+// provider (Tools) and the Terminal entry that runs a command in the
 // configured work directory, with per-context shell selection.
 //
 // Reference: pi's built-in bash/powershell (core/tools/bash.js) is the parity
@@ -12,7 +12,7 @@
 // timeout. Terminal declares the exec effect explicitly instead of relying on
 // the kernel's conservative {write, exec} fallback.
 //
-// 包 shell 为 gocel agent 提供 shell 执行工具：终端提供者（AllCallables）与在
+// 包 shell 为 gocel agent 提供 shell 执行工具：终端提供者（Tools）与在
 // 配置工作目录中执行命令的 Terminal 入口，并支持按上下文选择 shell。
 //
 // 参考：pi 的内置 bash/powershell（core/tools/bash.js）是输出契约的对照基线——

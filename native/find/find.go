@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/ext"
+	"github.com/go-gocel/gocel/ext/callable"
 	"github.com/go-gocel/gocel/ext/pathspec"
 	"github.com/go-gocel/gocel/protocol"
 	"github.com/go-gocel/gocel/toolutil"
@@ -21,52 +21,21 @@ import (
 // 上下文窗口。
 const defaultLimit = 100
 
-// Provider is the tool provider that exposes the find ext.
-//
-// Provider 是提供 find 工具的工具提供者。
-
-type Provider struct {
-	tools []contract.Callable
-}
-
-// New creates a new find provider.
-//
-// New 创建新的 find 工具提供者。
-func New() *Provider {
-	p := &Provider{}
-	p.tools = []contract.Callable{ext.MustFromFunc((&findTool{}).call,
-		ext.WithName("find"),
-		ext.WithDescription("Find files by glob pattern relative to a directory. Use \"**\" to recurse across directories (e.g. \"**/*.go\", \"src/**/*.ts\"). Results are newest-first by modification time; .gitignore is respected by default. Use limit to cap the result count."),
-		ext.WithEffects(protocol.EffectRead),
-		ext.WithSource(protocol.HostGo),
+// Tools returns the find tool.
+// Tools 返回 find 工具。
+func Tools() []contract.Callable {
+	return []contract.Callable{callable.MustFromFunc((&findTool{}).call,
+		callable.WithName("find"),
+		callable.WithDescription("Find files by glob pattern relative to a directory. Use \"**\" to recurse across directories (e.g. \"**/*.go\", \"src/**/*.ts\"). Results are newest-first by modification time; .gitignore is respected by default. Use limit to cap the result count."),
+		callable.WithEffects(protocol.EffectRead),
+		callable.WithSource(protocol.HostGo),
 	)}
-	return p
-}
-
-// Name returns the provider name (single-tool provider: registers unprefixed).
-//
-// Name 返回提供者名称（单工具提供者：注册时不加前缀）。
-func (p *Provider) Name() string { return "find" }
-
-// ListTools returns the tools provided by this provider.
-//
-// ListTools 返回该提供者提供的工具列表。
-func (p *Provider) ListTools(_ context.Context) ([]contract.Callable, error) {
-	return p.tools, nil
-}
-
-// AllCallables returns the find ext.
-//
-// AllCallables 返回 find 工具。
-func AllCallables() []contract.Callable {
-	tools, _ := New().ListTools(context.Background())
-	return tools
 }
 
 // Ext returns the find capability as a native extension under its bare name.
 // Ext 将 find 能力作为原生扩展以裸名返回。
 func Ext() contract.Extension {
-	return contract.NewExtension(New().Name(), AllCallables(), nil)
+	return contract.NewExtension("find", Tools(), nil)
 }
 
 // findTool carries the search implementation; the tool surface itself is

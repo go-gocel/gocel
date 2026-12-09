@@ -20,14 +20,10 @@ func makeArgs(m map[string]any) string {
 }
 
 // newWriteTool resolves the standard-API tool instance.
-func newWriteTool() contract.Callable { return AllCallables()[0] }
+func newWriteTool() contract.Callable { return Tools()[0] }
 
 func TestToolName(t *testing.T) {
-	p := New()
-	tools, err := p.ListTools(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
+	tools := Tools()
 	if len(tools) != 1 {
 		t.Fatalf("expected 1 tool, got %d", len(tools))
 	}

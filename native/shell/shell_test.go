@@ -255,13 +255,13 @@ func TestResolveTimeout(t *testing.T) {
 	}
 }
 
-// TestAllCallablesOptions proves the option-based default/max override reaches
+// TestToolsOptions proves the option-based default/max override reaches
 // the tool (ops agents want a 60s default instead of 30s).
-func TestAllCallablesOptions(t *testing.T) {
+func TestToolsOptions(t *testing.T) {
 	requireSh(t)
-	tools := AllCallables(WithDefaultTimeout(60*time.Second), WithMaxTimeout(5*time.Minute))
+	tools := Tools(WithDefaultTimeout(60*time.Second), WithMaxTimeout(5*time.Minute))
 	if len(tools) != 1 || tools[0].Name() != "terminal" {
-		t.Fatalf("AllCallables must return the terminal tool, got %v", tools)
+		t.Fatalf("Tools must return the terminal tool, got %v", tools)
 	}
 	if _, err := resolveTimeout("2h", &config{defaultTimeout: 60 * time.Second, maxTimeout: 5 * time.Minute}); err != nil {
 		t.Fatalf("resolveTimeout: %v", err)
@@ -276,9 +276,9 @@ func TestWithShellOverridesDefault(t *testing.T) {
 	if _, err := exec.LookPath("bash"); err != nil {
 		t.Skip("bash not available on this host")
 	}
-	tools := AllCallables(WithShell("bash", "-c"))
+	tools := Tools(WithShell("bash", "-c"))
 	if len(tools) != 1 {
-		t.Fatalf("AllCallables must return one tool, got %d", len(tools))
+		t.Fatalf("Tools must return one tool, got %d", len(tools))
 	}
 	tool := tools[0]
 	out, err := tool.Run(context.Background(), nil, `{"command":"echo shell-override-ok"}`)
@@ -396,7 +396,7 @@ func TestTerminalTruncationSpillsFullOutput(t *testing.T) {
 // TestTerminalDeclaresExecEffect：工具声明 exec，而不是依赖内核保守的
 // {write, exec} 回退。
 func TestTerminalDeclaresExecEffect(t *testing.T) {
-	tool := AllCallables()[0]
+	tool := Tools()[0]
 	effects := contract.EffectiveEffects(tool)
 	if len(effects) != 1 || effects[0] != protocol.EffectExec {
 		t.Fatalf("effects = %v, want [exec]", effects)

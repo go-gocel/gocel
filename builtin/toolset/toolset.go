@@ -28,11 +28,11 @@ const DefaultShellTimeout = 60 * time.Second
 // DefaultShellTimeout 的 shell terminal。顺序稳定，故调用方可据此展示或对比工具清单。
 func General() []contract.Callable {
 	var tools []contract.Callable
-	tools = append(tools, read.AllCallables()...)
-	tools = append(tools, write.AllCallables()...)
-	tools = append(tools, edit.AllCallables()...)
-	tools = append(tools, grep.AllCallables()...)
-	tools = append(tools, find.AllCallables()...)
-	tools = append(tools, shell.AllCallables(shell.WithDefaultTimeout(DefaultShellTimeout))...)
+	tools = append(tools, read.Tools()...)
+	tools = append(tools, write.Tools()...)
+	tools = append(tools, edit.Tools()...)
+	tools = append(tools, grep.Tools()...)
+	tools = append(tools, find.Tools()...)
+	tools = append(tools, shell.Tools(shell.WithDefaultTimeout(DefaultShellTimeout))...)
 	return tools
 }

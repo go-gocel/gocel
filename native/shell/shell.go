@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/ext"
+	"github.com/go-gocel/gocel/ext/callable"
 	"github.com/go-gocel/gocel/protocol"
 
 	"github.com/go-gocel/gocel/toolutil"
@@ -45,11 +45,11 @@ const (
 	waitDelay = 5 * time.Second
 )
 
-// config is the per-toolset shell configuration (AllCallables options).
+// config is the per-toolset shell configuration (Tools options).
 // shellName/shellArgs stay empty unless WithShell declares an override;
 // empty means "use the platform-detected default".
 //
-// config 是每个工具栏的 shell 配置（AllCallables 选项）。除非 WithShell 声明
+// config 是每个工具栏的 shell 配置（Tools 选项）。除非 WithShell 声明
 // 覆盖，否则 shellName/shellArgs 为空；为空表示"使用平台探测出的默认值"。
 type config struct {
 	defaultTimeout time.Duration
@@ -62,8 +62,8 @@ func defaultConfig() *config {
 	return &config{defaultTimeout: DefaultTimeout, maxTimeout: MaxTimeout}
 }
 
-// Option configures the shell toolset returned by AllCallables.
-// Option 配置 AllCallables 返回的 shell 工具集。
+// Option configures the shell toolset returned by Tools.
+// Option 配置 Tools 返回的 shell 工具集。
 type Option func(*config)
 
 // WithDefaultTimeout sets the timeout used when the model declares none
@@ -411,16 +411,16 @@ func terminalWithConfig(ctx context.Context, env contract.RunContext, args termi
 
 // Terminal executes a shell command with the default timeout policy
 // (DefaultTimeout / MaxTimeout). Kept as a plain function for direct callers
-// and tests; AllCallables exposes the option-based variant.
+// and tests; Tools exposes the option-based variant.
 // Terminal 以默认超时策略（DefaultTimeout / MaxTimeout）执行 shell 命令。
-// 保留为普通函数供直接调用方和测试使用；AllCallables 暴露基于选项的变体。
+// 保留为普通函数供直接调用方和测试使用；Tools 暴露基于选项的变体。
 func Terminal(ctx context.Context, env contract.RunContext, args terminalArgs) (string, error) {
 	return terminalWithConfig(ctx, env, args, defaultConfig())
 }
 
-// AllCallables returns all shell tools (currently the parameterized terminal).
-// AllCallables 返回全部 shell 工具（当前为参数化 terminal）。
-func AllCallables(opts ...Option) []contract.Callable {
+// Tools returns all shell tools (currently the parameterized terminal).
+// Tools 返回全部 shell 工具（当前为参数化 terminal）。
+func Tools(opts ...Option) []contract.Callable {
 	cfg := defaultConfig()
 	for _, o := range opts {
 		o(cfg)
@@ -435,23 +435,23 @@ func AllCallables(opts ...Option) []contract.Callable {
 // Ext 将 shell 能力作为原生扩展以裸名返回。扩展以包命名；它暴露的可调用
 // 名为 "terminal"。
 func Ext(opts ...Option) contract.Extension {
-	return contract.NewExtension("shell", AllCallables(opts...), nil)
+	return contract.NewExtension("shell", Tools(opts...), nil)
 }
 
 func terminalTool(cfg *config) contract.Callable {
 	dialect := shellDialect(resolveShell(cfg))
-	return ext.MustFromFunc(
+	return callable.MustFromFunc(
 		func(ctx context.Context, env contract.RunContext, args terminalArgs) (string, error) {
 			return terminalWithConfig(ctx, env, args, cfg)
 		},
-		ext.WithName("terminal"),
-		ext.WithDescription(fmt.Sprintf("Execute a shell command in the working directory (builds, tests, installs, ops inspection...). Only this tool runs commands: don't invent wrappers. Commands run through %s. Default timeout %s; long commands must declare the timeout argument (capped at %s), as seconds or a duration. Output is truncated to 8K chars (head and tail, ANSI stripped); the full output is saved to a temp file whose path is reported when truncation happens.", dialect, cfg.defaultTimeout, cfg.maxTimeout)),
+		callable.WithName("terminal"),
+		callable.WithDescription(fmt.Sprintf("Execute a shell command in the working directory (builds, tests, installs, ops inspection...). Only this tool runs commands: don't invent wrappers. Commands run through %s. Default timeout %s; long commands must declare the timeout argument (capped at %s), as seconds or a duration. Output is truncated to 8K chars (head and tail, ANSI stripped); the full output is saved to a temp file whose path is reported when truncation happens.", dialect, cfg.defaultTimeout, cfg.maxTimeout)),
 		// Exec is the honest declaration: the tool runs programs. Without it the
 		// kernel falls back to the conservative {write, exec} pair, which makes a
 		// pure command tool look like it also mutates files.
 		//
 		// Exec 是诚实的声明：该工具运行程序。不声明时内核回退到保守的
 		// {write, exec}，会让纯命令工具看起来也会改文件。
-		ext.WithEffects(protocol.EffectExec),
+		callable.WithEffects(protocol.EffectExec),
 	)
 }

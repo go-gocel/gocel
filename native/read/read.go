@@ -6,39 +6,20 @@ import (
 	"fmt"
 
 	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/ext"
+	"github.com/go-gocel/gocel/ext/callable"
 	"github.com/go-gocel/gocel/ext/pathspec"
 	"github.com/go-gocel/gocel/protocol"
 )
 
-// Provider is the tool provider that exposes the read ext.
-// Provider 是提供 read 工具的工具提供者。
-
-type Provider struct {
-	tools []contract.Callable
-}
-
-// New creates a new read provider.
-// New 创建新的 read 工具提供者。
-func New() *Provider {
-	p := &Provider{}
-	p.tools = []contract.Callable{readCallable{Callable: ext.MustFromFunc((&readFileTool{}).call,
-		ext.WithName("read"),
-		ext.WithDescription("Read file contents. Set raw=true to get the exact text (no line-number gutter) for edit's old_string. Use symbol to read a specific function/type/method body. Use offset/limit for line ranges. Large files default to a skeleton; display reads are capped at 2000 lines/50KB with a continuation offset. Images (jpg, png, gif, webp, bmp) are attached as image content parts."),
-		ext.WithEffects(protocol.EffectRead),
-		ext.WithSource(protocol.HostGo),
+// Tools returns the read tool.
+// Tools 返回 read 工具。
+func Tools() []contract.Callable {
+	return []contract.Callable{readCallable{Callable: callable.MustFromFunc((&readFileTool{}).call,
+		callable.WithName("read"),
+		callable.WithDescription("Read file contents. Set raw=true to get the exact text (no line-number gutter) for edit's old_string. Use symbol to read a specific function/type/method body. Use offset/limit for line ranges. Large files default to a skeleton; display reads are capped at 2000 lines/50KB with a continuation offset. Images (jpg, png, gif, webp, bmp) are attached as image content parts."),
+		callable.WithEffects(protocol.EffectRead),
+		callable.WithSource(protocol.HostGo),
 	)}}
-	return p
-}
-
-// Name returns the provider name (single-tool provider: registers unprefixed).
-// Name 返回提供者名称（单工具提供者：注册时不加前缀）。
-func (p *Provider) Name() string { return "read" }
-
-// ListTools returns the tools provided by this provider.
-// ListTools 返回该提供者提供的工具列表。
-func (p *Provider) ListTools(_ context.Context) ([]contract.Callable, error) {
-	return p.tools, nil
 }
 
 // readFileTool carries the read implementation; the tool surface itself is
@@ -178,15 +159,8 @@ func (t *readFileTool) readRaw(args readArgs, lines []string, raw string, totalL
 	return formatReadResult(args.Path, content, totalLines, start, end, false, true, false, 0), nil
 }
 
-// AllCallables returns all tools in this package.
-// AllCallables 返回本包的全部工具。
-func AllCallables() []contract.Callable {
-	tools, _ := New().ListTools(context.Background())
-	return tools
-}
-
 // Ext returns the read capability as a native extension under its bare name.
 // Ext 将 read 能力作为原生扩展以裸名返回。
 func Ext() contract.Extension {
-	return contract.NewExtension(New().Name(), AllCallables(), nil)
+	return contract.NewExtension("read", Tools(), nil)
 }
