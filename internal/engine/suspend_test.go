@@ -41,7 +41,7 @@ func (p *suspendPorts) CallModelStream(context.Context, contract.RunContext, []*
 
 func (p *suspendPorts) ExecTools(ctx context.Context, runCtx contract.RunContext, _ []*protocol.Call) ([]*protocol.Message, error) {
 	p.execCalls++
-	_, _ = runCtx.RequestInput(ctx, protocol.PendingInput{Kind: protocol.InputKindApproval, Tool: "danger"})
+	_, _ = runCtx.RequestInput(ctx, protocol.PendingInput{Kind: "approval", Tool: "danger"})
 	return nil, nil
 }
 

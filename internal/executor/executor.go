@@ -74,31 +74,12 @@ func WithStateManager(sm contract.StateManager) Option {
 	}
 }
 
-// WithInterceptors adds interceptor-chain entries at construction time, in
-// onion order (first added is outermost).
-//
-// WithInterceptors 在构造期加入拦截器链条目，按洋葱顺序（先加者居最外层）。
-func WithInterceptors(fns ...contract.Interceptor) Option {
-	return func(rt *Executor) {
-		for _, fn := range fns {
-			rt.hooks.OnInterceptor(fn)
-		}
-	}
-}
-
 // State returns the shared state manager of this contract.
 func (rt *Executor) State() contract.StateManager {
 	if rt == nil {
 		return nil
 	}
 	return rt.state
-}
-
-// SetAgentName sets the agent name used for hook correlation.
-func (rt *Executor) SetAgentName(name string) {
-	if rt != nil {
-		rt.agentName = name
-	}
 }
 
 // CountTokens counts the tokens of the given messages using the model.

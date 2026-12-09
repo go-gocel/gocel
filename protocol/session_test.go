@@ -7,36 +7,6 @@ import (
 	"github.com/go-gocel/gocel/protocol"
 )
 
-func TestStripSystemKeepsTheConversation(t *testing.T) {
-	msgs := []*protocol.Message{
-		nil,
-		protocol.NewSystemMessage("charter"),
-		protocol.NewUserMessage("hi"),
-		protocol.NewSystemMessage("memory block"),
-		protocol.NewAssistantMessage("yo"),
-	}
-	out := protocol.StripSystem(msgs)
-	if len(out) != 2 {
-		t.Fatalf("StripSystem kept %d messages, want 2: %+v", len(out), out)
-	}
-	if out[0].Role != protocol.RoleUser || out[0].Content != "hi" {
-		t.Errorf("first kept message: unexpected %+v", out[0])
-	}
-	if out[1].Role != protocol.RoleAssistant || out[1].Content != "yo" {
-		t.Errorf("second kept message: unexpected %+v", out[1])
-	}
-}
-
-func TestStripSystemDoesNotAliasTheInput(t *testing.T) {
-	msgs := []*protocol.Message{protocol.NewUserMessage("hi")}
-	out := protocol.StripSystem(msgs)
-	out = append(out, protocol.NewUserMessage("added"))
-
-	if len(msgs) != 1 {
-		t.Fatalf("appending to the result changed the input: len=%d", len(msgs))
-	}
-}
-
 func TestNewSessionContentStampsIdentityAndTimes(t *testing.T) {
 	c := protocol.NewSessionContent()
 	if c.ID == "" {

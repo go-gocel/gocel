@@ -52,7 +52,11 @@ func (t *flakyTool) Run(ctx context.Context, env contract.RunContext, argsJSON s
 func TestExecTools_Interceptor(t *testing.T) {
 	newRT := func(tl contract.Callable, ints ...contract.Interceptor) *executor.Executor {
 		reg := registry.New([]contract.Callable{tl})
-		return executor.New(&mockModel{}, reg, executor.WithInterceptors(ints...))
+		rt := executor.New(&mockModel{}, reg)
+		for _, fn := range ints {
+			rt.OnInterceptor(fn)
+		}
+		return rt
 	}
 	exec := func(rt *executor.Executor) *protocol.Message {
 		msgs, _ := rt.ExecTools(context.Background(), execCtx(), []*protocol.Call{
@@ -320,7 +324,8 @@ func TestExecTools_InterceptorSeesCallBeforeAdmission(t *testing.T) {
 		saw = call
 		return next(ctx, call)
 	}
-	rt := executor.New(&mockModel{}, reg, executor.WithInterceptors(observe))
+	rt := executor.New(&mockModel{}, reg)
+	rt.OnInterceptor(observe)
 	restricted := runctx.New("s", "inv", "agent", nil, nil, nil, nil,
 		runctx.WithPolicy(denyAllPolicy{}))
 

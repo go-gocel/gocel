@@ -86,7 +86,7 @@ func WithSystemPrompt(s string) Option {
 	return func(c *agentConfig) { c.systemPrompt = s }
 }
 
-// WithMaxSteps caps steps per turn. Default: 20.
+// WithMaxSteps caps steps per turn. 0 means unlimited steps (default).
 func WithMaxSteps(n int) Option {
 	return func(c *agentConfig) { c.maxSteps = n }
 }

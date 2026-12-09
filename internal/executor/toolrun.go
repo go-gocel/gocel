@@ -45,17 +45,6 @@ func (rt *Executor) ExecTools(ctx context.Context, runCtx contract.RunContext, t
 	if rt == nil || len(toolCalls) == 0 {
 		return nil, nil
 	}
-	if rt.tools == nil {
-		results := make([]*protocol.Message, len(toolCalls))
-		for i := range toolCalls {
-			contract.NormalizeToolCall(toolCalls[i])
-			results[i] = protocol.NewToolMessage(
-				`{"error":"no tool registry configured"}`,
-				toolCalls[i].ID, toolCalls[i].Function.Name,
-			)
-		}
-		return results, nil
-	}
 	for i := range toolCalls {
 		contract.NormalizeToolCall(toolCalls[i])
 	}

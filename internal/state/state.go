@@ -37,19 +37,6 @@ func New() contract.StateManager {
 	return &State{data: make(map[string]any)}
 }
 
-// NewWithData creates a StateManager pre-populated with the
-// given data (copied — later mutation of the source map does not leak in).
-//
-// NewWithData 创建预填充数据的 StateManager（复制——源 map 的
-// 后续变更不会渗入）。
-func NewWithData(initial map[string]any) contract.StateManager {
-	data := make(map[string]any, len(initial))
-	for k, v := range initial {
-		data[k] = v
-	}
-	return &State{data: data}
-}
-
 // Get returns the value stored under key and whether the key exists.
 // Get 返回 key 下存储的值，以及该键是否存在。
 func (s *State) Get(key string) (any, bool) {

@@ -10,7 +10,7 @@
 // shared helpers (Authorize, Capture, DispatchCall, Tighten, EffectiveEffects,
 // ProvidedEffects, FromInfo, FromCallables, NormalizeToolCall, Describe,
 // NewExtension, InProcessResolver, Escalate), plus the Kernel contract
-// (Kernel, KernelFunc, KernelInput) and Conversation.
+// (Kernel, KernelInput) and Conversation.
 //
 // May depend on: protocol, workspace.
 //

@@ -2,18 +2,6 @@ package protocol
 
 import "time"
 
-// Input kinds. This is the cross-subsystem vocabulary for what a run is
-// waiting on; it is a string tag, so a persistent suspension strategy can
-// round-trip it without a Go type.
-//
-// 输入种类。这是跨子系统描述「运行在等待什么」的词表；它是字符串标签，
-// 故持久挂起策略无需 Go 类型即可往返。
-const (
-	// InputKindApproval asks a human to approve a gated tool call.
-	// InputKindApproval 请求人类批准一次被拦截的工具调用。
-	InputKindApproval = "approval"
-)
-
 // PendingInput is the authoritative record of one outstanding human-in-the-loop
 // request. It is written to the State port while a run awaits input, so the
 // question and the run's position survive a droppable Frame (H3/H5): a Frame

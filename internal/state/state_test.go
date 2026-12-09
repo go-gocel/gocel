@@ -49,16 +49,3 @@ func TestState_EmptyKeysWatchAll(t *testing.T) {
 		t.Fatalf("empty non-nil keys must watch all: fired %d, want 2", got)
 	}
 }
-
-// TestState_WithData prepopulates and isolates from the source map.
-func TestState_WithData(t *testing.T) {
-	initial := map[string]any{"a": 1, "b": "two"}
-	s := NewWithData(initial)
-	initial["c"] = 3 // must not leak in
-	if len(s.Keys()) != 2 {
-		t.Fatalf("Keys = %v, want the two initial keys", s.Keys())
-	}
-	if v, ok := s.Get("a"); !ok || v != 1 {
-		t.Fatalf("a = %v ok=%v", v, ok)
-	}
-}

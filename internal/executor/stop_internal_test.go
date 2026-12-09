@@ -24,7 +24,8 @@ func TestExecTools_StopInterceptor(t *testing.T) {
 	stop := func(context.Context, contract.RunContext, *contract.Call, contract.Next) (*contract.CallResult, error) {
 		return nil, contract.StopRun("guard: budget")
 	}
-	rt := executor.New(&mockModel{}, reg, executor.WithInterceptors(stop))
+	rt := executor.New(&mockModel{}, reg)
+	rt.OnInterceptor(stop)
 
 	msgs, err := rt.ExecTools(context.Background(), execCtx(), []*protocol.Call{
 		{ID: "c1", Type: "function", Function: protocol.ToolCallFunction{Name: "danger", Arguments: "{}"}},

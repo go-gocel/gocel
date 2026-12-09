@@ -52,20 +52,6 @@ func NewSessionContent() *SessionContent {
 // Touch stamps UpdatedAt with the current time.
 func (c *SessionContent) Touch() { c.UpdatedAt = time.Now().UTC() }
 
-// StripSystem removes system-role messages from a transcript before it is
-// stored. The agent re-injects its system prompt on every run, so storing
-// them would duplicate them on every restart.
-func StripSystem(msgs []*Message) []*Message {
-	out := make([]*Message, 0, len(msgs))
-	for _, m := range msgs {
-		if m == nil || m.Role == RoleSystem {
-			continue
-		}
-		out = append(out, m)
-	}
-	return out
-}
-
 // Compaction is a durable checkpoint that stands in for the rounds it
 // replaced.
 type Compaction struct {

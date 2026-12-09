@@ -54,7 +54,7 @@ func TestRequestInputRecordsPendingAndFlipsPhase(t *testing.T) {
 	}()
 
 	in, err := env.RequestInput(context.Background(), protocol.PendingInput{
-		Kind:   protocol.InputKindApproval,
+		Kind:   "approval",
 		Prompt: "approve tool call",
 	})
 	if err != nil {
@@ -111,7 +111,7 @@ func TestRequestInputExposesPendingOnContext(t *testing.T) {
 		}
 	}()
 
-	if _, err := env.RequestInput(context.Background(), protocol.PendingInput{Kind: protocol.InputKindApproval, Tool: "shell"}); err != nil {
+	if _, err := env.RequestInput(context.Background(), protocol.PendingInput{Kind: "approval", Tool: "shell"}); err != nil {
 		t.Fatalf("RequestInput: %v", err)
 	}
 	<-released
@@ -127,7 +127,7 @@ func TestRequestInputExposesPendingOnContext(t *testing.T) {
 // 而非静默放行。
 func TestRequestInputWithoutChannelFailsClosed(t *testing.T) {
 	env := New("s", "inv", "agent", nil, nil, nil, nil)
-	_, err := env.RequestInput(context.Background(), protocol.PendingInput{Kind: protocol.InputKindApproval})
+	_, err := env.RequestInput(context.Background(), protocol.PendingInput{Kind: "approval"})
 	if !errors.Is(err, contract.ErrInputUnavailable) {
 		t.Fatalf("err = %v, want ErrInputUnavailable", err)
 	}
@@ -156,7 +156,7 @@ func TestRequestInputDelegatesToResolver(t *testing.T) {
 	env := New("s", "inv", "agent", nil, state.New(), channel.New(), nil,
 		WithInputResolver(res))
 
-	in, err := env.RequestInput(context.Background(), protocol.PendingInput{Kind: protocol.InputKindApproval, Prompt: "p"})
+	in, err := env.RequestInput(context.Background(), protocol.PendingInput{Kind: "approval", Prompt: "p"})
 	if err != nil {
 		t.Fatalf("RequestInput: %v", err)
 	}

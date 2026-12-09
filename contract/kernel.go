@@ -57,15 +57,4 @@ type KernelInput struct {
 	StreamMode bool
 }
 
-// KernelFunc adapts a plain function to Kernel.
-//
-// KernelFunc 把普通函数适配为 Kernel。
-type KernelFunc func(ctx context.Context, runCtx RunContext, ports Ports, input *KernelInput) *protocol.Result
 
-// Run implements Kernel.
-// Run 实现 Kernel。
-func (f KernelFunc) Run(ctx context.Context, runCtx RunContext, ports Ports, input *KernelInput) *protocol.Result {
-	return f(ctx, runCtx, ports, input)
-}
-
-var _ Kernel = KernelFunc(nil)
