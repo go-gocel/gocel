@@ -200,3 +200,17 @@ func describeResource(r protocol.Resource) string {
 		return "?"
 	}
 }
+
+// Explainer is an optional Policy capability: a one-line statement of what
+// the policy admits, for the model's context and for people. The renderer
+// tells the model what the run's policy says about itself, so what the model
+// believes about permission is what is enforced — never a second, unenforced
+// declaration.
+//
+// Explainer 是 Policy 的可选能力：一行说明该策略放行什么，供模型上下文与人阅读。
+// 渲染器把运行的策略对自身的陈述告诉模型，故模型所信的权限就是被执行的权限——
+// 绝不是第二份未被执行的声明。
+type Explainer interface {
+	Policy
+	Explain() string
+}

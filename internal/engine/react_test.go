@@ -564,7 +564,7 @@ func TestReact_RuntimeFactsReachTheModelOncePerRun(t *testing.T) {
 	if factsMsgs != 1 {
 		t.Fatalf("facts block appears %d times, want exactly 1", factsMsgs)
 	}
-	for _, want := range []string{"/work", "m1", "4096"} {
+	for _, want := range []string{"/work", "m1", "4096", "every effect is permitted"} {
 		if !strings.Contains(msgs[1].Content, want) {
 			t.Errorf("facts block missing %q: %q", want, msgs[1].Content)
 		}

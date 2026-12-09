@@ -2,6 +2,7 @@ package contract
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/go-gocel/gocel/protocol"
 )
@@ -18,6 +19,10 @@ func (AllowAll) Decide(protocol.Request) protocol.Decision {
 	return protocol.Decision{Kind: protocol.Allow}
 }
 
+// Explain describes the policy.
+// Explain 描述该策略。
+func (AllowAll) Explain() string { return "every effect is permitted" }
+
 // DenyAll refuses every request. It is what Intersect of nothing amounts
 // to: no source of permission, no permission.
 //
@@ -29,6 +34,10 @@ type DenyAll struct{}
 func (DenyAll) Decide(protocol.Request) protocol.Decision {
 	return protocol.Decision{Kind: protocol.Deny, Reason: "no policy admits it"}
 }
+
+// Explain describes the policy.
+// Explain 描述该策略。
+func (DenyAll) Explain() string { return "no effect is permitted" }
 
 // ReadOnly admits reads and refuses everything else. It is the permission
 // shape of a planning session: the agent may inspect, never change.
@@ -44,6 +53,10 @@ func (ReadOnly) Decide(req protocol.Request) protocol.Decision {
 	}
 	return protocol.Decision{Kind: protocol.Deny, Reason: "read-only session: " + req.Effect.String() + " is not permitted"}
 }
+
+// Explain describes the policy.
+// Explain 描述该策略。
+func (ReadOnly) Explain() string { return "read-only: only reading is permitted" }
 
 // Within admits every request whose resource lies within the scope and
 // refuses the rest. An effect with no resource (a shell command, a
@@ -61,6 +74,26 @@ func (w Within) Decide(req protocol.Request) protocol.Decision {
 	}
 	return protocol.Decision{Kind: protocol.Deny,
 		Reason: fmt.Sprintf("%s on %v is outside the permitted scope", req.Effect, req.Resource)}
+}
+
+// Explain describes the policy.
+// Explain 描述该策略。
+func (w Within) Explain() string {
+	return "effects are permitted only on: " + describeScope(w.Scope)
+}
+
+func describeScope(s protocol.Scope) string {
+	var parts []string
+	for _, p := range s.Paths {
+		parts = append(parts, string(p))
+	}
+	for _, h := range s.Hostnames {
+		parts = append(parts, string(h))
+	}
+	if len(parts) == 0 {
+		return "anything"
+	}
+	return strings.Join(parts, ", ")
 }
 
 // Rules is an ordered rule table: the first rule whose effect and scope match

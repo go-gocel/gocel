@@ -53,6 +53,13 @@ func renderFacts(runCtx contract.RunContext) string {
 	put("goal", f.GoalSummary)
 	put("active_jobs", f.ActiveJobs)
 	put("session_log_seq", f.SessionLogSeq)
+	// What is permitted comes from the policy that enforces it, never from
+	// a facts field the host could set independently.
+	//
+	// 允许什么来自执行它的策略，绝不来自宿主可独立设置的事实字段。
+	if ex, ok := runCtx.Policy().(contract.Explainer); ok {
+		put("permission", ex.Explain())
+	}
 	for k, v := range f.Extra {
 		m[k] = v
 	}

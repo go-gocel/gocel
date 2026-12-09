@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/go-gocel/gocel/protocol"
@@ -88,4 +89,24 @@ func TestProvidedIsAPolicy(t *testing.T) {
 	wantKind(t, ro, readReq(protocol.Path("/x")), protocol.Allow, "provided read")
 	wantKind(t, ro, writeReq(protocol.Path("/x")), protocol.Deny, "unprovided write")
 	wantKind(t, Intersect(AllowAll{}, ro), writeReq(protocol.Path("/x")), protocol.Deny, "Provided bounds AllowAll")
+}
+
+// TestExplain pins that the built-in policies state what they admit: the
+// renderer tells the model what the policy says about itself, so a policy
+// without an explanation would leave the model guessing.
+//
+// TestExplain 固定内置策略陈述自己放行什么：渲染器把策略对自身的陈述告诉模型，
+// 没有说明的策略会让模型只能猜。
+func TestExplain(t *testing.T) {
+	for _, p := range []Explainer{AllowAll{}, DenyAll{}, ReadOnly{}, Within{Scope: protocol.Scope{Paths: []protocol.Path{"/w"}}}} {
+		if p.Explain() == "" {
+			t.Errorf("%T.Explain() is empty", p)
+		}
+	}
+	if got := (Within{Scope: protocol.Scope{Paths: []protocol.Path{"/w"}}}).Explain(); !strings.Contains(got, "/w") {
+		t.Errorf("Within.Explain() = %q, want it to name the scope", got)
+	}
+	if _, ok := interface{}(Intersect(AllowAll{}, ReadOnly{})).(Explainer); ok {
+		t.Fatal("Intersect has no single explanation; it must not claim one")
+	}
 }

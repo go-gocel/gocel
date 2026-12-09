@@ -7,7 +7,7 @@
 // Open surface: RunContext, Ports, ModelExecutor, Callable, Registry,
 // RegistryReader, Channel, StateManager, Registrar, Interceptor, Policy,
 // Sampler, InputResolver, Wiring, Extension, CallableSink, StopError and the
-// shared helpers (Authorize, Capture, DispatchCall, Tighten, EffectiveEffects,
+// shared helpers (Admit, Intersect, Capture, DispatchCall, EffectiveEffects,
 // ProvidedEffects, FromInfo, FromCallables, NormalizeToolCall, Describe,
 // NewExtension, InProcessResolver, Escalate), plus the Kernel contract
 // (Kernel, KernelInput) and Conversation.
@@ -30,7 +30,7 @@
 // 开放能力：RunContext、Ports、ModelExecutor、Callable、Registry、
 // RegistryReader、Channel、StateManager、Registrar、Interceptor、Policy、
 // Sampler、InputResolver、Wiring、Extension、CallableSink、StopError 以及共享
-// 辅助函数（Authorize、Capture、DispatchCall、Tighten、EffectiveEffects、
+// 辅助函数（Admit、Intersect、Capture、DispatchCall、EffectiveEffects、
 // ProvidedEffects、FromInfo、FromCallables、NormalizeToolCall）。
 //
 // 允许依赖：protocol、workspace。
