@@ -57,9 +57,13 @@ var _ contract.Workspace = (*Workspace)(nil)
 
 // Open creates a workspace rooted at root. The root must exist and be a
 // directory; no options yields the strictest tier (read-only + ContainRoot).
+// Read-only is enforced: the write, edit and terminal tools refuse to run
+// under it. A host that wants the agent to change files or run commands asks
+// for it explicitly: Open(dir, WithCaps(Caps{Read: true, Write: true, Exec: true})).
 //
 // Open 创建以 root 为根的工作区。root 必须存在且为目录；无选项即最严档
-// （只读 + ContainRoot）。
+// （只读 + ContainRoot）。只读是被强制的：write、edit、terminal 工具在此之下拒绍运行。
+// 要让 agent 改文件或跑命令的宿主必须显式声明：Open(dir, WithCaps(Caps{Read: true, Write: true, Exec: true}))。
 func Open(root string, opts ...Option) (*Workspace, error) {
 	if strings.TrimSpace(root) == "" {
 		return nil, errors.New("workspace: root must not be empty")

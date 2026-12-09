@@ -27,10 +27,15 @@ type Wiring interface {
 	NewStateManager() StateManager
 
 	// NewHooks builds the session hook collection, returned as the
-	// registration face handed to extensions.
+	// registration face handed to extensions. It also implements FrameSource
+	// over ch, so a module registered on it observes the session's lifecycle
+	// frames. ch may be nil (an isolated registrar; modules then receive no
+	// frame observations).
 	//
-	// NewHooks 构建会话钩子集合，以交给扩展的注册面返回。
-	NewHooks() Registrar
+	// NewHooks 构建会话钩子集合，以交给扩展的注册面返回。它同时在 ch 之上实现
+	// FrameSource，使在其上注册的模块能观测会话的生命周期帧。ch 可为 nil
+	// （隔离注册器；模块此时收不到帧观测）。
+	NewHooks(ch Channel) Registrar
 
 	// NewPorts builds the per-run mechanism set over the given session-level
 	// pieces.

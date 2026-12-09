@@ -122,15 +122,19 @@ func New(opts ...Option) (*Agent, error) {
 	}
 
 	m := mechanism.Assemble{}
+	// The channel exists before the hook collection: the registrar handed to
+	// extensions observes lifecycle frames on it, so it must be built over
+	// the session's own channel.
+	channel := m.NewChannel()
 	a := &Agent{
 		name:  cfg.name,
 		model: cfg.model,
 
 		kernel:       m.NewKernel(),
 		registry:     m.NewRegistry(),
-		hooks:        m.NewHooks(),
+		hooks:        m.NewHooks(channel),
 		state:        m.NewStateManager(),
-		channel:      m.NewChannel(),
+		channel:      channel,
 
 		workspace:     cfg.workspace,
 		policy:        cfg.policy,

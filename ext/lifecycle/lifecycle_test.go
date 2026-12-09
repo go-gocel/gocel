@@ -192,7 +192,7 @@ func TestReleaseClosesInvokersAndModule(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
 	}
-	detach := ext.RegisterHooks(mechanism.Assemble{}.NewHooks())
+	detach := ext.RegisterHooks(mechanism.Assemble{}.NewHooks(nil))
 	if detach == nil {
 		t.Fatal("interceptor position must register a detach closure")
 	}

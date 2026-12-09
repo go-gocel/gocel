@@ -34,7 +34,7 @@ func New(m protocol.ChatModel, tools contract.Registry, opts ...Option) *Executo
 		model: m,
 		tools: tools,
 		state: state.New(),
-		hooks: hooks.New(),
+		hooks: hooks.New(nil),
 	}
 	for _, opt := range opts {
 		opt(rt)

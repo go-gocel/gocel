@@ -52,7 +52,7 @@ var setWiring contract.Wiring = mechanism.Assemble{}
 func newTestSet(t *testing.T) (*set.Set, contract.Registry) {
 	t.Helper()
 	reg := setWiring.NewRegistry()
-	extSet, err := set.NewSet(reg, setWiring.NewHooks())
+	extSet, err := set.NewSet(reg, setWiring.NewHooks(nil))
 	if err != nil {
 		t.Fatalf("NewSet: %v", err)
 	}

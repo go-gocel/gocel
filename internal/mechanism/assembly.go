@@ -42,7 +42,7 @@ func (Assemble) NewStateManager() contract.StateManager { return state.New() }
 
 // NewHooks builds the in-memory interceptor collection.
 // NewHooks 构建内存拦截器集合。
-func (Assemble) NewHooks() contract.Registrar { return hooks.New() }
+func (Assemble) NewHooks(ch contract.Channel) contract.Registrar { return hooks.New(ch) }
 
 // NewPorts builds the per-run Ports. Hooks must be the collection this
 // assembler's NewHooks produced; a foreign Registrar cannot supply the ordered
