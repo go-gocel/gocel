@@ -117,18 +117,20 @@ func (m SessionMode) String() string {
 }
 
 // RuntimeFacts is the authoritative snapshot of the runtime environment,
-// injected once per execution so the model reasons about its own situation
-// (working directory, permission tier, budget) without hallucinating.
+// rendered into the model context on every model call so the model reasons
+// about its own situation (working directory, permission tier, budget)
+// without hallucinating.
 //
-// Each injected snapshot SUPERSEDES earlier ones: renderers replace the
-// previous block instead of accumulating, so the model context carries
-// exactly one authoritative picture per run.
+// The snapshot is read fresh on each call and the rendered block is per-call
+// context, never stored in the conversation: the model context carries
+// exactly one block, and a change the run itself made is what the next call
+// sees.
 //
-// RuntimeFacts 是运行时环境的权威快照，每次执行注入一次，
+// RuntimeFacts 是运行时环境的权威快照，每次模型调用都渲染进模型上下文，
 // 让模型对自身处境（工作目录、权限档位、预算）的推理有据可依。
 //
-// 每次注入的快照取代（supersede）此前的快照：渲染器替换而非累积，
-// 模型上下文中每次运行只有一份权威画面。
+// 快照每次调用重新读取，渲染出的块是逐次上下文，绝不存入会话：模型上下文恰
+// 携带一份块，运行自身造成的变化正是下一次调用所见。
 type RuntimeFacts struct {
 	// CWD is the working directory of the session.
 	CWD string `json:"cwd,omitempty"`
