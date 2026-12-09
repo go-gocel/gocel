@@ -2,6 +2,7 @@ package contract
 
 import (
 	"context"
+	"errors"
 
 	"github.com/go-gocel/gocel/protocol"
 )
@@ -134,7 +135,12 @@ func Admit(ctx context.Context, runCtx RunContext, policy Policy, provided proto
 		case protocol.Ask:
 			verdict, modified, err := askHuman(ctx, runCtx, r)
 			if err != nil {
-				return "", err // ErrInputSuspended must reach the kernel as itself
+				if errors.Is(err, ErrInputUnavailable) {
+					// Nobody to ask is a refusal, same shape as "reject":
+					// the call is not authorized, not broken.
+					return "", &NotAuthorizedError{Tool: r.Tool, Reason: "ask: " + err.Error()}
+				}
+				return "", err // ErrInputSuspended and transport errors reach the kernel as themselves
 			}
 			if verdict == InboundApprovalApprove {
 				continue

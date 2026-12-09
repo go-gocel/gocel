@@ -98,7 +98,7 @@ type Hostname string
 //
 // InScope 报告 h 是否为 scope 的主机名之一。无主机名的 scope 放行所有主机。
 func (h Hostname) InScope(s Scope) bool {
-	if len(s.Hostnames) == 0 {
+	if s.Hostnames == nil {
 		return true
 	}
 	for _, want := range s.Hostnames {
@@ -132,8 +132,10 @@ type Scope struct {
 	// Paths 把 Path 资源限制在这些根之下。nil 表示无限制；非 nil 的空切片不放入任何
 	// 路径（互不重叠的根的交集）。
 	Paths []Path `json:"paths,omitempty"`
-	// Hostnames, when non-empty, restricts Hostname resources to these names.
-	// Hostnames 非空时，把 Hostname 资源限制为这些名字。
+	// Hostnames restricts Hostname resources to these names, with the same
+	// nil / non-nil-empty meaning as Paths.
+	//
+	// Hostnames 把 Hostname 资源限制为这些名字，nil 与非 nil 空的语义同 Paths。
 	Hostnames []Hostname `json:"hostnames,omitempty"`
 }
 
@@ -179,11 +181,14 @@ func (s Scope) Intersect(o Scope) Scope {
 		}
 	}
 	switch {
-	case len(s.Hostnames) == 0:
+	case s.Hostnames == nil:
 		out.Hostnames = o.Hostnames
-	case len(o.Hostnames) == 0:
+	case o.Hostnames == nil:
 		out.Hostnames = s.Hostnames
 	default:
+		// Same rule as Paths: no overlap must mean "no host", never nil.
+		// 与 Paths 同一规则：无重叠必须意味着「无主机」，绝不能是 nil。
+		out.Hostnames = []Hostname{}
 		for _, h := range s.Hostnames {
 			if h.InScope(o) {
 				out.Hostnames = append(out.Hostnames, h)

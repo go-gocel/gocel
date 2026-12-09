@@ -56,34 +56,94 @@ func TestNoResourceAlwaysInScope(t *testing.T) {
 	}
 }
 
-// TestScopeIntersect pins that the intersection keeps nesting: the root of
-// one side that lies under the other side's root survives, and a restriction
-// on one side is a restriction on the result.
+// TestScopeIntersectMatrix pins every intersection shape on both resource
+// axes. nil admits all, a non-nil empty list admits none, and the intersection
+// of roots that do not overlap is empty-not-nil — an earlier revision got
+// that wrong on each axis in turn, so both are enumerated here.
 //
-// TestScopeIntersect 固定交集保留嵌套：一侧的根若落在另一侧的根之下则保留，且任一侧
-// 的限制都是结果的限制。
-func TestScopeIntersect(t *testing.T) {
-	outer := Scope{Paths: []Path{"/work"}}
-	inner := Scope{Paths: []Path{"/work/src"}}
-	got := outer.Intersect(inner)
-	if len(got.Paths) != 1 || got.Paths[0] != "/work/src" {
-		t.Fatalf("intersect = %v, want [/work/src]", got.Paths)
+// TestScopeIntersectMatrix 固定两条资源轴上全部交集形态。nil 放行全部，非 nil 空切片
+// 不放任何，互不重叠的根的交集是「空」而非「nil」——早先修订在两条轴上各错了一次，
+// 故此处逐一枚举。
+func TestScopeIntersectMatrix(t *testing.T) {
+	P := func(p ...string) []Path {
+		r := []Path{}
+		for _, x := range p {
+			r = append(r, Path(x))
+		}
+		return r
 	}
-	if Path("/work/other").InScope(got) {
-		t.Fatal("intersection must not admit a path outside the inner root")
+	N := func(p ...string) []Hostname {
+		r := []Hostname{}
+		for _, x := range p {
+			r = append(r, Hostname(x))
+		}
+		return r
 	}
-
-	disjoint := Scope{Paths: []Path{"/elsewhere"}}.Intersect(outer)
-	if len(disjoint.Paths) != 0 {
-		t.Fatalf("disjoint intersect = %v, want empty (admits nothing)", disjoint.Paths)
+	type sc = Scope
+	cases := []struct {
+		name   string
+		a, b   Scope
+		paths  []Path // 期望的 Paths：nil 表示无限制；[] 表示不放任何
+		hostOk map[string]bool
+	}{
+		{"nil,nil paths", sc{}, sc{}, nil, nil},
+		{"nil,empty paths", sc{}, sc{Paths: []Path{}}, []Path{}, nil},
+		{"empty,nil paths", sc{Paths: []Path{}}, sc{}, []Path{}, nil},
+		{"nil,restricted paths", sc{}, sc{Paths: P("/w")}, P("/w"), nil},
+		{"restricted,nil paths", sc{Paths: P("/w")}, sc{}, P("/w"), nil},
+		{"nested paths", sc{Paths: P("/w")}, sc{Paths: P("/w/src")}, P("/w/src"), nil},
+		{"disjoint paths", sc{Paths: P("/a")}, sc{Paths: P("/b")}, []Path{}, nil},
+		{"overlap partial", sc{Paths: P("/a", "/b")}, sc{Paths: P("/b", "/c")}, P("/b"), nil},
+		{"empty,restricted", sc{Paths: []Path{}}, sc{Paths: P("/w")}, []Path{}, nil},
 	}
-	if Path("/anything").InScope(disjoint) {
-		t.Fatal("empty path list from disjoint roots admits nothing, but zero-scope rule admitted it")
+	for _, c := range cases {
+		got := c.a.Intersect(c.b)
+		var ok bool
+		if c.paths == nil {
+			ok = got.Paths == nil
+		} else {
+			ok = len(got.Paths) == len(c.paths)
+			for i := range c.paths {
+				if ok && got.Paths[i] != c.paths[i] {
+					ok = false
+				}
+			}
+		}
+		if !ok {
+			t.Errorf("%s: Paths = %v, want %v", c.name, got.Paths, c.paths)
+		}
+		_ = N
 	}
-
-	mixed := Scope{}.Intersect(Scope{Hostnames: []Hostname{"h"}})
-	if len(mixed.Hostnames) != 1 {
-		t.Fatalf("zero scope must take the other side's restriction: %v", mixed.Hostnames)
+	// Hostnames
+	hc := []struct {
+		name string
+		a, b Scope
+		want []Hostname
+	}{
+		{"nil,nil hosts", sc{}, sc{}, nil},
+		{"nil,restricted hosts", sc{}, sc{Hostnames: N("a")}, N("a")},
+		{"overlap hosts", sc{Hostnames: N("a", "b")}, sc{Hostnames: N("b", "c")}, N("b")},
+		{"disjoint hosts", sc{Hostnames: N("a")}, sc{Hostnames: N("b")}, []Hostname{}},
+	}
+	for _, c := range hc {
+		got := c.a.Intersect(c.b)
+		if len(got.Hostnames) != len(c.want) {
+			t.Errorf("%s: Hostnames = %v, want %v", c.name, got.Hostnames, c.want)
+			continue
+		}
+		for i := range c.want {
+			if got.Hostnames[i] != c.want[i] {
+				t.Errorf("%s: Hostnames = %v, want %v", c.name, got.Hostnames, c.want)
+			}
+		}
+	}
+	// 关键语义：disjoint 的结果不放任何 hostname
+	d := sc{Hostnames: N("a")}.Intersect(sc{Hostnames: N("b")})
+	if (Hostname("a")).InScope(d) {
+		t.Error("disjoint hostnames intersection admitted a")
+	}
+	if (Hostname("any")).InScope(d) {
+		t.Error("disjoint hostnames intersection admitted any")
 	}
 }
 
@@ -99,36 +159,39 @@ func TestDecisionKindStrings(t *testing.T) {
 	}
 }
 
-// TestRequestJSON pins that a Request survives a JSON round trip with its
-// concrete resource type restored. A Request crosses the approval channel,
-// so its encoding is part of the contract.
+// TestRequestRoundTripAllResources pins that every Resource type survives the
+// JSON round trip, that an unknown kind fails to decode rather than silently
+// becoming nil, and that an unsupported type fails to encode rather than
+// being dropped.
 //
-// TestRequestJSON 固定 Request 经 JSON 往返后具体资源类型得以恢复。Request 会跨审批
-// 通道传递，故其编码属于契约。
-func TestRequestJSON(t *testing.T) {
-	in := Request{Effect: EffectWrite, Resource: Path("/w/f"), Tool: "write", Args: `{"path":"f"}`}
-	b, err := json.Marshal(in)
-	if err != nil {
-		t.Fatal(err)
+// TestRequestRoundTripAllResources 固定每种 Resource 类型经 JSON 往返不丢失；未知
+// kind 解码必须报错而非静默变 nil；不支持的类型编码必须报错而非被丢弃。
+func TestRequestRoundTripAllResources(t *testing.T) {
+	for _, res := range []Resource{Path("/p"), Hostname("h"), NoResource{}, Unresolved{Err: "e"}} {
+		in := Request{Effect: EffectWrite, Resource: res, Tool: "t", Args: `{"a":1}`}
+		b, err := json.Marshal(in)
+		if err != nil {
+			t.Fatalf("%T: %v", res, err)
+		}
+		var out Request
+		if err := json.Unmarshal(b, &out); err != nil {
+			t.Fatalf("%T: %v", res, err)
+		}
+		if out.Resource != res || out.Effect != EffectWrite || out.Tool != "t" || out.Args != `{"a":1}` {
+			t.Errorf("%T round trip = %#v", res, out.Resource)
+		}
 	}
+	// 未知 kind 必须报错而非静默成 nil
 	var out Request
-	if err := json.Unmarshal(b, &out); err != nil {
-		t.Fatal(err)
+	if err := json.Unmarshal([]byte(`{"effect":2,"resource":{"kind":"bogus","value":"x"}}`), &out); err == nil {
+		t.Error("unknown resource kind must fail to decode")
 	}
-	p, ok := out.Resource.(Path)
-	if !ok || p != "/w/f" || out.Effect != EffectWrite || out.Tool != "write" || out.Args != `{"path":"f"}` {
-		t.Fatalf("round trip = %+v (resource %T), want %+v", out, out.Resource, in)
-	}
-
-	none, err := json.Marshal(Request{Effect: EffectExec, Resource: NoResource{}, Tool: "shell"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var back Request
-	if err := json.Unmarshal(none, &back); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := back.Resource.(NoResource); !ok {
-		t.Fatalf("NoResource round trip = %T, want NoResource", back.Resource)
+	// 不支持的 Resource 类型必须报错而非静默丢
+	if _, err := json.Marshal(Request{Resource: unsupportedRes{}}); err == nil {
+		t.Error("unsupported resource type must fail to encode")
 	}
 }
+
+type unsupportedRes struct{}
+
+func (unsupportedRes) InScope(Scope) bool { return true }
