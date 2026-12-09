@@ -135,6 +135,19 @@ func (s *Set) Install(ctx context.Context, ext contract.Extension) (err error) {
 
 	old := s.byName[name]
 	tools, names := collectCallables(ext.Callables())
+
+	// Callable ownership. The set is the one owner of the extension→callable
+	// membership, so it is the one place that can refuse a silent cross-extension
+	// takeover: a later extension may re-expose its own names (replace-in-place),
+	// never a name another installed extension owns. Checked before the only
+	// fallible step, so a rejection leaves the set untouched.
+	//
+	// callable 归属。集合是扩展→callable 成员关系的唯一拥有者，故只有它能拒绝静默的
+	// 跨扩展抢占：后装扩展可重新暴露自己的名字（原地替换），绝不能接管其他已装扩展
+	// 拥有的名字。在唯一可能失败的一步之前检查，拒绝时集合保持原样。
+	if err := s.checkOwnership(name, names); err != nil {
+		return fmt.Errorf("ext: install %q: %w", name, err)
+	}
 	stale := staleCallables(old, names)
 
 	// Callable visibility. On failure nothing has moved: the table, the hooks
@@ -335,6 +348,28 @@ func namesOf(in []contract.Callable) []string {
 		}
 	}
 	return names
+}
+
+// checkOwnership rejects a callable name in names that an installed extension
+// other than self already owns.
+//
+// checkOwnership 拒绝 names 中已被 self 以外已装扩展拥有的 callable 名。
+func (s *Set) checkOwnership(self string, names []string) error {
+	owner := make(map[string]string)
+	for n, e := range s.byName {
+		if n == self {
+			continue
+		}
+		for _, c := range e.info.Callables {
+			owner[c] = n
+		}
+	}
+	for _, c := range names {
+		if o, taken := owner[c]; taken {
+			return fmt.Errorf("callable %q already registered by extension %q", c, o)
+		}
+	}
+	return nil
 }
 
 // staleCallables returns the names an entry currently exposes that are absent

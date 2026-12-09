@@ -2,6 +2,7 @@ package set_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/go-gocel/gocel/contract"
@@ -57,4 +58,39 @@ func newTestSet(t *testing.T) (*set.Set, contract.Registry) {
 		t.Fatalf("NewSet: %v", err)
 	}
 	return extSet, reg
+}
+
+// TestSetInstallRejectsForeignCallableName pins that an extension may not
+// shadow a callable another installed extension owns. Same-name reinstall
+// (replace-in-place) stays allowed; what is rejected is a silent
+// cross-extension takeover. The set is the one owner of the extension→callable
+// membership, so the rule lives here and not in the assembly root.
+//
+// TestSetInstallRejectsForeignCallableName 固定：扩展不得遮蔽其他已装扩展拥有的
+// callable。同名重装（原地替换）仍允许；被拒绝的是静默的跨扩展抢占。集合是
+// 扩展→callable 成员关系的唯一拥有者，故规则在此，而非组装根。
+func TestSetInstallRejectsForeignCallableName(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newTestSet(t)
+	mk := func(extName, callableName string) contract.Extension {
+		return &setExtension{name: extName, tools: []contract.Callable{setCallable{name: callableName}}}
+	}
+
+	if err := s.Install(ctx, mk("one", "dup")); err != nil {
+		t.Fatalf("Install(one): %v", err)
+	}
+	if err := s.Install(ctx, mk("one", "dup")); err != nil {
+		t.Fatalf("reinstall of same extension must replace in place: %v", err)
+	}
+
+	err := s.Install(ctx, mk("two", "dup"))
+	if err == nil || !strings.Contains(err.Error(), `callable "dup"`) || !strings.Contains(err.Error(), `"one"`) {
+		t.Fatalf("Install(two) err = %v, want cross-extension takeover rejected", err)
+	}
+	if names := s.List()[0].Callables; len(names) != 1 || names[0] != "dup" {
+		t.Fatalf("rejected install mutated the set: %v", names)
+	}
+	if _, ok := s.Get("two"); ok {
+		t.Fatal("rejected install left extension \"two\" installed")
+	}
 }

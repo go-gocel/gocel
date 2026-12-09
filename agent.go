@@ -151,44 +151,19 @@ func New(opts ...Option) (*Agent, error) {
 		return nil, err
 	}
 	a.exts = exts
+	// Install owns admission: it rejects a callable name another installed
+	// extension owns (cross-extension takeover) and releases ext on failure,
+	// so New hands ownership over with the call and never releases twice.
+	//
+	// 准入由 Install 负责：它拒绝接管其他已装扩展拥有的 callable 名（跨扩展抢占），
+	// 失败时释放 ext，故 New 随调用移交所有权，绝不重复释放。
 	for _, ext := range cfg.extensions {
-		if err := a.rejectForeignCallableNames(ctx, ext); err != nil {
-			_ = ext.Release()
-			return nil, err
-		}
 		if err := a.exts.Install(ctx, ext); err != nil {
 			return nil, err
 		}
 	}
 
 	return a, nil
-}
-
-// rejectForeignCallableNames fails when one of ext's callable names is already
-// owned by a DIFFERENT installed extension. Same-name reinstall (the set's
-// documented replace-in-place semantics) stays allowed; what is rejected is a
-// silent cross-extension takeover, where a later extension would quietly
-// shadow a tool the model already sees from another. Admission is the
-// assembly root's job: ext/set intentionally knows nothing about other
-// extensions' tool ownership.
-func (a *Agent) rejectForeignCallableNames(ctx context.Context, ext contract.Extension) error {
-	installed := a.exts.List()
-	owner := make(map[string]string, len(installed))
-	for _, info := range installed {
-		for _, n := range info.Callables {
-			owner[n] = info.Name
-		}
-	}
-	for _, c := range ext.Callables() {
-		if c == nil {
-			continue
-		}
-		if o, taken := owner[c.Name()]; taken && o != ext.Name() {
-			return fmt.Errorf("gocel: extension %q: callable %q already registered by extension %q",
-				ext.Name(), c.Name(), o)
-		}
-	}
-	return nil
 }
 
 // Close tears the agent down, releasing every installed extension. It is the
