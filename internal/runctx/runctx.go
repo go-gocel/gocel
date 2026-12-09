@@ -52,10 +52,10 @@ type RunContext struct {
 type Option func(*RunContext)
 
 // WithPolicy installs the run's permission source. Absent one, the run is
-// governed by AllowAllEffects — the explicit assembly default, supplied here
+// governed by AllowAll — the explicit assembly default, supplied here
 // once rather than left as a kernel fallback.
 //
-// WithPolicy 安装本运行的权限来源。未提供时，运行由 AllowAllEffects 治理——显式
+// WithPolicy 安装本运行的权限来源。未提供时，运行由 AllowAll 治理——显式
 // 的组装默认值，在此提供一次，而非留作内核兜底。
 func WithPolicy(p contract.Policy) Option {
 	return func(e *RunContext) {

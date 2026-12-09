@@ -527,7 +527,6 @@ func TestReact_RuntimeFactsReachTheModelOncePerRun(t *testing.T) {
 	facts := func() protocol.RuntimeFacts {
 		return protocol.RuntimeFacts{
 			CWD:         "/work",
-			Permission:  protocol.PermissionReadOnly,
 			Model:       "m1",
 			TokenBudget: 4096,
 		}
@@ -565,7 +564,7 @@ func TestReact_RuntimeFactsReachTheModelOncePerRun(t *testing.T) {
 	if factsMsgs != 1 {
 		t.Fatalf("facts block appears %d times, want exactly 1", factsMsgs)
 	}
-	for _, want := range []string{"/work", "read", "m1", "4096"} {
+	for _, want := range []string{"/work", "m1", "4096"} {
 		if !strings.Contains(msgs[1].Content, want) {
 			t.Errorf("facts block missing %q: %q", want, msgs[1].Content)
 		}

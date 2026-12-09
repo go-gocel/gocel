@@ -71,9 +71,9 @@ const (
 	// MarkState 标记状态通知（非模型 token）。
 	MarkState MarkKind = "state"
 	// MarkDecision marks a guard/approval verdict — pure observation of what
-	// the kernel's Authorizer and interceptors decided. It is the event-stream
+	// the kernel's Policy and interceptors decided. It is the event-stream
 	// home of decisions; there is no separate decision callback mechanism.
-	// MarkDecision 标记守卫/审批裁决——对内核 Authorizer 与拦截器所作决定的纯观测。
+	// MarkDecision 标记守卫/审批裁决——对内核 Policy 与拦截器所作决定的纯观测。
 	// 它是决策在事件流中的归属；不存在独立的决策回调机制。
 	MarkDecision MarkKind = "decision"
 

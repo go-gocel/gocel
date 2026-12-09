@@ -20,7 +20,7 @@ func Tools() []contract.Callable {
 	return []contract.Callable{callable.MustFromFunc(call,
 		callable.WithName("edit"),
 		callable.WithDescription("Edit a file by replacing exact strings. Pass edits[] to apply several disjoint replacements in one call; each is matched against the original file, must be unique, and must not overlap another edit. Or pass old_string/new_string (optionally replace_all) for one replacement. Get old_string from read with raw=true; pass expect_version from that read to reject edits of files changed since (stale version)."),
-		callable.WithEffects(protocol.EffectWrite),
+		callable.WithEffect(protocol.EffectWrite, callable.PathFromArg("path")),
 		callable.WithSource(protocol.HostGo),
 	)}
 }

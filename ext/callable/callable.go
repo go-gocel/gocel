@@ -24,6 +24,7 @@ import (
 
 	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/ext/funcspec"
+	"github.com/go-gocel/gocel/ext/pathspec"
 	"github.com/go-gocel/gocel/protocol"
 )
 
@@ -42,10 +43,11 @@ type Func struct {
 	schema     map[string]any
 	schemaOnce sync.Once
 
-	kind    protocol.ToolKind
-	source  protocol.Host
-	effects []protocol.Effect
-	timeout int64
+	kind      protocol.ToolKind
+	resolvers map[protocol.Effect]ResourceFunc
+	source    protocol.Host
+	effects   []protocol.Effect
+	timeout   int64
 }
 
 type argSpec struct {
@@ -69,6 +71,7 @@ type funcCfg struct {
 	kind        protocol.ToolKind
 	source      protocol.Host
 	effects     []protocol.Effect
+	resolvers   map[protocol.Effect]ResourceFunc
 	timeout     int64
 }
 
@@ -126,6 +129,51 @@ func WithEffects(effects ...protocol.Effect) Option {
 	return func(c *funcCfg) { c.effects = append([]protocol.Effect(nil), effects...) }
 }
 
+// ResourceFunc resolves the resource one effect of a call falls on, from the
+// call's arguments against the run's workspace. Returning nil means the
+// effect has no addressable target for this call.
+//
+// ResourceFunc 按运行的 workspace 从调用参数解析某项作用所落的资源。返回 nil 表示
+// 本次调用中该作用没有可寻址目标。
+type ResourceFunc func(ctx context.Context, env contract.RunContext, argsJSON string) (protocol.Resource, error)
+
+// WithEffect declares one side-effect class together with the resource it
+// falls on. The permission system judges an effect and its resource as one
+// request, so a tool that writes a file names the file here. WithEffect
+// adds to the effect list just as WithEffects does; the two may be mixed.
+//
+// WithEffect 声明一项副作用类别及其所落的资源。权限系统把作用与其资源作为一个请求
+// 裁判，故写文件的工具在此指明文件。WithEffect 与 WithEffects 一样追加到 effect 列表，
+// 二者可混用。
+func WithEffect(effect protocol.Effect, resolve ResourceFunc) Option {
+	return func(c *funcCfg) {
+		c.effects = append(c.effects, effect)
+		if c.resolvers == nil {
+			c.resolvers = map[protocol.Effect]ResourceFunc{}
+		}
+		c.resolvers[effect] = resolve
+	}
+}
+
+// ResolveResource implements contract.ResourceResolver: the resource the
+// given effect falls on for this call, or nil when the tool declared no
+// resolver for the effect.
+//
+// ResolveResource 实现 contract.ResourceResolver：本次调用中给定作用所落的资源；
+// 工具未为该作用声明解析器时返回 nil。
+func (t *Func) ResolveResource(ctx context.Context, env contract.RunContext, effect protocol.Effect, argsJSON string) (protocol.Resource, error) {
+	if t == nil {
+		return nil, nil
+	}
+	resolve, ok := t.resolvers[effect]
+	if !ok || resolve == nil {
+		return nil, nil
+	}
+	return resolve(ctx, env, argsJSON)
+}
+
+var _ contract.ResourceResolver = (*Func)(nil)
+
 // WithTimeout declares the tool's cooperative execution budget in
 // milliseconds (protocol.ToolMeta.TimeoutMs). The Runtime enforces the
 // deadline per call while tools run concurrently; a timed-out call
@@ -175,6 +223,7 @@ func FromFunc(fn any, opts ...Option) (*Func, error) {
 		kind:        cfg.kind,
 		source:      cfg.source,
 		effects:     cfg.effects,
+		resolvers:   cfg.resolvers,
 		timeout:     cfg.timeout,
 	}
 
@@ -511,4 +560,37 @@ func extractFuncName(fn reflect.Value) string {
 		}
 	}
 	return "unnamed_tool"
+}
+
+// PathFromArg returns a ResourceFunc that reads the string field name from
+// the call's JSON arguments and resolves it against the run's workspace. It
+// is the resolver every file-editing tool needs; the framework convention
+// is that such a tool names its target field "path".
+//
+// PathFromArg 返回一个 ResourceFunc：从调用的 JSON 参数读字符串字段 name，并按运行的
+// workspace 解析。它是每个编辑文件的工具都需要的解析器；框架约定此类工具把目标字段
+// 命名为 "path"。
+func PathFromArg(name string) ResourceFunc {
+	return func(ctx context.Context, env contract.RunContext, argsJSON string) (protocol.Resource, error) {
+		var args map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(argsJSON), &args); err != nil {
+			return nil, fmt.Errorf("resolve %q: %w", name, err)
+		}
+		raw, ok := args[name]
+		if !ok {
+			return nil, nil
+		}
+		var p string
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, fmt.Errorf("resolve %q: %w", name, err)
+		}
+		if p == "" {
+			return nil, nil
+		}
+		abs, err := pathspec.Resolve(env, p)
+		if err != nil {
+			return nil, err
+		}
+		return protocol.Path(abs), nil
+	}
 }

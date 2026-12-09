@@ -42,17 +42,10 @@ func renderFacts(runCtx contract.RunContext) string {
 			if t != 0 {
 				m[key] = t
 			}
-		case protocol.PermissionMode:
-			m[key] = t.String()
-		case protocol.SessionMode:
-			m[key] = t.String()
 		}
 	}
 	put("cwd", f.CWD)
 	put("workspace_root", f.WorkspaceRoot)
-	put("permission", f.Permission)
-	put("approval", f.Approval)
-	put("mode", f.Mode)
 	put("model", f.Model)
 	put("session_id", f.SessionID)
 	put("token_budget", f.TokenBudget)

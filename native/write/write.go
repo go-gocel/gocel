@@ -19,7 +19,7 @@ func Tools() []contract.Callable {
 	return []contract.Callable{callable.MustFromFunc(call,
 		callable.WithName("write"),
 		callable.WithDescription("Write content to a file, creating parent directories if needed. Use this for full-file writes; prefer edit for surgical changes. Pass expect_version from a read to reject overwriting a file changed since that read."),
-		callable.WithEffects(protocol.EffectWrite),
+		callable.WithEffect(protocol.EffectWrite, callable.PathFromArg("path")),
 		callable.WithSource(protocol.HostGo),
 	)}
 }

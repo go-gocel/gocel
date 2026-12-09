@@ -199,16 +199,16 @@ func resolveToolCall(ctx context.Context, tc *protocol.Call, registry contract.R
 // executeToolCall builds the Call envelope, derives the per-call deadline from
 // ctx, and runs the terminal through the interceptor chain. The chain wraps the
 // WHOLE call lifecycle — admission and invocation — so a policy/approval
-// interceptor sees every call before the Authorizer and may block it; it cannot
+// interceptor sees every call before the Policy and may block it; it cannot
 // bypass admission, because the only path to the tool is the terminal, which
-// always asks the Authorizer first (the single decide point). It reports
+// always asks the Policy first (the single decide point). It reports
 // timedOut separately so the caller can surface a structured TOOL_TIMEOUT
 // distinct from a real failure.
 //
 // executeToolCall 构建 Call 信封、从 ctx 派生每次调用的截止时间，并让终点穿过
-// 拦截器链。链包裹整条调用生命周期——准入与调用——故策略/审批拦截器在 Authorizer
+// 拦截器链。链包裹整条调用生命周期——准入与调用——故策略拦截器在准入
 // 之前看到每次调用并可阻断；它无法绕过准入，因为抵达工具的唯一路径是终点，而终点
-// 总是先问 Authorizer（唯一裁决点）。它单独报告 timedOut，使调用方能把结构化
+// 总是先问 Policy（唯一裁决点）。它单独报告 timedOut，使调用方能把结构化
 // TOOL_TIMEOUT 与真实失败区分开。
 func executeToolCall(ctx context.Context, runCtx contract.RunContext, tc *protocol.Call, selected contract.Callable, cfg *toolExecConfig) (*contract.CallResult, bool, error) {
 	required := protocol.NewEffectSet(contract.EffectiveEffects(selected)...)
@@ -242,13 +242,12 @@ func executeToolCall(ctx context.Context, runCtx contract.RunContext, tc *protoc
 		if callRctx != nil && callRctx.Policy() != nil {
 			policy = callRctx.Policy()
 		}
-		of := func(e protocol.Effect) protocol.Request {
-			return protocol.Request{Effect: e, Resource: protocol.NoResource{}, Tool: tc.Function.Name, Args: c.Args}
-		}
-		if d, ok := contract.Admit(policy, provided, required, of); !ok {
+		of := requestOf(ctx, callRctx, selected, tc.Function.Name, c.Args)
+		d, args, ok := contract.Admit(ctx, callRctx, policy, provided, required, of)
+		if !ok {
 			return nil, &notAuthorizedError{name: tc.Function.Name, reason: d.Reason}
 		}
-		content, parts, err := runToolResult(ctx, callRctx, selected, c.Args)
+		content, parts, err := runToolResult(ctx, callRctx, selected, args)
 		if err != nil {
 			return nil, err
 		}
@@ -323,11 +322,11 @@ func jsonErrorPayload(msg string, extra ...map[string]any) string {
 	return string(b)
 }
 
-// notAuthorizedError carries the Authorizer's denial reason through the
+// notAuthorizedError carries the Policy's denial reason through the
 // interceptor chain, so runToolCall renders the same structured tool message
 // a bare denial would produce.
 //
-// notAuthorizedError 把 Authorizer 的拒绝原因穿过拦截器链，使 runToolCall 渲染
+// notAuthorizedError 把 Policy 的拒绝原因穿过拦截器链，使 runToolCall 渲染
 // 与裸拒绝相同的结构化工具消息。
 type notAuthorizedError struct {
 	name   string
@@ -409,4 +408,28 @@ func stopFromResults(results []toolExecResult) error {
 		}
 	}
 	return nil
+}
+
+// requestOf builds the Request of one effect for the call being judged,
+// asking the tool for the resource when it resolves one and falling back to
+// NoResource when it does not. A resolver error is a refusal: a resource the
+// tool cannot name cannot be judged in scope.
+//
+// requestOf 为被裁判调用的一项作用构建 Request：工具提供解析器时向它索取资源，否则
+// 回退到 NoResource。解析器出错即为拒绝：工具说不出资源，就无法裁判其是否在范围内。
+func requestOf(ctx context.Context, runCtx contract.RunContext, selected contract.Callable, tool, args string) contract.RequestOf {
+	return func(e protocol.Effect) protocol.Request {
+		r := protocol.Request{Effect: e, Resource: protocol.NoResource{}, Tool: tool, Args: args}
+		if rr, ok := selected.(contract.ResourceResolver); ok && runCtx != nil {
+			res, err := rr.ResolveResource(ctx, runCtx, e, args)
+			if err != nil {
+				r.Resource = protocol.Unresolved{Err: err.Error()}
+				return r
+			}
+			if res != nil {
+				r.Resource = res
+			}
+		}
+		return r
+	}
 }

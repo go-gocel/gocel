@@ -310,6 +310,8 @@ func marshalResource(res Resource) (json.RawMessage, error) {
 		return json.Marshal(resourceWire{Kind: "path", Value: string(v)})
 	case Hostname:
 		return json.Marshal(resourceWire{Kind: "hostname", Value: string(v)})
+	case Unresolved:
+		return json.Marshal(resourceWire{Kind: "unresolved", Value: v.Err})
 	default:
 		return nil, fmt.Errorf("protocol: unsupported resource type %T", res)
 	}
@@ -328,7 +330,20 @@ func unmarshalResource(raw json.RawMessage) (Resource, error) {
 		return Path(w.Value), nil
 	case "hostname":
 		return Hostname(w.Value), nil
+	case "unresolved":
+		return Unresolved{Err: w.Value}, nil
 	default:
 		return nil, fmt.Errorf("protocol: unsupported resource kind %q", w.Kind)
 	}
 }
+
+// Unresolved is the resource of an effect whose target the tool could not
+// name. It lies in no scope: what cannot be located cannot be permitted.
+//
+// Unresolved 是工具无法指明目标的作用的资源。它不属于任何 scope：无法定位的东西
+// 无法被放行。
+type Unresolved struct{ Err string }
+
+// InScope is always false.
+// InScope 恒为假。
+func (Unresolved) InScope(Scope) bool { return false }

@@ -87,10 +87,10 @@ type RunContextSpec struct {
 	Sampler    Sampler
 
 	// Policy is the run's declarative permission source, installed into the
-	// run's RunContext and enforced by the kernel. nil means AllowAllEffects.
+	// run's RunContext and enforced by the kernel. nil means AllowAll.
 	//
 	// Policy 是本运行声明式的权限来源，装入运行的 RunContext 并由内核强制。
-	// nil 表示 AllowAllEffects。
+	// nil 表示 AllowAll。
 	Policy Policy
 
 	// InputResolver is the run's human-in-the-loop execution strategy. nil

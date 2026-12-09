@@ -140,3 +140,20 @@ func NormalizeToolCall(tc *protocol.Call) {
 		tc.Function.Arguments = "{}"
 	}
 }
+
+// ResourceResolver is an optional Callable capability: it names the resource
+// each declared effect falls on, resolved from the call's arguments against
+// the run's workspace. The permission system judges an effect together with
+// its resource, so a tool that writes a file must say which file. An effect
+// the tool does not resolve is judged on NoResource.
+//
+// ResourceResolver 是 Callable 的可选能力：按运行的 workspace 从调用参数解析出每个
+// 已声明作用所落的资源。权限系统把作用与其资源一并裁判，故写文件的工具必须说明
+// 写哪个文件。工具未解析的作用按 NoResource 裁判。
+type ResourceResolver interface {
+	Callable
+	// ResolveResource returns the resource of effect for this call, or nil
+	// when the effect has no addressable target.
+	// ResolveResource 返回本次调用中 effect 所落的资源；作用无可寻址目标时返回 nil。
+	ResolveResource(ctx context.Context, env RunContext, effect protocol.Effect, argsJSON string) (protocol.Resource, error)
+}

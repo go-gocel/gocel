@@ -315,8 +315,8 @@ func (denyAllPolicy) Decide(protocol.Request) protocol.Decision {
 
 // TestExecTools_InterceptorSeesCallBeforeAdmission pins the chain boundary: the
 // interceptor wraps admission, so a policy interceptor observes every call —
-// including one the Authorizer will deny — yet cannot bypass admission, because
-// the terminal always asks the Authorizer first.
+// including one the Policy will deny — yet cannot bypass admission, because
+// the terminal always asks the Policy first.
 func TestExecTools_InterceptorSeesCallBeforeAdmission(t *testing.T) {
 	reg := registry.New([]contract.Callable{&flakyTool{name: "flaky"}})
 	var saw *contract.Call

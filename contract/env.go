@@ -77,10 +77,10 @@ type RunContext interface {
 
 	// Policy returns the permission source this run is governed by. It is
 	// always non-nil: the assembly boundary supplies a concrete policy (the
-	// permissive AllowAllEffects when a session declares none).
+	// permissive AllowAll when a session declares none).
 	//
 	// Policy 返回治理本运行的权限来源。它始终非 nil：组装边界会提供具体策略
-	// （会话未声明时为宽松的 AllowAllEffects）。
+	// （会话未声明时为宽松的 AllowAll）。
 	Policy() Policy
 
 	// Sampler exposes the run's model-call capability to in-run collaborators

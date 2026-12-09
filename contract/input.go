@@ -60,6 +60,17 @@ type InputResolver interface {
 // 绑定时 fail-closed。它是默认策略，也是升级链的首层。
 func InProcessResolver() InputResolver { return inProcessResolver{} }
 
+// InputResolverFunc adapts a function to InputResolver.
+//
+// InputResolverFunc 把函数适配为 InputResolver。
+type InputResolverFunc func(ctx context.Context, runCtx RunContext, req protocol.PendingInput) (protocol.Inbound, error)
+
+// ResolveInput calls f.
+// ResolveInput 调用 f。
+func (f InputResolverFunc) ResolveInput(ctx context.Context, runCtx RunContext, req protocol.PendingInput) (protocol.Inbound, error) {
+	return f(ctx, runCtx, req)
+}
+
 type inProcessResolver struct{}
 
 func (inProcessResolver) ResolveInput(ctx context.Context, runCtx RunContext, req protocol.PendingInput) (protocol.Inbound, error) {

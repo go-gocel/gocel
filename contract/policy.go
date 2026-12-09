@@ -1,6 +1,8 @@
 package contract
 
 import (
+	"context"
+
 	"github.com/go-gocel/gocel/protocol"
 )
 
@@ -87,25 +89,114 @@ func Provided(effects protocol.EffectSet) Policy {
 	})
 }
 
-// Admit judges a tool call: one Request per effect the tool declares, each
-// decided against the intersection of what the host provides and the run's
-// policy. Every request must be admitted for the call to proceed. The first
-// refusing verdict is returned with its reason.
+// Admit judges a tool call against the run's policy: one Request per effect
+// the tool declares, each decided against the intersection of what the host
+// provides and the run's policy. Every request must be admitted for the call
+// to proceed; the first refusing verdict is returned with its reason.
 //
-// Admit 裁判一次工具调用：按工具声明的每个 effect 各一个 Request，逐个以「宿主提供
-// ∩ 运行策略」裁决。每个请求都须放行，调用才继续。返回首个拒绝裁决及其理由。
-func Admit(policy Policy, provided protocol.EffectSet, required protocol.EffectSet, req RequestOf) (protocol.Decision, bool) {
+// An Ask verdict pauses for a human through the run's RequestInput. A reply
+// whose content is "approve" admits the request; "modified" admits it with the
+// modified arguments (returned so the caller runs the tool with them); any
+// other reply, including none, refuses it. A suspending resolver propagates
+// ErrInputSuspended so the run parks and resumes on the pending record.
+//
+// Admit 以运行的策略裁判一次工具调用：按工具声明的每个 effect 各一个 Request，逐个
+// 以「宿主提供 ∩ 运行策略」裁决。每个请求都须放行，调用才继续；返回首个拒绝裁决及其
+// 理由。
+//
+// Ask 裁决经运行的 RequestInput 为人暂停。内容为 "approve" 的回复放行请求；"modified"
+// 以修改后的参数放行（返回之，使调用方以之运行工具）；其他任何回复——包括没有
+// 回复——拒绝之。挂起型 resolver 传播 ErrInputSuspended，使运行停驻并凭待决记录恢复。
+func Admit(ctx context.Context, runCtx RunContext, policy Policy, provided protocol.EffectSet, required protocol.EffectSet, req RequestOf) (protocol.Decision, string, bool) {
 	full := Intersect(Provided(provided), policy)
 	for _, e := range required.Effects() {
-		d := full.Decide(req(e))
-		if d.Kind == protocol.Deny {
-			return d, false
+		r := req(e)
+		d := full.Decide(r)
+		switch d.Kind {
+		case protocol.Deny:
+			return d, "", false
+		case protocol.Ask:
+			verdict, modified, err := askHuman(ctx, runCtx, r)
+			if err != nil {
+				return protocol.Decision{Kind: protocol.Deny, Reason: err.Error()}, "", false
+			}
+			if verdict == InboundApprovalApprove {
+				continue
+			}
+			if verdict == InboundApprovalModified {
+				return protocol.Decision{Kind: protocol.Allow, Reason: d.Reason}, modified, true
+			}
+			return protocol.Decision{Kind: protocol.Deny, Reason: "human refused: " + d.Reason}, "", false
 		}
 	}
-	return protocol.Decision{Kind: protocol.Allow}, true
+	return protocol.Decision{Kind: protocol.Allow}, "", true
 }
 
 // RequestOf builds the Request for one effect of the call being judged.
 //
 // RequestOf 为被裁判调用的一项作用构建 Request。
 type RequestOf func(protocol.Effect) protocol.Request
+
+// ApprovalKind is the PendingInput.Kind of an approval request.
+//
+// ApprovalKind 是审批请求的 PendingInput.Kind。
+const ApprovalKind = "approval"
+
+// askHuman routes one Ask verdict through the run's RequestInput and returns
+// the human's answer: "approve", "modified" (with the modified arguments) or
+// anything else as a refusal.
+//
+// askHuman 把一个 Ask 裁决经运行的 RequestInput 路由，返回人的答复："approve"、
+// "modified"（附修改后的参数）或其他任何值（视为拒绝）。
+func askHuman(ctx context.Context, runCtx RunContext, r protocol.Request) (verdict string, modified string, err error) {
+	if runCtx == nil {
+		return "", "", ErrInputUnavailable
+	}
+	pending := protocol.PendingInput{
+		Kind:   ApprovalKind,
+		Tool:   r.Tool,
+		Args:   r.Args,
+		Prompt: "Approve " + r.Effect.String() + " on " + describeResource(r.Resource) + " by " + r.Tool + "?",
+	}
+	in, err := runCtx.RequestInput(ctx, pending)
+	if err != nil {
+		return "", "", err
+	}
+	if in.Kind != protocol.InboundApproval {
+		return "", "", nil
+	}
+	if in.Meta != nil {
+		if m, ok := in.Meta[ApprovalModifiedArgs].(string); ok {
+			return InboundApprovalModified, m, nil
+		}
+	}
+	return in.Content, "", nil
+}
+
+// ApprovalModifiedArgs is the Inbound.Meta key carrying the arguments a
+// human edited while approving.
+//
+// ApprovalModifiedArgs 是 Inbound.Meta 中携带人在批准时修改过的参数的键。
+const ApprovalModifiedArgs = "modified_args"
+
+// Approval verdicts carried in Inbound.Content.
+//
+// 由 Inbound.Content 携带的审批裁决。
+const (
+	InboundApprovalApprove  = "approve"
+	InboundApprovalModified = "modified"
+	InboundApprovalReject   = "reject"
+)
+
+func describeResource(r protocol.Resource) string {
+	switch v := r.(type) {
+	case nil, protocol.NoResource:
+		return "(no target)"
+	case protocol.Path:
+		return string(v)
+	case protocol.Hostname:
+		return string(v)
+	default:
+		return "?"
+	}
+}

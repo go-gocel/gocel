@@ -10,13 +10,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/go-gocel/gocel/builtin/workspace"
 	contract "github.com/go-gocel/gocel/contract"
+	"github.com/go-gocel/gocel/ext/callable"
 
 	"github.com/go-gocel/gocel/internal/channel"
 	"github.com/go-gocel/gocel/internal/runctx"
@@ -574,4 +577,90 @@ func collect(t *testing.T, ch contract.Channel, n int) []*protocol.Frame {
 		}
 	}
 	return out
+}
+
+// TestExecTools_ScopeJudgesResource pins the access model end to end: a tool
+// that declares a resource resolver is judged on effect AND resource. A
+// Within{workspace} policy admits a write inside the workspace and refuses
+// one outside it, though both are the same effect on the same tool.
+//
+// TestExecTools_ScopeJudgesResource 端到端固定访问模型：声明了资源解析器的工具按
+// 作用与资源一并裁判。Within{workspace} 放行工作区内的写，拒绝工作区外的写——尽管
+// 两者是同一工具的同一作用。
+func TestExecTools_ScopeJudgesResource(t *testing.T) {
+	root := t.TempDir()
+	ws, err := workspace.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ran := 0
+	type writerArgs struct {
+		Path    string `json:"path"`
+		Content string `json:"content"`
+	}
+	tool := callable.MustNew("writer",
+		func(ctx context.Context, env contract.RunContext, a writerArgs) (string, error) {
+			ran++
+			return "wrote", nil
+		},
+		callable.WithEffect(protocol.EffectWrite, callable.PathFromArg("path")),
+		callable.WithName("writer"),
+	)
+	policy := contract.Within{Scope: protocol.Scope{Paths: []protocol.Path{protocol.Path(root)}}}
+	rt := New(nil, newExecRegistry(tool))
+
+	call := func(path string) {
+		args, _ := json.Marshal(map[string]string{"path": path, "content": "x"})
+		tc := &protocol.Call{ID: "c", Type: "function", Function: protocol.ToolCallFunction{Name: "writer", Arguments: string(args)}}
+		_, _ = rt.ExecTools(context.Background(), runctx.New("s", "i", "a", ws, nil, nil, nil, runctx.WithPolicy(policy)), []*protocol.Call{tc})
+	}
+
+	call(filepath.Join(root, "in.txt"))
+	if ran != 1 {
+		t.Fatalf("write inside workspace refused; ran=%d", ran)
+	}
+	call(filepath.Join(root, "..", "outside.txt"))
+	if ran != 1 {
+		t.Fatalf("write outside workspace ran; ran=%d", ran)
+	}
+}
+
+// TestExecTools_AskPausesForHuman pins the Ask verdict: the engine routes it
+// through RequestInput, an "approve" reply admits the call and the tool runs,
+// any other reply refuses it.
+//
+// TestExecTools_AskPausesForHuman 固定 Ask 裁决：引擎经 RequestInput 路由，
+// "approve" 回复放行使工具运行，其他回复拒绝。
+func TestExecTools_AskPausesForHuman(t *testing.T) {
+	ran := 0
+	tool := callable.MustNew("toucher",
+		func(ctx context.Context, env contract.RunContext) (string, error) {
+			ran++
+			return "ok", nil
+		},
+		callable.WithEffects(protocol.EffectWrite),
+		callable.WithName("toucher"),
+	)
+	ask := contract.Rules{List: []protocol.Rule{{Effect: protocol.EffectWrite, Decision: protocol.Ask, Reason: "confirm"}}}
+
+	run := func(reply string) {
+		res := contract.InputResolverFunc(func(ctx context.Context, runCtx contract.RunContext, req protocol.PendingInput) (protocol.Inbound, error) {
+			if req.Kind != contract.ApprovalKind {
+				t.Fatalf("pending kind = %q, want approval", req.Kind)
+			}
+			return protocol.Inbound{Kind: protocol.InboundApproval, Content: reply}, nil
+		})
+		_, _ = New(nil, newExecRegistry(tool)).ExecTools(context.Background(),
+			runctx.New("s", "i", "a", nil, nil, nil, nil, runctx.WithPolicy(ask), runctx.WithInputResolver(res)),
+			[]*protocol.Call{execCall("c", "toucher")})
+	}
+
+	run(contract.InboundApprovalApprove)
+	if ran != 1 {
+		t.Fatalf("approved call did not run; ran=%d", ran)
+	}
+	run(contract.InboundApprovalReject)
+	if ran != 1 {
+		t.Fatalf("refused call ran; ran=%d", ran)
+	}
 }
