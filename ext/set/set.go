@@ -139,12 +139,14 @@ func (s *Set) Install(ctx context.Context, ext contract.Extension) (err error) {
 	// Callable ownership. The set is the one owner of the extension→callable
 	// membership, so it is the one place that can refuse a silent cross-extension
 	// takeover: a later extension may re-expose its own names (replace-in-place),
-	// never a name another installed extension owns. Checked before the only
-	// fallible step, so a rejection leaves the set untouched.
+	// never a name another installed extension owns. Both writers of that
+	// membership (Install, ReplaceExtensionCallables) apply this check before
+	// the registry is touched, so a rejection leaves the set untouched.
 	//
 	// callable 归属。集合是扩展→callable 成员关系的唯一拥有者，故只有它能拒绝静默的
 	// 跨扩展抢占：后装扩展可重新暴露自己的名字（原地替换），绝不能接管其他已装扩展
-	// 拥有的名字。在唯一可能失败的一步之前检查，拒绝时集合保持原样。
+	// 拥有的名字。该成员关系的两个写入口（Install、ReplaceExtensionCallables）均在
+	// 触碰 registry 之前执行此检查，拒绝时集合保持原样。
 	if err := s.checkOwnership(name, names); err != nil {
 		return fmt.Errorf("ext: install %q: %w", name, err)
 	}
@@ -360,9 +362,11 @@ func namesOf(in []contract.Callable) []string {
 }
 
 // checkOwnership rejects a callable name in names that an installed extension
-// other than self already owns.
+// other than self already owns. The caller must hold s.mu: it reads the
+// authoritative membership and is applied before the registry is written.
 //
-// checkOwnership 拒绝 names 中已被 self 以外已装扩展拥有的 callable 名。
+// checkOwnership 拒绝 names 中已被 self 以外已装扩展拥有的 callable 名。调用方必须
+// 持有 s.mu：它读取权威成员关系，且须在写 registry 之前执行。
 func (s *Set) checkOwnership(self string, names []string) error {
 	owner := make(map[string]string)
 	for n, e := range s.byName {
