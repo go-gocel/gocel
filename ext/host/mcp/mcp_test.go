@@ -1458,6 +1458,8 @@ func processAlive(pid int) bool {
 // samplerFunc adapts a plain function to contract.Sampler.
 type samplerFunc func(context.Context, contract.RunContext, []*protocol.Message, ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error)
 
+func (samplerFunc) Name() string { return "test" }
+
 func (f samplerFunc) CallModel(ctx context.Context, runCtx contract.RunContext, msgs []*protocol.Message, opts ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error) {
 	return f(ctx, runCtx, msgs, opts...)
 }

@@ -198,6 +198,10 @@ func (p *Provider) Stream(ctx context.Context, msgs []*protocol.Message, opts ..
 //
 // CountTokens 通过调用 :countTokens 报告真实计数。与前两个方言不同，本端点存在，
 // 故返回 0 会对一个可知的值作出虚假陈述；调用失败上浮，而非被压平成「未知」。
+// Name returns the provider's model identifier.
+// Name 返回提供方的模型标识。
+func (p *Provider) Name() string { return p.cfg.Model }
+
 func (p *Provider) CountTokens(ctx context.Context, msgs []*protocol.Message, opts ...protocol.GenOption) (int, error) {
 	var gen protocol.GenConfig
 	gen.Apply(opts)

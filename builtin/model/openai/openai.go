@@ -225,6 +225,10 @@ func (p *Provider) ContextWindow() int { return p.cfg.ContextWindow }
 // CountTokens 把计数报告为未知。Chat Completions API 不提供 token 计数端点，故
 // 返回 0 是诚实的答复：它表示「本提供方不知道」，需要预算的调用方改用
 // ContextWindow，而非假设用掉了 0 个 token。
+// Name returns the provider's model identifier.
+// Name 返回提供方的模型标识。
+func (p *Provider) Name() string { return p.cfg.Model }
+
 func (p *Provider) CountTokens(context.Context, []*protocol.Message, ...protocol.GenOption) (int, error) {
 	return 0, nil
 }

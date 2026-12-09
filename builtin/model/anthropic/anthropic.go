@@ -168,6 +168,10 @@ func (p *Provider) ContextWindow() int { return p.cfg.ContextWindow }
 //
 // CountTokens 把计数报告为未知：Messages API 不提供 token 计数端点，故 0 表示
 // 「本提供方不知道」，而非编造的数字。
+// Name returns the provider's model identifier.
+// Name 返回提供方的模型标识。
+func (p *Provider) Name() string { return p.cfg.Model }
+
 func (p *Provider) CountTokens(context.Context, []*protocol.Message, ...protocol.GenOption) (int, error) {
 	return 0, nil
 }

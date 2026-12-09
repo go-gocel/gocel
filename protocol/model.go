@@ -30,6 +30,18 @@ type ContextWindower interface {
 	ContextWindow() int
 }
 
+// NamedModel is optionally implemented by a Model that knows its own
+// identifier (the provider's model string), so a consumer can attribute a
+// completion to the model that produced it.
+//
+// NamedModel 由知道自身标识（提供方的模型字符串）的 Model 可选实现，使消费方能
+// 把一次补全归于产生它的模型。
+type NamedModel interface {
+	// Name returns the model identifier, or "" when unknown.
+	// Name 返回模型标识；未知时返回 ""。
+	Name() string
+}
+
 // ChatModel is the full provider contract for a language model.
 // Implement this interface to integrate any LLM provider.
 // Users should NOT call Generate/Stream directly — use Runtime.CallModel / Runtime.CallModelStream instead.

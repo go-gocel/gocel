@@ -33,6 +33,18 @@ func (Assemble) NewSampler(model protocol.ChatModel, h contract.Registrar) contr
 	return &sampler{model: model, hooks: h.(hooks.Registry)}
 }
 
+// Name returns the model's identifier.
+// Name 返回模型标识。
+func (s *sampler) Name() string {
+	if s == nil || s.model == nil {
+		return ""
+	}
+	if n, ok := s.model.(protocol.NamedModel); ok {
+		return n.Name()
+	}
+	return ""
+}
+
 // CallModel performs one synchronous completion through the interceptors.
 //
 // CallModel 经拦截器链执行一次同步补全。

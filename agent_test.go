@@ -19,6 +19,8 @@ type recordingModel struct {
 	calls [][]*protocol.Message
 }
 
+func (m *recordingModel) Name() string { return "recording" }
+
 func (m *recordingModel) CountTokens(_ context.Context, _ []*protocol.Message, _ ...protocol.GenOption) (int, error) {
 	return 0, nil
 }
@@ -244,5 +246,8 @@ func TestAgentDerivesSamplerFromModel(t *testing.T) {
 	}
 	if len(m.snapshot()) != 1 {
 		t.Fatalf("model Generate calls = %d, want 1", len(m.snapshot()))
+	}
+	if s.Name() != "recording" {
+		t.Fatalf("Sampler.Name() = %q, want the model's name", s.Name())
 	}
 }
