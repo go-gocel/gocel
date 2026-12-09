@@ -36,7 +36,6 @@ type Agent struct {
 	systemPrompt  string
 	maxSteps      int
 	facts         func() protocol.RuntimeFacts
-	sampler       contract.Sampler
 	inputResolver contract.InputResolver
 }
 
@@ -49,7 +48,6 @@ type agentConfig struct {
 	systemPrompt  string
 	maxSteps      int
 	facts         func() protocol.RuntimeFacts
-	sampler       contract.Sampler
 	inputResolver contract.InputResolver
 }
 
@@ -96,11 +94,6 @@ func WithRuntimeFacts(f func() protocol.RuntimeFacts) Option {
 	return func(c *agentConfig) { c.facts = f }
 }
 
-// WithSampler supplies a model for sub-system completions.
-func WithSampler(s contract.Sampler) Option {
-	return func(c *agentConfig) { c.sampler = s }
-}
-
 // WithInputResolver supplies the human-in-the-loop strategy.
 func WithInputResolver(r contract.InputResolver) Option {
 	return func(c *agentConfig) { c.inputResolver = r }
@@ -141,7 +134,6 @@ func New(opts ...Option) (*Agent, error) {
 		systemPrompt:  cfg.systemPrompt,
 		maxSteps:      cfg.maxSteps,
 		facts:         cfg.facts,
-		sampler:       cfg.sampler,
 		inputResolver: cfg.inputResolver,
 	}
 
@@ -228,7 +220,7 @@ func (a *Agent) newRunContext(m mechanism.Assemble) contract.RunContext {
 		State:      a.state,
 		Channel:    a.channel,
 		Facts:      a.facts,
-		Sampler:    a.sampler,
+		Sampler:    m.NewSampler(a.model, a.hooks),
 		Policy:     a.policy,
 
 		InputResolver: a.inputResolver,

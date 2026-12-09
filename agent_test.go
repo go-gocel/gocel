@@ -217,3 +217,34 @@ func TestAgentDefaultPolicyAllowsAll(t *testing.T) {
 		}
 	}
 }
+
+// TestAgentDerivesSamplerFromModel pins that an agent built with only
+// WithModel exposes a working Sampler on its run context. Before, the host
+// had to implement contract.Sampler itself and pass WithSampler — a second
+// copy of the model it had already supplied — or the MCP sampling request
+// was refused. The one model the agent holds is the one in-run collaborators
+// call.
+//
+// TestAgentDerivesSamplerFromModel 固定：只以 WithModel 构建的 agent 在其运行上下文
+// 上暴露可用的 Sampler。此前宿主必须自己实现 contract.Sampler 并传 WithSampler——
+// 一份已经给出的模型的副本——否则 MCP sampling 请求被拒。agent 持有的唯一模型
+// 就是运行内协作者调用的那个。
+func TestAgentDerivesSamplerFromModel(t *testing.T) {
+	m := &recordingModel{}
+	a := mustAgent(t, m)
+	runCtx := a.newRunContext(mechanism.Assemble{})
+	s := runCtx.Sampler()
+	if s == nil {
+		t.Fatal("Sampler() = nil for an agent built with only WithModel")
+	}
+	out, _, err := s.CallModel(context.Background(), runCtx, []*protocol.Message{protocol.NewUserMessage("q")})
+	if err != nil {
+		t.Fatalf("CallModel: %v", err)
+	}
+	if out == nil || out.Content != "done" {
+		t.Fatalf("CallModel output = %+v, want the model's answer", out)
+	}
+	if len(m.snapshot()) != 1 {
+		t.Fatalf("model Generate calls = %d, want 1", len(m.snapshot()))
+	}
+}
