@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/protocol"
 )
 
@@ -81,6 +82,77 @@ func TestAgentCallable_DoesNotClearSystemPrompt(t *testing.T) {
 	}
 	if first.Content != "child-charter" {
 		t.Fatalf("first message content = %q, want %q", first.Content, "child-charter")
+	}
+}
+
+// releaseRecordingExtension is a minimal contract.Extension that records how
+// many times its Release method is invoked. It is used to assert the Agent's
+// Close teardown releases installed extensions exactly once.
+type releaseRecordingExtension struct {
+	name  string
+	tools []contract.Callable
+
+	mu       sync.Mutex
+	released int
+}
+
+func (e *releaseRecordingExtension) Name() string                   { return e.name }
+func (e *releaseRecordingExtension) Callables() []contract.Callable { return e.tools }
+func (e *releaseRecordingExtension) RegisterHooks(contract.Registrar) func() {
+	return nil
+}
+func (e *releaseRecordingExtension) Release() error {
+	e.mu.Lock()
+	e.released++
+	e.mu.Unlock()
+	return nil
+}
+
+func (e *releaseRecordingExtension) releaseCount() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.released
+}
+
+// nameCallable is a minimal contract.Callable exposing only a fixed name. It
+// is used to build extensions whose callable names collide.
+type nameCallable struct{ name string }
+
+func (c nameCallable) Name() string            { return c.name }
+func (c nameCallable) Description() string     { return "" }
+func (c nameCallable) Schema() map[string]any  { return nil }
+func (c nameCallable) Meta() protocol.ToolMeta { return protocol.ToolMeta{} }
+func (c nameCallable) Run(context.Context, contract.RunContext, string) (string, error) {
+	return "", nil
+}
+
+// TestAgentCloseReleasesExtensions pins that closing an Agent releases each
+// installed extension once. The pre-refactor New never called ext.Release at
+// all; Close is the seam that finally runs the set's teardown.
+func TestAgentCloseReleasesExtensions(t *testing.T) {
+	ext := &releaseRecordingExtension{name: "rec", tools: []contract.Callable{nameCallable{name: "rec-tool"}}}
+	a, err := New(WithModel(&recordingModel{}), With(ext))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if got := ext.releaseCount(); got != 1 {
+		t.Fatalf("extension released %d times, want 1", got)
+	}
+}
+
+// TestAgentNewRejectsCallableNameConflict pins that installing two extensions
+// whose callable names collide makes New return an error. This is the pre-
+// existing behaviour preserved by delegating installation to ext.Set.
+func TestAgentNewRejectsCallableNameConflict(t *testing.T) {
+	mk := func(name string) contract.Extension {
+		return contract.NewExtension(name, []contract.Callable{nameCallable{name: "dup"}}, nil)
+	}
+	_, err := New(WithModel(&recordingModel{}), With(mk("one"), mk("two")))
+	if err == nil {
+		t.Fatal("New: want error for colliding callable names, got nil")
 	}
 }
 
