@@ -229,6 +229,15 @@ func (s *Set) ReplaceExtensionCallables(ctx context.Context, name string, callab
 	}
 	stale := staleCallables(e, namesOf(callables))
 	fresh, names := collectCallables(callables)
+	// Same ownership rule as Install, at the same point: before the registry
+	// is touched, under the lock that reads the authoritative membership.
+	//
+	// 与 Install 同一归属规则，同一位置：在触碰 registry 之前、在读权威成员关系
+	// 的锁内。
+	if err := s.checkOwnership(name, names); err != nil {
+		s.mu.Unlock()
+		return fmt.Errorf("ext: refresh %q: %w", name, err)
+	}
 	s.mu.Unlock()
 
 	if err := s.reg.Apply(ctx, fresh, stale); err != nil {
