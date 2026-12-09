@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -492,5 +493,94 @@ func TestCallModelStampsUsageWithoutStreaming(t *testing.T) {
 	stamped, ok := resp.Meta[protocol.MetaUsage].(*protocol.TokenUsage)
 	if !ok || stamped == nil || stamped.PromptTokens != 7 {
 		t.Fatalf("non-streaming message carries no usage: %+v", resp.Meta)
+	}
+}
+
+// recordingStreamModel is a streamModel that records the messages each
+// Stream call receives.
+type recordingStreamModel struct {
+	streamModel
+	mu    sync.Mutex
+	calls [][]*protocol.Message
+}
+
+func (m *recordingStreamModel) Stream(ctx context.Context, msgs []*protocol.Message, opts ...protocol.GenOption) (protocol.StreamReader, error) {
+	m.mu.Lock()
+	m.calls = append(m.calls, append([]*protocol.Message(nil), msgs...))
+	m.mu.Unlock()
+	return m.streamModel.Stream(ctx, msgs, opts...)
+}
+
+// TestReact_RuntimeFactsReachTheModelOncePerRun pins that the session facts
+// the RunContext supplies are rendered into the model context as a single
+// system block right after the charter, refreshed on every step, and never
+// committed to the durable conversation. Before this the facts had no
+// consumer in the engine at all, so a self-evolving agent could change its
+// capability set without ever seeing its own situation.
+//
+// TestReact_RuntimeFactsReachTheModelOncePerRun 固定：RunContext 提供的会话事实作为
+// 单个 system 块渲染进模型上下文、紧跟章程之后、每步刷新、绝不提交到持久会话。
+// 此前引擎对事实零消费，自进化的 agent 能改变自身能力集却看不到自身处境。
+func TestReact_RuntimeFactsReachTheModelOncePerRun(t *testing.T) {
+	model := &recordingStreamModel{}
+	rt := internalexecutor.New(model, internalregistry.New(nil))
+	facts := func() protocol.RuntimeFacts {
+		return protocol.RuntimeFacts{
+			CWD:         "/work",
+			Permission:  protocol.PermissionReadOnly,
+			Model:       "m1",
+			TokenBudget: 4096,
+		}
+	}
+	runCtx := internalrunctx.New("sess", "inv-1", "agent", nil, nil, internalchannel.New(), facts)
+	conv := newMemConversation()
+	eng := New()
+
+	res := eng.Run(context.Background(), runCtx, rt, &contract.KernelInput{
+		AgentName:    "t",
+		Conversation: conv,
+		Input:        []*protocol.Message{protocol.NewSystemMessage("charter"), protocol.NewUserMessage("go")},
+		StreamMode:   true,
+	})
+	if res.Err != nil {
+		t.Fatalf("Run err = %v", res.Err)
+	}
+
+	if len(model.calls) == 0 {
+		t.Fatal("model was never called")
+	}
+	msgs := model.calls[0]
+	if len(msgs) < 3 || msgs[0].Role != protocol.RoleSystem || msgs[0].Content != "charter" {
+		t.Fatalf("charter not first: %+v", msgs)
+	}
+	if msgs[1].Role != protocol.RoleSystem {
+		t.Fatalf("facts block not a system message at position 1: %+v", msgs[1])
+	}
+	factsMsgs := 0
+	for _, m := range msgs {
+		if m.Role == protocol.RoleSystem && m.Content == msgs[1].Content {
+			factsMsgs++
+		}
+	}
+	if factsMsgs != 1 {
+		t.Fatalf("facts block appears %d times, want exactly 1", factsMsgs)
+	}
+	for _, want := range []string{"/work", "read", "m1", "4096"} {
+		if !strings.Contains(msgs[1].Content, want) {
+			t.Errorf("facts block missing %q: %q", want, msgs[1].Content)
+		}
+	}
+
+	// The block is per-run context, never durable history.
+	conv.mu.Lock()
+	durable := len(conv.msgs)
+	conv.mu.Unlock()
+	for _, m := range conv.msgs {
+		if m.Role == protocol.RoleSystem && strings.Contains(m.Content, "/work") {
+			t.Fatalf("facts block leaked into durable conversation: %+v", m)
+		}
+	}
+	if durable == 0 {
+		t.Fatal("durable conversation lost its messages")
 	}
 }
