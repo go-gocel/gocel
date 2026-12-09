@@ -33,7 +33,7 @@ func (c *capRunContext) RunPath() string               { return "agent" }
 func (c *capRunContext) Workspace() contract.Workspace { return c.ws }
 func (c *capRunContext) State() contract.StateManager  { return nil }
 func (c *capRunContext) Channel() contract.Channel     { return nil }
-func (c *capRunContext) Facts() protocol.RuntimeFacts  { return protocol.RuntimeFacts{} }
+func (c *capRunContext) Environment() map[string]any { return nil }
 func (c *capRunContext) Policy() contract.Policy       { return contract.AllowAll{} }
 func (c *capRunContext) Sampler() contract.Sampler     { return nil }
 func (c *capRunContext) Phase() contract.Phase         { return contract.PhaseRunning }

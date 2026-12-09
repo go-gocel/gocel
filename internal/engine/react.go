@@ -162,7 +162,7 @@ func (s *React) runOneStep(
 	// returns an isolated copy, so an interceptor rewriting the model call
 	// can never mutate the durable conversation.
 	conv.Compact(ctx)
-	msgs := withFacts(conv.Context(ctx), runCtx)
+	msgs := withEnvironment(conv.Context(ctx), renderEnvironment(runCtx, cur.usage, step, maxSteps))
 
 	// Resume position (P7): a trailing assistant message whose tool calls
 	// have no results yet means a previous run suspended mid-tool-phase.

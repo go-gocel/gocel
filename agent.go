@@ -23,11 +23,11 @@ type Agent struct {
 	name  string
 	model protocol.ChatModel
 
-	kernel       contract.Kernel
-	registry     contract.Registry
-	hooks        contract.Registrar
-	state        contract.StateManager
-	channel      contract.Channel
+	kernel   contract.Kernel
+	registry contract.Registry
+	hooks    contract.Registrar
+	state    contract.StateManager
+	channel  contract.Channel
 
 	exts *set.Set
 
@@ -35,7 +35,7 @@ type Agent struct {
 	policy        contract.Policy
 	systemPrompt  string
 	maxSteps      int
-	facts         func() protocol.RuntimeFacts
+	environment   func() map[string]any
 	inputResolver contract.InputResolver
 }
 
@@ -47,7 +47,7 @@ type agentConfig struct {
 	policy        contract.Policy
 	systemPrompt  string
 	maxSteps      int
-	facts         func() protocol.RuntimeFacts
+	environment   func() map[string]any
 	inputResolver contract.InputResolver
 }
 
@@ -89,9 +89,18 @@ func WithMaxSteps(n int) Option {
 	return func(c *agentConfig) { c.maxSteps = n }
 }
 
-// WithRuntimeFacts supplies the session facts the model sees.
-func WithRuntimeFacts(f func() protocol.RuntimeFacts) Option {
-	return func(c *agentConfig) { c.facts = f }
+// WithEnvironment supplies what the host knows about the run's surroundings
+// that the framework cannot derive: a working directory outside the
+// workspace, a deployment name, anything the model should reason from. It is
+// rendered into the model context on every call. What the framework knows on
+// its own — the policy in force, the tokens spent — is rendered by the engine
+// and must not be repeated here.
+//
+// WithEnvironment 提供宿主所知而框架无法推导的运行环境：工作区之外的工作目录、
+// 部署名、任何模型应据以推理的东西。它在每次调用时渲染进模型上下文。框架自身
+// 知道的——生效的策略、已花的 token——由引擎渲染，不得在此重复。
+func WithEnvironment(f func() map[string]any) Option {
+	return func(c *agentConfig) { c.environment = f }
 }
 
 // WithInputResolver supplies the human-in-the-loop strategy.
@@ -123,17 +132,17 @@ func New(opts ...Option) (*Agent, error) {
 		name:  cfg.name,
 		model: cfg.model,
 
-		kernel:       m.NewKernel(),
-		registry:     m.NewRegistry(),
-		hooks:        m.NewHooks(channel),
-		state:        m.NewStateManager(),
-		channel:      channel,
+		kernel:   m.NewKernel(),
+		registry: m.NewRegistry(),
+		hooks:    m.NewHooks(channel),
+		state:    m.NewStateManager(),
+		channel:  channel,
 
 		workspace:     cfg.workspace,
 		policy:        cfg.policy,
 		systemPrompt:  cfg.systemPrompt,
 		maxSteps:      cfg.maxSteps,
-		facts:         cfg.facts,
+		environment:   cfg.environment,
 		inputResolver: cfg.inputResolver,
 	}
 
@@ -213,15 +222,15 @@ func (a *Agent) newPorts(m mechanism.Assemble) contract.Ports {
 // newRunContext builds this turn's explicit environment.
 func (a *Agent) newRunContext(m mechanism.Assemble) contract.RunContext {
 	return m.NewRunContext(contract.RunContextSpec{
-		SessionID:  protocol.SessionID(),
-		Invocation: protocol.SessionID(),
-		RunPath:    a.name,
-		Workspace:  a.workspace,
-		State:      a.state,
-		Channel:    a.channel,
-		Facts:      a.facts,
-		Sampler:    m.NewSampler(a.model, a.hooks),
-		Policy:     a.policy,
+		SessionID:   protocol.SessionID(),
+		Invocation:  protocol.SessionID(),
+		RunPath:     a.name,
+		Workspace:   a.workspace,
+		State:       a.state,
+		Channel:     a.channel,
+		Environment: a.environment,
+		Sampler:     m.NewSampler(a.model, a.hooks),
+		Policy:      a.policy,
 
 		InputResolver: a.inputResolver,
 	})

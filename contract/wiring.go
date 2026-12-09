@@ -70,21 +70,21 @@ type PortsSpec struct {
 	State     StateManager
 }
 
-// RunContextSpec names the inputs of a per-run RunContext. Facts is the
-// authoritative facts reader given to the run; Sampler is the run's model-call
-// capability (nil when the run has no model).
+// RunContextSpec names the inputs of a per-run RunContext. Environment is
+// the host's reader of what it knows about the surroundings; Sampler is the
+// run's model-call capability (nil when the run has no model).
 //
-// RunContextSpec 命名 per-run RunContext 的输入。Facts 是交给运行权威事实读取器；
-// Sampler 是本运行的模型调用能力（运行未接模型时为 nil）。
+// RunContextSpec 命名 per-run RunContext 的输入。Environment 是宿主对其所知环境的
+// 读取器；Sampler 是本运行的模型调用能力（运行未接模型时为 nil）。
 type RunContextSpec struct {
-	SessionID  string
-	Invocation string
-	RunPath    string
-	Workspace  Workspace
-	State      StateManager
-	Channel    Channel
-	Facts      func() protocol.RuntimeFacts
-	Sampler    Sampler
+	SessionID   string
+	Invocation  string
+	RunPath     string
+	Workspace   Workspace
+	State       StateManager
+	Channel     Channel
+	Environment func() map[string]any
+	Sampler     Sampler
 
 	// Policy is the run's declarative permission source, installed into the
 	// run's RunContext and enforced by the kernel. nil means AllowAll.

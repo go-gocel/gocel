@@ -48,10 +48,10 @@ type launchSpec struct {
 	Events  bool              `json:"events,omitempty"`
 	// Roots opts into the MCP roots capability: the server may ask roots/list
 	// and is told the session's workspace root and working directory (from the
-	// run's RuntimeFacts). Off by default.
+	// run's workspace). Off by default.
 	//
 	// Roots 选择 MCP roots 能力：服务端可请求 roots/list，并获知会话的工作区根
-	// 与工作目录（来自运行的 RuntimeFacts）。默认关闭。
+	// （来自运行的 workspace）。默认关闭。
 	Roots bool `json:"roots,omitempty"`
 	// Sampling opts into the MCP sampling capability: the server may ask the
 	// client to complete a prompt with the run's model. Off by default.

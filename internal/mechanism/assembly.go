@@ -101,6 +101,6 @@ func (Assemble) NewRunContext(spec contract.RunContextSpec) contract.RunContext 
 	}
 	return runctx.New(
 		spec.SessionID, spec.Invocation, spec.RunPath,
-		spec.Workspace, spec.State, spec.Channel, spec.Facts, opts...,
+		spec.Workspace, spec.State, spec.Channel, spec.Environment, opts...,
 	)
 }

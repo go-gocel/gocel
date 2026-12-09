@@ -14,6 +14,7 @@ import (
 	internalchannel "github.com/go-gocel/gocel/internal/channel"
 	internalexecutor "github.com/go-gocel/gocel/internal/executor"
 	internalregistry "github.com/go-gocel/gocel/internal/registry"
+	"github.com/go-gocel/gocel/internal/runctx"
 	internalrunctx "github.com/go-gocel/gocel/internal/runctx"
 	"github.com/go-gocel/gocel/protocol"
 )
@@ -511,27 +512,24 @@ func (m *recordingStreamModel) Stream(ctx context.Context, msgs []*protocol.Mess
 	return m.streamModel.Stream(ctx, msgs, opts...)
 }
 
-// TestReact_RuntimeFactsReachTheModelOncePerRun pins that the session facts
-// the RunContext supplies are rendered into the model context as a single
-// system block right after the charter, refreshed on every step, and never
-// committed to the durable conversation. Before this the facts had no
-// consumer in the engine at all, so a self-evolving agent could change its
-// capability set without ever seeing its own situation.
+// TestReact_EnvironmentReachesTheModelOncePerCall pins that the environment
+// block the model reads is built from the three things it reasons from — the
+// policy in force, the host's environment, the run's own usage — placed right
+// after the charter, refreshed on every call, and never committed to the
+// durable conversation. Before, a host had to describe the framework's own
+// state through WithRuntimeFacts, and nothing the host could not know (the
+// session id, the real permission) was ever right.
 //
-// TestReact_RuntimeFactsReachTheModelOncePerRun 固定：RunContext 提供的会话事实作为
-// 单个 system 块渲染进模型上下文、紧跟章程之后、每步刷新、绝不提交到持久会话。
-// 此前引擎对事实零消费，自进化的 agent 能改变自身能力集却看不到自身处境。
-func TestReact_RuntimeFactsReachTheModelOncePerRun(t *testing.T) {
+// TestReact_EnvironmentReachesTheModelOncePerCall 固定：模型读取的环境块由它据以
+// 推理的三项内容构建——生效的策略、宿主的环境、运行自身的用量——紧跟章程之后、
+// 每次调用刷新、绝不提交到持久会话。此前宿主须经 WithRuntimeFacts 描述框架自身
+// 的状态，而宿主不可能知道的东西（会话 id、真实权限）从未正确过。
+func TestReact_EnvironmentReachesTheModelOncePerCall(t *testing.T) {
 	model := &recordingStreamModel{}
 	rt := internalexecutor.New(model, internalregistry.New(nil))
-	facts := func() protocol.RuntimeFacts {
-		return protocol.RuntimeFacts{
-			CWD:         "/work",
-			Model:       "m1",
-			TokenBudget: 4096,
-		}
-	}
-	runCtx := internalrunctx.New("sess", "inv-1", "agent", nil, nil, internalchannel.New(), facts)
+	runCtx := internalrunctx.New("sess", "inv-1", "agent", nil, nil, internalchannel.New(),
+		func() map[string]any { return map[string]any{"cwd": "/work", "deployment": "demo"} },
+		runctx.WithPolicy(contract.ReadOnly{}))
 	conv := newMemConversation()
 	eng := New()
 
@@ -540,6 +538,7 @@ func TestReact_RuntimeFactsReachTheModelOncePerRun(t *testing.T) {
 		Conversation: conv,
 		Input:        []*protocol.Message{protocol.NewSystemMessage("charter"), protocol.NewUserMessage("go")},
 		StreamMode:   true,
+		MaxSteps:     5,
 	})
 	if res.Err != nil {
 		t.Fatalf("Run err = %v", res.Err)
@@ -552,34 +551,66 @@ func TestReact_RuntimeFactsReachTheModelOncePerRun(t *testing.T) {
 	if len(msgs) < 3 || msgs[0].Role != protocol.RoleSystem || msgs[0].Content != "charter" {
 		t.Fatalf("charter not first: %+v", msgs)
 	}
-	if msgs[1].Role != protocol.RoleSystem {
-		t.Fatalf("facts block not a system message at position 1: %+v", msgs[1])
+	if msgs[1].Role != protocol.RoleSystem || !strings.HasPrefix(msgs[1].Content, environmentHeader) {
+		t.Fatalf("environment block not a system message at position 1: %+v", msgs[1])
 	}
-	factsMsgs := 0
-	for _, m := range msgs {
-		if m.Role == protocol.RoleSystem && m.Content == msgs[1].Content {
-			factsMsgs++
+	block := msgs[1].Content
+	// From the policy that enforces it, not from anything the host said.
+	for _, want := range []string{"read-only", `"/work"`, `"demo"`, `"step":1`, `"max_steps":5`} {
+		if !strings.Contains(block, want) {
+			t.Errorf("environment block missing %q: %q", want, block)
 		}
 	}
-	if factsMsgs != 1 {
-		t.Fatalf("facts block appears %d times, want exactly 1", factsMsgs)
-	}
-	for _, want := range []string{"/work", "m1", "4096", "every effect is permitted"} {
-		if !strings.Contains(msgs[1].Content, want) {
-			t.Errorf("facts block missing %q: %q", want, msgs[1].Content)
+	// Exactly one block per call.
+	for i, call := range model.calls {
+		n := 0
+		for _, m := range call {
+			if strings.HasPrefix(m.Content, environmentHeader) {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Fatalf("call %d carries %d environment blocks, want 1", i, n)
 		}
 	}
-
-	// The block is per-run context, never durable history.
+	// Never durable history.
 	conv.mu.Lock()
 	durable := len(conv.msgs)
-	conv.mu.Unlock()
+	var leaked bool
 	for _, m := range conv.msgs {
-		if m.Role == protocol.RoleSystem && strings.Contains(m.Content, "/work") {
-			t.Fatalf("facts block leaked into durable conversation: %+v", m)
+		if strings.HasPrefix(m.Content, environmentHeader) {
+			leaked = true
 		}
+	}
+	conv.mu.Unlock()
+	if leaked {
+		t.Fatal("environment block leaked into the durable conversation")
 	}
 	if durable == 0 {
 		t.Fatal("durable conversation lost its messages")
+	}
+}
+
+// TestReact_EnvironmentOmitsWhatIsUnknown pins that an unset fact is left out
+// rather than rendered as zero: a run with no policy explanation, no
+// environment and no usage carries no block at all, and a step budget that is
+// not set is not reported as 0.
+//
+// TestReact_EnvironmentOmitsWhatIsUnknown 固定未设置的事实被省略而非渲染为零：没有
+// 策略说明、没有环境、没有用量的运行完全不携带块；未设置的步数预算不被报告为 0。
+func TestReact_EnvironmentOmitsWhatIsUnknown(t *testing.T) {
+	model := &recordingStreamModel{}
+	rt := internalexecutor.New(model, internalregistry.New(nil))
+	runCtx := internalrunctx.New("sess", "inv-1", "agent", nil, nil, internalchannel.New(), nil)
+	_ = New().Run(context.Background(), runCtx, rt, &contract.KernelInput{
+		AgentName: "t", Conversation: newMemConversation(), StreamMode: true,
+		Input: []*protocol.Message{protocol.NewUserMessage("go")},
+	})
+	for _, m := range model.calls[0] {
+		if strings.HasPrefix(m.Content, environmentHeader) {
+			if strings.Contains(m.Content, "step") || strings.Contains(m.Content, "tokens_used") {
+				t.Fatalf("unset values rendered: %q", m.Content)
+			}
+		}
 	}
 }

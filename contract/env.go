@@ -68,12 +68,17 @@ type RunContext interface {
 	// Channel 返回会话的消息通道。
 	Channel() Channel
 
-	// Facts returns a synchronous snapshot of the session's authoritative
-	// runtime facts (each call reads the current value, so it is immediately
-	// visible within a turn).
-	// Facts 返回会话权威运行时事实的同步快照（每次调用取当前值，故同轮内立即
-	// 可见）。
-	Facts() protocol.RuntimeFacts
+	// Environment returns what the host knows about the run's surroundings
+	// that the framework cannot derive — a working directory outside the
+	// workspace, a deployment name, anything the model should reason from.
+	// The framework's own state (what is permitted, how many tokens are
+	// left) is rendered by the engine and does not belong here. Each call
+	// reads the current value.
+	//
+	// Environment 返回宿主所知而框架无法推导的运行环境——工作区之外的工作目录、
+	// 部署名、任何模型应据以推理的东西。框架自身状态（允许什么、还剩多少 token）
+	// 由引擎渲染，不属于此处。每次调用读取当前值。
+	Environment() map[string]any
 
 	// Policy returns the permission source this run is governed by. It is
 	// always non-nil: the assembly boundary supplies a concrete policy (the

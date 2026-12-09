@@ -500,20 +500,15 @@ func rootsFromContext(runCtx contract.RunContext) []mcpRoot {
 	if runCtx == nil {
 		return nil
 	}
-	f := runCtx.Facts()
-	if f.WorkspaceRoot == "" && f.CWD == "" {
+	ws := runCtx.Workspace()
+	if ws == nil {
 		return nil
 	}
-	var roots []mcpRoot
-	seen := make(map[string]bool, 2)
-	for _, p := range []string{f.WorkspaceRoot, f.CWD} {
-		if p == "" || !filepath.IsAbs(p) || seen[p] {
-			continue
-		}
-		seen[p] = true
-		roots = append(roots, mcpRoot{URI: fileURI(p), Name: filepath.Base(p)})
+	root := ws.Root()
+	if !filepath.IsAbs(root) {
+		return nil
 	}
-	return roots
+	return []mcpRoot{{URI: fileURI(root), Name: filepath.Base(root)}}
 }
 
 // fileURI renders an absolute path as a file:// URI. A Windows path is absolute

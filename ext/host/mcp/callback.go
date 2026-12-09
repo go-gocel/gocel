@@ -118,14 +118,15 @@ func (c *conn) replyResult(rpc *rpcClient, msg inbound, result any) {
 }
 
 // modelName returns the model serving the run, for the sampling result's
-// metadata. Empty facts yield "gocel" rather than a misleading blank.
+// metadata, from the sampler that will answer. A model that does not name
+// itself yields "gocel" rather than a misleading blank.
 //
-// modelName 返回服务本次运行的模型，用于 sampling 结果的元数据。事实为空时
-// 返回 "gocel"，而非会误导的空串。
+// modelName 从将应答的 sampler 返回服务本次运行的模型，用于 sampling 结果的元数据。
+// 不自报名字的模型返回 "gocel"，而非会误导的空串。
 func modelName(runCtx contract.RunContext) string {
 	if runCtx != nil {
-		if f := runCtx.Facts(); f.Model != "" {
-			return f.Model
+		if s := runCtx.Sampler(); s != nil && s.Name() != "" {
+			return s.Name()
 		}
 	}
 	return "gocel"

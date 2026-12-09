@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-gocel/gocel/builtin/workspace"
 	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/ext/abi"
 	"github.com/go-gocel/gocel/ext/host"
@@ -700,30 +701,33 @@ func (f *fakeMCP) advertisedCapability(name string) bool {
 	return ok
 }
 
-// TestRootsListServedFromRuntimeFacts proves the opt-in roots capability: a
-// server that asks roots/list receives the session's workspace root and
-// working directory (from RuntimeFacts) as file:// URIs, and the capability
-// is advertised during initialize so a conforming server knows it may ask.
+// TestRootsListServedFromWorkspace proves the opt-in roots capability: a
+// server that asks roots/list receives the session's workspace root as a
+// file:// URI, and the capability is advertised during initialize so a
+// conforming server knows it may ask. The root comes from the run's
+// workspace, the one authority on where paths may go.
 //
-// TestRootsListServedFromRuntimeFacts 证明选择后的 roots 能力：请求 roots/list
-// 的服务端收到会话的工作区根与工作目录（来自 RuntimeFacts）作为 file:// URI，
-// 且该能力在 initialize 时被声明，使合规服务端知道可以请求。
-func TestRootsListServedFromRuntimeFacts(t *testing.T) {
+// TestRootsListServedFromWorkspace 证明选择后的 roots 能力：请求 roots/list 的
+// 服务端收到会话的工作区根作为 file:// URI，且该能力在 initialize 时被声明，使合规
+// 服务端知道可以请求。根来自运行的 workspace——路径能去哪里的唯一权威。
+func TestRootsListServedFromWorkspace(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "workspace")
-	cwd := filepath.Join(root, "sub")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	f := newFakeMCP([]remoteCallable{{Name: "a", InputSchema: raw(`{}`)}})
 	f.rootsOnList = true
 	useFake(t, f)
 
-	facts := protocol.RuntimeFacts{
-		WorkspaceRoot: root,
-		CWD:           cwd,
+	ws, err := workspace.Open(root)
+	if err != nil {
+		t.Fatal(err)
 	}
 	env := newRunContext(contract.RunContextSpec{
 		SessionID:  "s",
 		Invocation: "inv",
 		RunPath:    "agent",
-		Facts:      func() protocol.RuntimeFacts { return facts },
+		Workspace:  ws,
 	})
 	ctx := context.Background()
 
@@ -752,23 +756,14 @@ func TestRootsListServedFromRuntimeFacts(t *testing.T) {
 	if err := json.Unmarshal(got, &payload); err != nil {
 		t.Fatalf("decode roots reply %s: %v", got, err)
 	}
-	if len(payload.Roots) != 2 {
-		t.Fatalf("roots = %+v, want workspace root and cwd", payload.Roots)
+	if len(payload.Roots) != 1 {
+		t.Fatalf("roots = %+v, want the workspace root only", payload.Roots)
 	}
-	// The paths are made absolute by the host's own rules: a POSIX literal is
-	// not absolute on Windows, so a fixture that hardcodes one would make this
-	// test assert the operating system rather than the roots derivation.
-	//
-	// 路径按宿主自己的规则取绝对：POSIX 字面量在 Windows 上并非绝对，故把它写死的
-	// 夹具会让本测试断言操作系统，而非根的派生。
-	if payload.Roots[0].Name != "workspace" || payload.Roots[1].Name != "sub" {
-		t.Fatalf("roots = %+v, want the workspace root and its subdirectory", payload.Roots)
+	if payload.Roots[0].Name != "workspace" {
+		t.Fatalf("root name = %q, want workspace", payload.Roots[0].Name)
 	}
 	if !strings.HasPrefix(payload.Roots[0].URI, "file://") || !strings.HasSuffix(payload.Roots[0].URI, "/workspace") {
 		t.Fatalf("workspace root URI = %q, want a file URI for %s", payload.Roots[0].URI, root)
-	}
-	if !strings.HasPrefix(payload.Roots[1].URI, "file://") || !strings.HasSuffix(payload.Roots[1].URI, "/workspace/sub") {
-		t.Fatalf("cwd URI = %q, want a file URI for %s", payload.Roots[1].URI, cwd)
 	}
 }
 
@@ -911,8 +906,8 @@ func TestSamplingServedByRunModel(t *testing.T) {
 	if payload.Role != "assistant" || payload.Content.Text != "sampled text" || payload.Content.Type != "text" {
 		t.Fatalf("sampling reply = %+v", payload)
 	}
-	if payload.Model != "gocel" {
-		t.Fatalf("sampling model = %q, want gocel (no facts model set)", payload.Model)
+	if payload.Model != "test" {
+		t.Fatalf("sampling model = %q, want the sampler's model name", payload.Model)
 	}
 
 	model.mu.Lock()

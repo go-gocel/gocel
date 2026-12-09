@@ -9,10 +9,10 @@ import (
 // Callable is the model-callable payload the runtime executes — the concrete
 // type an Extension exposes at its callable position. Its Run receives the
 // per-turn RunContext explicitly — the single source of Workspace/State/Channel/
-// Facts. There is no socket and no ambient process state.
+// Environment. There is no socket and no ambient process state.
 //
 // Callable 是 runtime 执行的可调用负载——扩展在其 callable 位置暴露的具体
-// 类型。其 Run 显式接收 per-turn RunContext——Workspace/State/Channel/Facts 的单一
+// 类型。其 Run 显式接收 per-turn RunContext——Workspace/State/Channel/Environment 的单一
 // 来源。没有插座，也没有 ambient 进程状态。
 type Callable interface {
 	Name() string

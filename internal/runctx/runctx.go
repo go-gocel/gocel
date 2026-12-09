@@ -19,12 +19,12 @@ type RunContext struct {
 	sessionID  string
 	runPath    string
 
-	ws      contract.Workspace
-	state   contract.StateManager
-	channel contract.Channel
-	facts   func() protocol.RuntimeFacts
-	policy  contract.Policy
-	sampler contract.Sampler
+	ws          contract.Workspace
+	state       contract.StateManager
+	channel     contract.Channel
+	environment func() map[string]any
+	policy      contract.Policy
+	sampler     contract.Sampler
 	// resolver is the human-in-the-loop execution strategy behind
 	// RequestInput; nil means the in-process strategy.
 	// resolver 是 RequestInput 背后的人工介入执行策略；nil 表示进程内策略。
@@ -168,25 +168,25 @@ func (c *pendingCell) get() (protocol.PendingInput, bool) {
 }
 
 // New builds a per-turn environment. facts is a snapshot provider so each
-// RunContext.Facts() call reads the session's current authoritative value.
+// Environment() call reads the host's current value.
 //
-// New 构建 per-turn 环境。facts 是快照提供者，使每次 RunContext.Facts() 调用都
-// 读取会话当前权威值。
-func New(sessionID, invocation, runPath string, ws contract.Workspace, state contract.StateManager, channel contract.Channel, facts func() protocol.RuntimeFacts, opts ...Option) *RunContext {
-	if facts == nil {
-		facts = func() protocol.RuntimeFacts { return protocol.RuntimeFacts{} }
+// New 构建 per-turn 环境。environment 是读取器，使每次 Environment() 调用都取宿主
+// 当前值。
+func New(sessionID, invocation, runPath string, ws contract.Workspace, state contract.StateManager, channel contract.Channel, environment func() map[string]any, opts ...Option) *RunContext {
+	if environment == nil {
+		environment = func() map[string]any { return nil }
 	}
 	e := &RunContext{
-		invocation: invocation,
-		sessionID:  sessionID,
-		runPath:    runPath,
-		ws:         ws,
-		state:      state,
-		channel:    channel,
-		facts:      facts,
-		policy:     contract.AllowAll{},
-		phase:      &phaseCell{p: contract.PhaseRunning},
-		pending:    &pendingCell{},
+		invocation:  invocation,
+		sessionID:   sessionID,
+		runPath:     runPath,
+		ws:          ws,
+		state:       state,
+		channel:     channel,
+		environment: environment,
+		policy:      contract.AllowAll{},
+		phase:       &phaseCell{p: contract.PhaseRunning},
+		pending:     &pendingCell{},
 	}
 	for _, opt := range opts {
 		opt(e)
@@ -331,11 +331,11 @@ func (e *RunContext) inputResolver() contract.InputResolver {
 	}
 	return contract.InProcessResolver()
 }
-func (e *RunContext) Facts() protocol.RuntimeFacts {
-	if e == nil || e.facts == nil {
-		return protocol.RuntimeFacts{}
+func (e *RunContext) Environment() map[string]any {
+	if e == nil || e.environment == nil {
+		return nil
 	}
-	return e.facts()
+	return e.environment()
 }
 
 // Emit publishes one frame on the turn's channel, stamping identity fields
