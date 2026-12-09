@@ -330,8 +330,7 @@ func (c *agentCallable) Run(ctx context.Context, _ contract.RunContext, argsJSON
 		return "", err
 	}
 	res, err := c.agent.RunTurn(ctx, c.agent.NewConversation(), protocol.AgentInput{
-		SystemPrompt: c.agent.systemPrompt,
-		Messages:     []*protocol.Message{protocol.NewUserMessage(message)},
+		Messages: []*protocol.Message{protocol.NewUserMessage(message)},
 	})
 	if err != nil {
 		return "", err
