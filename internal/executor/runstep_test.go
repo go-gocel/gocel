@@ -306,11 +306,11 @@ func TestCallModelStream_InterceptorSeesStreamingFlag(t *testing.T) {
 	}
 }
 
-// denyAllPolicy grants nothing; it forces the Authorizer to deny.
+// denyAllPolicy admits nothing; it forces admission to deny.
 type denyAllPolicy struct{}
 
-func (denyAllPolicy) Grant(contract.RunContext, *protocol.Call, protocol.EffectSet) protocol.EffectSet {
-	return 0
+func (denyAllPolicy) Decide(protocol.Request) protocol.Decision {
+	return protocol.Decision{Kind: protocol.Deny, Reason: "denied by test"}
 }
 
 // TestExecTools_InterceptorSeesCallBeforeAdmission pins the chain boundary: the

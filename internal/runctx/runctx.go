@@ -184,7 +184,7 @@ func New(sessionID, invocation, runPath string, ws contract.Workspace, state con
 		state:      state,
 		channel:    channel,
 		facts:      facts,
-		policy:     contract.AllowAllEffects{},
+		policy:     contract.AllowAll{},
 		phase:      &phaseCell{p: contract.PhaseRunning},
 		pending:    &pendingCell{},
 	}
@@ -234,7 +234,7 @@ func (e *RunContext) State() contract.StateManager  { return e.state }
 func (e *RunContext) Channel() contract.Channel     { return e.channel }
 func (e *RunContext) Policy() contract.Policy {
 	if e == nil || e.policy == nil {
-		return contract.AllowAllEffects{}
+		return contract.AllowAll{}
 	}
 	return e.policy
 }

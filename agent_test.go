@@ -202,18 +202,16 @@ func TestAgentCallable_DoesNotShareHistoryBetweenCalls(t *testing.T) {
 // keeps the default honest: there is exactly one admission point and nothing
 // is denied by a second, hidden check.
 //
-// TestAgentDefaultPolicyAllowsAll 固定：未设 WithPolicy 构建的 agent 放行全部副作用。
-// 默认即运行上下文安装的宽松策略；要限制的宿主显式给出 Policy。这使默认保持诚实：
-// 只有一个准入点，没有任何东西被第二个隐藏检查拒绝。
+// TestAgentDefaultPolicyAllowsAll 固定：未设 WithPolicy 构建的 agent 放行全部作用。默认
+// 即运行上下文安装的宽松策略；要限制的宿主显式给出 Policy。这使默认保持诚实：只有
+// 一个准入点，没有任何东西被第二个隐藏检查拒绝。
 func TestAgentDefaultPolicyAllowsAll(t *testing.T) {
 	a := mustAgent(t, &recordingModel{})
-	runCtx := mechanism.Assemble{}.NewRunContext(contract.RunContextSpec{
-		SessionID: "s", Invocation: "i", RunPath: "a", State: a.state, Channel: a.channel,
-		Policy: a.policy,
-	})
+	runCtx := a.newRunContext(mechanism.Assemble{})
+	p := runCtx.Policy()
 	for _, e := range []protocol.Effect{protocol.EffectRead, protocol.EffectWrite, protocol.EffectExec} {
-		if d := contract.Authorize(runCtx, &protocol.Call{}, protocol.NewEffectSet(e), protocol.AllEffects()); !d.Allow {
-			t.Fatalf("default agent must grant %v: %+v", e, d)
+		if d := p.Decide(protocol.Request{Effect: e, Resource: protocol.NoResource{}}); d.Kind != protocol.Allow {
+			t.Fatalf("default agent must admit %s: %+v", e, d)
 		}
 	}
 }

@@ -1,105 +1,111 @@
 package contract
 
-import "github.com/go-gocel/gocel/protocol"
+import (
+	"github.com/go-gocel/gocel/protocol"
+)
 
-// Policy is the run's declarative permission source: the effects a call is
-// granted. It is pure — Grant only reads the call and returns a set; it never
-// approves, audits, or mutates (those belong to Interceptors and the event
-// stream). A Policy is
-// carried by RunContext; a host that runs one agent on behalf of another
-// composes the two with Tighten.
+// Policy is the run's permission source. Given one Request — an effect
+// falling on a resource — it returns a Decision. It is pure: no I/O, no
+// blocking, no state; the same request always yields the same verdict. It
+// is the one place a call is judged; nothing downstream of it re-checks.
 //
-// Policy 是本运行声明式的权限来源：一次调用被授予的副作用。它是纯的——Grant 只
-// 读取调用并返回集合，绝不审批、审计或改状态（那些属于 Interceptor 与事件流）。
-// Policy 由 RunContext 承载；代为运行另一 agent 的宿主
-// 用 Tighten 组合二者。
+// Ask is a first-class verdict: the engine pauses for a human and admits the
+// request only on approval. Deny carries a reason people can read.
+//
+// Policy 是运行的权限来源。给定一个 Request——落在某资源上的一项作用——它返回一个
+// Decision。它是纯的：无 I/O、无阻塞、无状态；同一请求永远得到同一裁决。它是调用被
+// 裁判的唯一场所；其下游没有任何再检查。
+//
+// Ask 是一等裁决：引擎为人暂停，仅在批准后放行请求。Deny 携带人可读的理由。
 type Policy interface {
-	// Grant returns the effects granted for this call. It receives the run
-	// context so a declarative rule set may reason about the run's facts, and
-	// the call's resolved required effects so it may reason about what the
-	// call would do. It is total: an empty set grants nothing.
-	//
-	// Grant 返回本次调用被授予的副作用。它接收运行上下文，使声明式规则集能就
-	// 运行事实推理；并接收本次调用已解析的 required 副作用，使规则能就调用将
-	// 做什么推理。它是全函数：空集即不授予任何副作用。
-	Grant(runCtx RunContext, call *protocol.Call, required protocol.EffectSet) protocol.EffectSet
+	Decide(req protocol.Request) protocol.Decision
 }
 
-// AllowAllEffects is the permissive policy a session installs when it declares
-// no restriction. It is an explicit choice made at the assembly boundary, not
-// a hidden kernel fallback.
+// PolicyFunc adapts a function to Policy.
 //
-// AllowAllEffects 是会话未声明限制时安装的宽松策略。它是在组装边界显式做出的
-// 选择，而非内核隐藏的兜底。
-type AllowAllEffects struct{}
+// PolicyFunc 把函数适配为 Policy。
+type PolicyFunc func(protocol.Request) protocol.Decision
 
-// Grant grants every effect.
-// Grant 授予全部副作用。
-func (AllowAllEffects) Grant(RunContext, *protocol.Call, protocol.EffectSet) protocol.EffectSet {
-	return protocol.AllEffects()
-}
+// Decide calls f.
+// Decide 调用 f。
+func (f PolicyFunc) Decide(req protocol.Request) protocol.Decision { return f(req) }
 
-// Tighten returns a Policy that grants only what both parent and child grant —
-// the per-call intersection of their verdicts. It is the building block a host
-// uses when it schedules an agent on behalf of another: the child policy is
-// applied under the delegator's, so it can narrow but never widen. Both
-// policies see the same run context and call, so the delegator's rules reason
-// about the child's actual request. A nil side imposes no ceiling, so
-// Tighten(parent, nil) is parent and Tighten(nil, child) is child.
+// Intersect returns a Policy admitting a request only when every given
+// policy admits it: any Deny is Deny, else any Ask is Ask, else Allow. A nil
+// side is skipped, so Intersect(host, user) composes the host's floor with
+// the user's preference without either knowing about the other.
 //
-// Tighten 返回一个仅授予 parent 与 child 都授予的副作用的 Policy——二者裁决的
-// 逐调用交集。权限自委托者流出：委托运行被约束在父策略内，故子策略只能收窄，绝不
-// 放大。两个策略看到同一运行上下文与调用，故委托方规则就子 agent 的实际请求推理。nil 侧
-// 不设天花板，故 Tighten(parent, nil) 即 parent，Tighten(nil, child) 即 child。
-func Tighten(parent, child Policy) Policy {
-	if parent == nil {
-		return child
+// Intersect 返回只在每个给定策略都放行时才放行的 Policy：任一 Deny 即 Deny，否则任一
+// Ask 即 Ask，否则 Allow。nil 侧被跳过，故 Intersect(host, user) 把宿主的底线与用户
+// 的偏好组合起来，二者互不知晓。
+func Intersect(policies ...Policy) Policy {
+	var live []Policy
+	for _, p := range policies {
+		if p != nil {
+			live = append(live, p)
+		}
 	}
-	if child == nil {
-		return parent
+	if len(live) == 0 {
+		return DenyAll{}
 	}
-	return tightenedPolicy{parent: parent, child: child}
+	if len(live) == 1 {
+		return live[0]
+	}
+	return intersected{live}
 }
 
-type tightenedPolicy struct{ parent, child Policy }
+type intersected struct{ policies []Policy }
 
-// Grant returns the intersection of the two verdicts for this call.
+func (i intersected) Decide(req protocol.Request) protocol.Decision {
+	out := protocol.Decision{Kind: protocol.Allow}
+	for _, p := range i.policies {
+		d := p.Decide(req)
+		switch d.Kind {
+		case protocol.Deny:
+			return d
+		case protocol.Ask:
+			out = d
+		}
+	}
+	return out
+}
+
+// Provided returns the Policy expressing what the host physically provides:
+// an effect outside the provided set cannot be produced at all, whatever any
+// other policy says. It is the "can" of the access model, expressed as a
+// Policy so every judgement runs through the one path.
 //
-// Grant 返回两者就本次调用的裁决交集。
-func (t tightenedPolicy) Grant(runCtx RunContext, call *protocol.Call, required protocol.EffectSet) protocol.EffectSet {
-	return t.parent.Grant(runCtx, call, required).Intersect(t.child.Grant(runCtx, call, required))
+// Provided 返回表达宿主物理提供之物的 Policy：提供集合之外的作用根本无法产生，无论
+// 其他策略怎么说。它是访问模型的「能不能」，以 Policy 形态表达，使每个裁决都走同一条
+// 路径。
+func Provided(effects protocol.EffectSet) Policy {
+	return PolicyFunc(func(req protocol.Request) protocol.Decision {
+		if effects.Has(req.Effect) {
+			return protocol.Decision{Kind: protocol.Allow}
+		}
+		return protocol.Decision{Kind: protocol.Deny, Reason: "host does not provide " + req.Effect.String()}
+	})
 }
 
-// Decision is the pure verdict of the single admission rule. It carries no
-// side effect and no authority of its own — it is data.
+// Admit judges a tool call: one Request per effect the tool declares, each
+// decided against the intersection of what the host provides and the run's
+// policy. Every request must be admitted for the call to proceed. The first
+// refusing verdict is returned with its reason.
 //
-// Decision 是唯一准入规则的纯裁决。它不携带副作用，也不自有权威——它是数据。
-type Decision struct {
-	Allow  bool
-	Reason string
+// Admit 裁判一次工具调用：按工具声明的每个 effect 各一个 Request，逐个以「宿主提供
+// ∩ 运行策略」裁决。每个请求都须放行，调用才继续。返回首个拒绝裁决及其理由。
+func Admit(policy Policy, provided protocol.EffectSet, required protocol.EffectSet, req RequestOf) (protocol.Decision, bool) {
+	full := Intersect(Provided(provided), policy)
+	for _, e := range required.Effects() {
+		d := full.Decide(req(e))
+		if d.Kind == protocol.Deny {
+			return d, false
+		}
+	}
+	return protocol.Decision{Kind: protocol.Allow}, true
 }
 
-// Authorize is the single, pure admission point: a call is allowed iff its
-// required effects fit inside the intersection of what the run is granted and
-// what the host physically provides — required ⊆ (granted ∩ provided). It has
-// no side effects and is total; a nil RunContext (or one whose Policy is nil)
-// grants nothing.
+// RequestOf builds the Request for one effect of the call being judged.
 //
-// Authorize 是唯一、纯的准入点：当且仅当调用所需的副作用落在「运行被授予」与
-// 「宿主物理提供」的交集之内时放行——required ⊆ (granted ∩ provided)。它无副作用
-// 且是全函数；nil RunContext（或其 Policy 为 nil）不授予任何副作用。
-func Authorize(runCtx RunContext, call *protocol.Call, required, provided protocol.EffectSet) Decision {
-	var granted protocol.EffectSet
-	if runCtx != nil && runCtx.Policy() != nil {
-		granted = runCtx.Policy().Grant(runCtx, call, required)
-	}
-	allowed := granted.Intersect(provided)
-	if allowed.ContainsAll(required) {
-		return Decision{Allow: true}
-	}
-	return Decision{
-		Allow: false,
-		Reason: "required [" + required.String() + "] not within granted∩provided [" +
-			allowed.String() + "]",
-	}
-}
+// RequestOf 为被裁判调用的一项作用构建 Request。
+type RequestOf func(protocol.Effect) protocol.Request

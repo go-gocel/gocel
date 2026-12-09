@@ -238,7 +238,14 @@ func executeToolCall(ctx context.Context, runCtx contract.RunContext, tc *protoc
 	}
 	hooks.StampCall(callCtx, callRctx, call)
 	terminal := func(ctx context.Context, c *contract.Call) (*contract.CallResult, error) {
-		if d := contract.Authorize(callRctx, tc, required, provided); !d.Allow {
+		var policy contract.Policy
+		if callRctx != nil && callRctx.Policy() != nil {
+			policy = callRctx.Policy()
+		}
+		of := func(e protocol.Effect) protocol.Request {
+			return protocol.Request{Effect: e, Resource: protocol.NoResource{}, Tool: tc.Function.Name, Args: c.Args}
+		}
+		if d, ok := contract.Admit(policy, provided, required, of); !ok {
 			return nil, &notAuthorizedError{name: tc.Function.Name, reason: d.Reason}
 		}
 		content, parts, err := runToolResult(ctx, callRctx, selected, c.Args)

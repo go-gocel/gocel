@@ -135,11 +135,14 @@ func TestExecToolsDeniesCallExceedingGrantedPolicy(t *testing.T) {
 	}
 }
 
-// readOnlyGrant is a test Policy granting only EffectRead.
+// readOnlyGrant is a test Policy admitting only EffectRead.
 type readOnlyGrant struct{}
 
-func (readOnlyGrant) Grant(contract.RunContext, *protocol.Call, protocol.EffectSet) protocol.EffectSet {
-	return protocol.NewEffectSet(protocol.EffectRead)
+func (readOnlyGrant) Decide(req protocol.Request) protocol.Decision {
+	if req.Effect == protocol.EffectRead {
+		return protocol.Decision{Kind: protocol.Allow}
+	}
+	return protocol.Decision{Kind: protocol.Deny, Reason: "read only"}
 }
 
 // extMockTool is an external-host callable carrying a host-declared provided

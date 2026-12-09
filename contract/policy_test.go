@@ -1,164 +1,91 @@
-package contract_test
+package contract
 
 import (
 	"testing"
 
-	"github.com/go-gocel/gocel/contract"
-
 	"github.com/go-gocel/gocel/protocol"
 )
 
-// policyRunCtx is a minimal RunContext exposing only the two things a Policy
-// may read: the run's facts and the installed policy. The embedded (nil)
-// RunContext satisfies the rest of the interface; overriding Facts and Policy
-// keeps the test honest about what reaches a Grant.
+func writeReq(res protocol.Resource) protocol.Request {
+	return protocol.Request{Effect: protocol.EffectWrite, Resource: res, Tool: "write"}
+}
+
+func readReq(res protocol.Resource) protocol.Request {
+	return protocol.Request{Effect: protocol.EffectRead, Resource: res, Tool: "read"}
+}
+
+func wantKind(t *testing.T, p Policy, req protocol.Request, kind protocol.DecisionKind, why string) {
+	t.Helper()
+	if d := p.Decide(req); d.Kind != kind {
+		t.Fatalf("%s: Decide = %+v, want %s", why, d, kind)
+	}
+}
+
+// TestBuiltinPolicies pins the four verdict shapes a host reaches for first.
 //
-// policyRunCtx 是最小 RunContext，只暴露策略可读的两样：运行的 facts 与已装策略。
-// 内嵌（nil）的 RunContext 满足接口其余方法；覆写 Facts 与 Policy 使测试如实
-// 反映 Grant 能读到什么。
-type policyRunCtx struct {
-	contract.RunContext
-	policy contract.Policy
-	facts  protocol.RuntimeFacts
+// TestBuiltinPolicies 固定宿主最先会用到的四种裁决形态。
+func TestBuiltinPolicies(t *testing.T) {
+	wantKind(t, AllowAll{}, writeReq(protocol.Path("/anywhere")), protocol.Allow, "AllowAll")
+	wantKind(t, DenyAll{}, readReq(protocol.Path("/x")), protocol.Deny, "DenyAll")
+
+	wantKind(t, ReadOnly{}, readReq(protocol.Path("/x")), protocol.Allow, "ReadOnly read")
+	wantKind(t, ReadOnly{}, writeReq(protocol.Path("/x")), protocol.Deny, "ReadOnly write")
+	wantKind(t, ReadOnly{}, protocol.Request{Effect: protocol.EffectExec}, protocol.Deny, "ReadOnly exec")
+
+	in := Within{Scope: protocol.Scope{Paths: []protocol.Path{"/work"}}}
+	wantKind(t, in, writeReq(protocol.Path("/work/a")), protocol.Allow, "Within inside")
+	wantKind(t, in, writeReq(protocol.Path("/etc/passwd")), protocol.Deny, "Within outside")
+	wantKind(t, in, protocol.Request{Effect: protocol.EffectExec, Resource: protocol.NoResource{}}, protocol.Allow, "Within no-resource")
 }
 
-func (r *policyRunCtx) Policy() contract.Policy      { return r.policy }
-func (r *policyRunCtx) Facts() protocol.RuntimeFacts { return r.facts }
-
-// fixedPolicy grants one effect set regardless of the call — the simplest
-// data-shaped Policy, used to pin the pure admission rule.
+// TestRulesFirstMatchWins pins the ordered-rule semantics and that an
+// unmatched request falls through to Deny.
 //
-// fixedPolicy 无视调用、固定授予一个副作用集——最简单的数据形 Policy，用来钉住
-// 纯准入规则。
-type fixedPolicy protocol.EffectSet
-
-func (p fixedPolicy) Grant(runCtx contract.RunContext, call *protocol.Call, required protocol.EffectSet) protocol.EffectSet {
-	return protocol.EffectSet(p)
+// TestRulesFirstMatchWins 固定有序规则语义，以及未命中的请求落入 Deny。
+func TestRulesFirstMatchWins(t *testing.T) {
+	p := Rules{List: []protocol.Rule{
+		{Effect: protocol.EffectWrite, Scope: protocol.Scope{Paths: []protocol.Path{"/work/secret"}}, Decision: protocol.Deny, Reason: "secrets"},
+		{Effect: protocol.EffectWrite, Scope: protocol.Scope{Paths: []protocol.Path{"/work"}}, Decision: protocol.Ask, Reason: "confirm writes"},
+		{Effect: protocol.EffectRead, Decision: protocol.Allow},
+	}}
+	wantKind(t, p, writeReq(protocol.Path("/work/secret/k")), protocol.Deny, "narrow Deny above wide Ask")
+	wantKind(t, p, writeReq(protocol.Path("/work/a")), protocol.Ask, "wide rule")
+	wantKind(t, p, writeReq(protocol.Path("/elsewhere")), protocol.Deny, "unmatched")
+	wantKind(t, p, readReq(protocol.Path("/etc/shadow")), protocol.Allow, "zero-scope rule matches any resource")
+	wantKind(t, p, protocol.Request{Effect: protocol.EffectExec, Resource: protocol.NoResource{}}, protocol.Deny, "no rule for exec")
 }
 
-// cwdPolicy grants everything only when the run's cwd is /work; it exists to
-// prove the run context reaches Grant (the blueprint's Authorizer.Check(runCtx,
-// call) contract).
+// TestIntersect pins the composition rule: any Deny wins, else any Ask, else
+// Allow — and nil sides are skipped so a host can compose an absent user
+// preference without special cases.
 //
-// cwdPolicy 仅当运行 cwd 为 /work 时授予全部；用于证明运行上下文抵达 Grant
-// （蓝图的 Authorizer.Check(runCtx, call) 契约）。
-type cwdPolicy struct{}
+// TestIntersect 固定组合规则：任一 Deny 即 Deny，否则任一 Ask 即 Ask，否则 Allow——nil
+// 侧被跳过，宿主无需特例即可组合缺省的用户偏好。
+func TestIntersect(t *testing.T) {
+	ask := PolicyFunc(func(protocol.Request) protocol.Decision {
+		return protocol.Decision{Kind: protocol.Ask, Reason: "confirm"}
+	})
+	deny := ReadOnly{}
+	req := writeReq(protocol.Path("/work/a"))
 
-func (cwdPolicy) Grant(runCtx contract.RunContext, call *protocol.Call, required protocol.EffectSet) protocol.EffectSet {
-	if runCtx != nil && runCtx.Facts().CWD == "/work" {
-		return protocol.AllEffects()
-	}
-	return protocol.NewEffectSet(protocol.EffectRead)
+	wantKind(t, Intersect(AllowAll{}, ask), req, protocol.Ask, "Allow ∩ Ask")
+	wantKind(t, Intersect(ask, AllowAll{}), req, protocol.Ask, "Ask ∩ Allow")
+	wantKind(t, Intersect(AllowAll{}, deny), req, protocol.Deny, "Allow ∩ Deny")
+	wantKind(t, Intersect(deny, ask), req, protocol.Deny, "Deny beats Ask")
+	wantKind(t, Intersect(AllowAll{}, AllowAll{}), req, protocol.Allow, "Allow ∩ Allow")
+	wantKind(t, Intersect(nil, AllowAll{}, nil), req, protocol.Allow, "nil sides skipped")
+	wantKind(t, Intersect(), req, protocol.Deny, "nothing admits")
 }
 
-// echoRequiredPolicy grants exactly the required set it is handed, proving the
-// resolved tool effects reach Grant.
+// TestProvidedIsAPolicy pins that the host's physical capability is judged
+// through the same path as every other policy: an effect the host cannot
+// produce is Deny, and composes with Intersect.
 //
-// echoRequiredPolicy 原样授予被交给的 required 集，证明已解析的工具副作用抵达
-// Grant。
-type echoRequiredPolicy struct{}
-
-func (echoRequiredPolicy) Grant(runCtx contract.RunContext, call *protocol.Call, required protocol.EffectSet) protocol.EffectSet {
-	return required
-}
-
-// TestAuthorizeAllowsRequiredWithinGrantedAndProvided pins the single
-// admission rule: required ⊆ (granted ∩ provided) ⇒ allow.
-func TestAuthorizeAllowsRequiredWithinGrantedAndProvided(t *testing.T) {
-	ctx := &policyRunCtx{policy: fixedPolicy(protocol.NewEffectSet(protocol.EffectRead, protocol.EffectWrite))}
-	d := contract.Authorize(ctx, &protocol.Call{}, protocol.NewEffectSet(protocol.EffectRead), protocol.AllEffects())
-	if !d.Allow {
-		t.Fatalf("read within granted∩provided must be allowed: %+v", d)
-	}
-}
-
-// TestAuthorizeDeniesRequiredBeyondGranted: a tool that declares more effect
-// than the run is granted is refused.
-func TestAuthorizeDeniesRequiredBeyondGranted(t *testing.T) {
-	ctx := &policyRunCtx{policy: fixedPolicy(protocol.NewEffectSet(protocol.EffectRead))}
-	d := contract.Authorize(ctx, &protocol.Call{}, protocol.NewEffectSet(protocol.EffectWrite), protocol.AllEffects())
-	if d.Allow {
-		t.Fatal("write beyond a read-only grant must be denied")
-	}
-	if d.Reason == "" {
-		t.Fatal("a denial must carry a reason")
-	}
-}
-
-// TestAuthorizeDeniesRequiredBeyondProvided: even a fully granted run cannot
-// exercise an effect the host cannot physically provide (sandbox).
-func TestAuthorizeDeniesRequiredBeyondProvided(t *testing.T) {
-	ctx := &policyRunCtx{policy: fixedPolicy(protocol.AllEffects())}
-	d := contract.Authorize(ctx, &protocol.Call{}, protocol.NewEffectSet(protocol.EffectExec), protocol.NewEffectSet(protocol.EffectRead))
-	if d.Allow {
-		t.Fatal("exec beyond a read-only host must be denied")
-	}
-}
-
-// TestAuthorizeWithNilRunContextGrantsNothing: the pure rule is strict; the
-// permissive default lives at the assembly boundary, never inside the check.
-func TestAuthorizeWithNilRunContextGrantsNothing(t *testing.T) {
-	if contract.Authorize(nil, &protocol.Call{}, protocol.NewEffectSet(protocol.EffectRead), protocol.AllEffects()).Allow {
-		t.Fatal("a nil contract.RunContext grants nothing")
-	}
-	if !contract.Authorize(nil, &protocol.Call{}, 0, protocol.AllEffects()).Allow {
-		t.Fatal("a call requiring nothing is always admissible")
-	}
-}
-
-// TestAuthorizePolicySeesRunFacts pins that the run's facts reach the policy —
-// the reason Authorize takes the RunContext rather than a bare Policy.
-func TestAuthorizePolicySeesRunFacts(t *testing.T) {
-	inWork := &policyRunCtx{policy: cwdPolicy{}, facts: protocol.RuntimeFacts{CWD: "/work"}}
-	if d := contract.Authorize(inWork, &protocol.Call{}, protocol.NewEffectSet(protocol.EffectWrite), protocol.AllEffects()); !d.Allow {
-		t.Fatalf("write under /work must be allowed: %+v", d)
-	}
-	outside := &policyRunCtx{policy: cwdPolicy{}, facts: protocol.RuntimeFacts{CWD: "/home"}}
-	if d := contract.Authorize(outside, &protocol.Call{}, protocol.NewEffectSet(protocol.EffectWrite), protocol.AllEffects()); d.Allow {
-		t.Fatalf("write outside /work must be denied: %+v", d)
-	}
-}
-
-// TestAuthorizePolicySeesRequiredEffects pins that the resolved tool effects
-// reach the policy, so a rule can reason about what a call would do.
-func TestAuthorizePolicySeesRequiredEffects(t *testing.T) {
-	ctx := &policyRunCtx{policy: echoRequiredPolicy{}}
-	required := protocol.NewEffectSet(protocol.EffectWrite)
-	if d := contract.Authorize(ctx, &protocol.Call{}, required, protocol.AllEffects()); !d.Allow {
-		t.Fatalf("echo-required policy must allow the required set: %+v", d)
-	}
-}
-
-// TestTightenIntersectsVerdicts pins the delegation ceiling: the tightened
-// policy grants only what both sides grant, so a permissive child under a
-// restrictive parent cannot widen.
-//
-// TestTightenIntersectsVerdicts 钉住委派天花板：收紧后的策略仅授予双方都授予的，
-// 故宽松子运行在严格父之下无法放大。
-func TestTightenIntersectsVerdicts(t *testing.T) {
-	parent := fixedPolicy(protocol.NewEffectSet(protocol.EffectRead))
-	child := fixedPolicy(protocol.NewEffectSet(protocol.EffectRead, protocol.EffectWrite))
-	got := contract.Tighten(parent, child).Grant(nil, &protocol.Call{}, 0)
-	want := protocol.NewEffectSet(protocol.EffectRead)
-	if got != want {
-		t.Fatalf("contract.Tighten(read).Grant = %s, want %s", got, want)
-	}
-}
-
-// TestTightenNilSideImposesNoCeiling pins the total helper contract: a nil side
-// returns the other side unchanged.
-//
-// TestTightenNilSideImposesNoCeiling 钉住全函数契约：nil 侧原样返回另一侧。
-func TestTightenNilSideImposesNoCeiling(t *testing.T) {
-	child := fixedPolicy(protocol.NewEffectSet(protocol.EffectRead))
-	if got := contract.Tighten(nil, child).Grant(nil, &protocol.Call{}, 0); got != protocol.NewEffectSet(protocol.EffectRead) {
-		t.Fatalf("contract.Tighten(nil, child) = %s, want the child", got)
-	}
-	parent := fixedPolicy(protocol.NewEffectSet(protocol.EffectWrite))
-	if got := contract.Tighten(parent, nil).Grant(nil, &protocol.Call{}, 0); got != protocol.NewEffectSet(protocol.EffectWrite) {
-		t.Fatalf("contract.Tighten(parent, nil) = %s, want the parent", got)
-	}
-	if contract.Tighten(nil, nil) != nil {
-		t.Fatal("contract.Tighten(nil, nil) must be nil")
-	}
+// TestProvidedIsAPolicy 固定宿主物理能力经与其他策略相同的路径裁决：宿主无法产生的
+// 作用是 Deny，且可与 Intersect 组合。
+func TestProvidedIsAPolicy(t *testing.T) {
+	ro := Provided(protocol.NewEffectSet(protocol.EffectRead))
+	wantKind(t, ro, readReq(protocol.Path("/x")), protocol.Allow, "provided read")
+	wantKind(t, ro, writeReq(protocol.Path("/x")), protocol.Deny, "unprovided write")
+	wantKind(t, Intersect(AllowAll{}, ro), writeReq(protocol.Path("/x")), protocol.Deny, "Provided bounds AllowAll")
 }

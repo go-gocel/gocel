@@ -19,7 +19,7 @@ func (testEnv) Workspace() contract.Workspace { return nil }
 func (testEnv) State() contract.StateManager    { return nil }
 func (testEnv) Channel() contract.Channel       { return nil }
 func (testEnv) Facts() protocol.RuntimeFacts    { return protocol.RuntimeFacts{} }
-func (testEnv) Policy() contract.Policy         { return contract.AllowAllEffects{} }
+func (testEnv) Policy() contract.Policy         { return contract.AllowAll{} }
 func (testEnv) Sampler() contract.Sampler       { return nil }
 func (testEnv) Phase() contract.Phase           { return contract.PhaseRunning }
 func (testEnv) SetPhase(contract.Phase)         {}
