@@ -82,12 +82,12 @@ type ToolMeta struct {
 	Kind    ToolKind
 	Source  Host
 	Version string
-	// Effects declares the side-effect classes of this tool. Permission
-	// modules read it to enforce the session's permission tier; an empty
-	// slice means "undeclared" and is treated conservatively.
+	// Effects declares the side-effect classes of this tool. The permission
+	// system judges one Request per declared effect; an empty slice means
+	// "undeclared" and is treated conservatively.
 	//
-	// Effects 声明本工具的副作用类别。权限模块读取它执行权限档位；
-	// 空切片表示“未声明”，按保守档处理。
+	// Effects 声明本工具的副作用类别。权限系统按每个已声明的作用各裁判一个
+	// Request；空切片表示“未声明”，按保守档处理。
 	Effects []Effect
 	// Provided is the effect set the originating host physically provides
 	// (sandbox capability), declared once at host registration. It is

@@ -43,8 +43,8 @@ func (s EffectSet) Has(e Effect) bool { return s&EffectSet(e) != 0 }
 // ContainsAll 报告 required 的每个成员是否都在本集合内——准入判定的核心包含测试。
 func (s EffectSet) ContainsAll(required EffectSet) bool { return s&required == required }
 
-// Intersect returns the members common to both sets (granted ∩ provided).
-// Intersect 返回两集合的公共成员（granted ∩ provided）。
+// Intersect returns the members common to both sets.
+// Intersect 返回两集合的公共成员。
 func (s EffectSet) Intersect(other EffectSet) EffectSet { return s & other }
 
 // Union returns the members of either set.

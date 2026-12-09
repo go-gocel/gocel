@@ -94,6 +94,11 @@ func Provided(effects protocol.EffectSet) Policy {
 // provides and the run's policy. Every request must be admitted for the call
 // to proceed; the first refusing verdict is returned with its reason.
 //
+// Two things no policy can override. A nil policy denies everything: the
+// default-permissive choice is the assembly root's to make and pass in, not
+// Admit's to assume. A resource the tool could not name is denied whatever
+// the policy says, because a scope cannot be checked against nothing.
+//
 // An Ask verdict pauses for a human through the run's RequestInput. A reply
 // whose content is "approve" admits the request; "modified" admits it with the
 // modified arguments (returned so the caller runs the tool with them); any
@@ -104,13 +109,24 @@ func Provided(effects protocol.EffectSet) Policy {
 // 以「宿主提供 ∩ 运行策略」裁决。每个请求都须放行，调用才继续；返回首个拒绝裁决及其
 // 理由。
 //
+// 有两件事任何策略都不能覆盖。nil 策略拒绝一切：默认宽松是组装根该做并显式传入
+// 的选择，不是 Admit 该假设的。工具无法指明的资源无论策略怎么说都拒绝，因为范围
+// 无法对着「无」检查。
+//
 // Ask 裁决经运行的 RequestInput 为人暂停。内容为 "approve" 的回复放行请求；"modified"
 // 以修改后的参数放行（返回之，使调用方以之运行工具）；其他任何回复——包括没有
 // 回复——拒绝之。挂起型 resolver 传播 ErrInputSuspended，使运行停驻并凭待决记录恢复。
 func Admit(ctx context.Context, runCtx RunContext, policy Policy, provided protocol.EffectSet, required protocol.EffectSet, req RequestOf) (protocol.Decision, string, bool) {
+	if policy == nil {
+		return protocol.Decision{Kind: protocol.Deny, Reason: "no policy"}, "", false
+	}
 	full := Intersect(Provided(provided), policy)
 	for _, e := range required.Effects() {
 		r := req(e)
+		if _, unresolved := r.Resource.(protocol.Unresolved); unresolved {
+			return protocol.Decision{Kind: protocol.Deny,
+				Reason: r.Tool + " could not name the target of " + r.Effect.String()}, "", false
+		}
 		d := full.Decide(r)
 		switch d.Kind {
 		case protocol.Deny:

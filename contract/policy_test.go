@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -108,5 +109,30 @@ func TestExplain(t *testing.T) {
 	}
 	if _, ok := interface{}(Intersect(AllowAll{}, ReadOnly{})).(Explainer); ok {
 		t.Fatal("Intersect has no single explanation; it must not claim one")
+	}
+}
+
+// TestAdmitFailClosed pins the two things no policy overrides: a nil policy
+// denies everything (the permissive default is the assembly root's explicit
+// choice), and a resource the tool could not name is denied even by AllowAll.
+//
+// TestAdmitFailClosed 固定任何策略都不能覆盖的两件事：nil 策略拒绝一切（宽松默认是
+// 组装根的显式选择），工具无法指明的资源即使 AllowAll 也拒绝。
+func TestAdmitFailClosed(t *testing.T) {
+	read := protocol.NewEffectSet(protocol.EffectRead)
+	plain := func(e protocol.Effect) protocol.Request {
+		return protocol.Request{Effect: e, Resource: protocol.NoResource{}, Tool: "t"}
+	}
+	if d, _, ok := Admit(context.Background(), nil, nil, protocol.AllEffects(), read, plain); ok || d.Kind != protocol.Deny {
+		t.Fatalf("Admit(nil policy) = %+v %v, want Deny", d, ok)
+	}
+	lost := func(e protocol.Effect) protocol.Request {
+		return protocol.Request{Effect: e, Resource: protocol.Unresolved{Err: "x"}, Tool: "t"}
+	}
+	if d, _, ok := Admit(context.Background(), nil, AllowAll{}, protocol.AllEffects(), read, lost); ok || d.Kind != protocol.Deny {
+		t.Fatalf("Admit(unresolved under AllowAll) = %+v %v, want Deny", d, ok)
+	}
+	if _, _, ok := Admit(context.Background(), nil, AllowAll{}, protocol.AllEffects(), read, plain); !ok {
+		t.Fatal("plain request under AllowAll must be admitted")
 	}
 }

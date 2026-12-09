@@ -20,7 +20,8 @@ package protocol
 type RuntimeFacts struct {
 	// CWD is the working directory of the session.
 	CWD string `json:"cwd,omitempty"`
-	// WorkspaceRoot is the workspace root the permission tier is relative to.
+	// WorkspaceRoot is the workspace root; tools resolve relative paths against it.
+	// WorkspaceRoot 是工作区根；工具的相对路径以它为基准。
 	WorkspaceRoot string `json:"workspace_root,omitempty"`
 	// Model is the display name of the model serving this session.
 	Model string `json:"model,omitempty"`
