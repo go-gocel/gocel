@@ -27,7 +27,6 @@ type Agent struct {
 	hooks        contract.Registrar
 	state        contract.StateManager
 	channel      contract.Channel
-	conversation contract.Conversation
 
 	workspace     contract.Workspace
 	policy        contract.Policy
@@ -129,7 +128,6 @@ func New(opts ...Option) (*Agent, error) {
 		hooks:        m.NewHooks(),
 		state:        m.NewStateManager(),
 		channel:      m.NewChannel(),
-		conversation: m.NewConversation(),
 
 		workspace:     cfg.workspace,
 		policy:        cfg.policy,
@@ -281,9 +279,13 @@ func (c *agentCallable) Run(ctx context.Context, _ contract.RunContext, argsJSON
 	if err != nil {
 		return "", err
 	}
-	res := c.agent.run(ctx, c.agent.conversation, protocol.AgentInput{
-		Messages: []*protocol.Message{protocol.NewUserMessage(message)},
+	res, err := c.agent.RunTurn(ctx, c.agent.NewConversation(), protocol.AgentInput{
+		SystemPrompt: c.agent.systemPrompt,
+		Messages:     []*protocol.Message{protocol.NewUserMessage(message)},
 	})
+	if err != nil {
+		return "", err
+	}
 	if res.Err != nil {
 		return "", res.Err
 	}
