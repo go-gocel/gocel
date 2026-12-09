@@ -62,8 +62,6 @@ func (s *hookSet[T]) snapshot() []T {
 // package and the rest of the tree sees it only as contract.Registrar.
 //
 // Hooks 是 Executor 使用的具体拦截器集合。它实现 contract.Registrar，使机制完全留在
-// 本包，树中其余部分只以 contract.Registrar 看见它。
-// Hooks 是 Executor 使用的具体拦截器集合。它实现 contract.Registrar，使机制完全留在
 // 本包，树中其余部分只以 contract.Registrar 看见它。它也实现 contract.FrameSource：
 // 构造时传入的会话通道，就是模块 on_event 观测生命周期帧所用的通道。
 type Hooks struct {
@@ -76,9 +74,12 @@ var (
 	_ contract.FrameSource = (*Hooks)(nil)
 )
 
-// NewHooks creates an empty interceptor collection.
+// New creates an empty interceptor collection over the session channel ch.
+// ch may be nil: the collection is then isolated and a module registered on
+// it receives no lifecycle frame observations.
 //
-// NewHooks 创建空拦截器集合。
+// New 创建基于会话通道 ch 的空拦截器集合。ch 可为 nil：集合此时是隔离的，在其上
+// 注册的模块收不到生命周期帧观测。
 func New(ch contract.Channel) *Hooks { return &Hooks{channel: ch} }
 
 // Channel returns the session channel lifecycle frames are observed on, or

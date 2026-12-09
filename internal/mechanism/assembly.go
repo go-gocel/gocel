@@ -40,8 +40,14 @@ func (Assemble) NewRegistry() contract.Registry { return registry.New(nil) }
 // NewStateManager 构建内存状态管理器。
 func (Assemble) NewStateManager() contract.StateManager { return state.New() }
 
-// NewHooks builds the in-memory interceptor collection.
-// NewHooks 构建内存拦截器集合。
+// NewHooks builds the in-memory interceptor collection over the session
+// channel ch. The returned registrar also implements contract.FrameSource over
+// ch, so a module registered on it observes the session's lifecycle frames.
+// ch may be nil: the registrar is then isolated and modules receive no frames.
+//
+// NewHooks 构建基于会话通道 ch 的内存拦截器集合。返回的注册器同时在 ch 之上实现
+// contract.FrameSource，使在其上注册的模块能观测会话的生命周期帧。ch 可为 nil：
+// 注册器此时是隔离的，模块收不到帧。
 func (Assemble) NewHooks(ch contract.Channel) contract.Registrar { return hooks.New(ch) }
 
 // NewPorts builds the per-run Ports. Hooks must be the collection this
