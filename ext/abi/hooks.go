@@ -162,8 +162,16 @@ func (b *extHooksAdapter) observeFrames(rt contract.Registrar) func() {
 		return func() {}
 	}
 	// Replay-buffered frames predate this subscription: observe from now on.
+	// The watermark is taken at registration, so a module installed mid-run
+	// (through evolve, say) sees only the frames published after it was
+	// installed; the agent_start / earlier step_start frames of that run are
+	// not replayed to it. This is the intended semantics — a module observes
+	// from install onward — not a gap to be closed by replaying the buffer.
 	//
-	// 回放缓冲中的帧早于本次订阅：只观测从此刻起的帧。
+	// 回放缓冲中的帧早于本次订阅：只观测从此刻起的帧。水位在注册时取得，故中途
+	// 安装的模块（如经 evolve 安装）只能看到安装之后发布的帧；该次运行的 agent_start /
+	// 更早的 step_start 不会回放给它。这是有意的语义——模块从安装起观测——而非需要
+	// 通过回放缓冲来填补的缺口。
 	watermark := ch.Seq()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
