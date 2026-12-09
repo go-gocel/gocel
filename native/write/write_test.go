@@ -3,13 +3,16 @@ package write
 import (
 	"context"
 	"encoding/json"
-	"github.com/go-gocel/gocel/contract"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/go-gocel/gocel/builtin/workspace"
+	"github.com/go-gocel/gocel/contract"
+	"github.com/go-gocel/gocel/protocol"
 	"github.com/go-gocel/gocel/toolutil"
 )
 
@@ -17,6 +20,51 @@ import (
 func makeArgs(m map[string]any) string {
 	data, _ := json.Marshal(m)
 	return string(data)
+}
+
+// capRunContext is a minimal RunContext whose Workspace() returns the given
+// non-nil workspace; every other method reports a neutral value.
+type capRunContext struct {
+	ws contract.Workspace
+}
+
+func (c *capRunContext) Invocation() string            { return "inv" }
+func (c *capRunContext) SessionID() string             { return "sess" }
+func (c *capRunContext) RunPath() string               { return "agent" }
+func (c *capRunContext) Workspace() contract.Workspace { return c.ws }
+func (c *capRunContext) State() contract.StateManager  { return nil }
+func (c *capRunContext) Channel() contract.Channel     { return nil }
+func (c *capRunContext) Facts() protocol.RuntimeFacts  { return protocol.RuntimeFacts{} }
+func (c *capRunContext) Policy() contract.Policy       { return contract.AllowAllEffects{} }
+func (c *capRunContext) Sampler() contract.Sampler     { return nil }
+func (c *capRunContext) Phase() contract.Phase         { return contract.PhaseRunning }
+func (c *capRunContext) SetPhase(contract.Phase)       {}
+func (c *capRunContext) RequestInput(context.Context, protocol.PendingInput) (protocol.Inbound, error) {
+	return protocol.Inbound{}, contract.ErrInputUnavailable
+}
+func (c *capRunContext) Pending() (protocol.PendingInput, bool) {
+	return protocol.PendingInput{}, false
+}
+func (c *capRunContext) Emit(_ context.Context, ev *protocol.Frame) bool { return true }
+
+var _ contract.RunContext = (*capRunContext)(nil)
+
+// TestWriteFile_RejectsWithoutWriteCaps proves the Write capability is checked
+// at the tool entry: a workspace with Write=false must refuse the write.
+func TestWriteFile_RejectsWithoutWriteCaps(t *testing.T) {
+	ws, err := workspace.Open(t.TempDir(), workspace.WithCaps(contract.Caps{Read: true, Write: false, Exec: false}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := &capRunContext{ws: ws}
+	wt := newWriteTool()
+	_, err = wt.Run(context.Background(), env, makeArgs(map[string]any{"path": "f.txt", "content": "x"}))
+	if err == nil {
+		t.Fatal("write with Write=false must be rejected")
+	}
+	if !errors.Is(err, contract.ErrCapability) {
+		t.Fatalf("err = %v, want contract.ErrCapability", err)
+	}
 }
 
 // newWriteTool resolves the standard-API tool instance.

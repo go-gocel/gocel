@@ -91,6 +91,10 @@ func (p *Provider) call(ctx context.Context, env contract.RunContext, args editA
 	default:
 	}
 
+	if env != nil && env.Workspace() != nil && !env.Workspace().Caps().Write {
+		return "", fmt.Errorf("%w: edit", contract.ErrCapability)
+	}
+
 	if args.Path == "" {
 		return "", fmt.Errorf("edit: path is required")
 	}

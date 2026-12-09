@@ -67,6 +67,10 @@ func (p *Provider) call(ctx context.Context, env contract.RunContext, args write
 	default:
 	}
 
+	if env != nil && env.Workspace() != nil && !env.Workspace().Caps().Write {
+		return "", fmt.Errorf("%w: write", contract.ErrCapability)
+	}
+
 	if args.Path == "" {
 		return "", fmt.Errorf("write: path is required")
 	}
