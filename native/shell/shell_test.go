@@ -2,12 +2,14 @@ package shell
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-gocel/gocel/builtin/workspace"
 	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/protocol"
 )
@@ -400,5 +402,23 @@ func TestTerminalDeclaresExecEffect(t *testing.T) {
 	effects := contract.EffectiveEffects(tool)
 	if len(effects) != 1 || effects[0] != protocol.EffectExec {
 		t.Fatalf("effects = %v, want [exec]", effects)
+	}
+}
+
+// TestTerminalRejectsWithoutExecCaps proves the Exec capability is checked at
+// the tool entry: a workspace with Exec=false must refuse the command before
+// spawning it.
+func TestTerminalRejectsWithoutExecCaps(t *testing.T) {
+	ws, err := workspace.Open(t.TempDir(), workspace.WithCaps(contract.Caps{Read: true, Write: false, Exec: false}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := &capRunContext{ws: ws}
+	_, err = runTerminal(t, env, "echo should-not-run")
+	if err == nil {
+		t.Fatal("terminal with Exec=false must be rejected")
+	}
+	if !errors.Is(err, contract.ErrCapability) {
+		t.Fatalf("err = %v, want contract.ErrCapability", err)
 	}
 }
