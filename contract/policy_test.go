@@ -2,6 +2,7 @@ package contract
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -123,16 +124,44 @@ func TestAdmitFailClosed(t *testing.T) {
 	plain := func(e protocol.Effect) protocol.Request {
 		return protocol.Request{Effect: e, Resource: protocol.NoResource{}, Tool: "t"}
 	}
-	if d, _, ok := Admit(context.Background(), nil, nil, protocol.AllEffects(), read, plain); ok || d.Kind != protocol.Deny {
-		t.Fatalf("Admit(nil policy) = %+v %v, want Deny", d, ok)
+	if _, err := Admit(context.Background(), nil, nil, protocol.AllEffects(), read, plain); err == nil {
+		t.Fatal("Admit(nil policy) must refuse")
 	}
 	lost := func(e protocol.Effect) protocol.Request {
 		return protocol.Request{Effect: e, Resource: protocol.Unresolved{Err: "x"}, Tool: "t"}
 	}
-	if d, _, ok := Admit(context.Background(), nil, AllowAll{}, protocol.AllEffects(), read, lost); ok || d.Kind != protocol.Deny {
-		t.Fatalf("Admit(unresolved under AllowAll) = %+v %v, want Deny", d, ok)
+	var nae *NotAuthorizedError
+	if _, err := Admit(context.Background(), nil, AllowAll{}, protocol.AllEffects(), read, lost); !errors.As(err, &nae) {
+		t.Fatalf("Admit(unresolved under AllowAll) err = %v, want NotAuthorizedError", err)
 	}
-	if _, _, ok := Admit(context.Background(), nil, AllowAll{}, protocol.AllEffects(), read, plain); !ok {
-		t.Fatal("plain request under AllowAll must be admitted")
+	if _, err := Admit(context.Background(), nil, AllowAll{}, protocol.AllEffects(), read, plain); err != nil {
+		t.Fatalf("plain request under AllowAll refused: %v", err)
 	}
+}
+
+// TestAdmitPropagatesSuspension pins that an Ask whose resolver suspends the
+// run surfaces as ErrInputSuspended, not as a refusal: the kernel parks on
+// that error and resumes from the pending record, so folding it into Deny
+// would end the run instead of pausing it.
+//
+// TestAdmitPropagatesSuspension 固定：resolver 挂起运行的 Ask 以 ErrInputSuspended
+// 浮出，而非拒绝：内核凭该错误停驻并从待决记录恢复，若把它折成 Deny，运行会结束而
+// 不是暂停。
+func TestAdmitPropagatesSuspension(t *testing.T) {
+	ask := Rules{List: []protocol.Rule{{Effect: protocol.EffectWrite, Decision: protocol.Ask}}}
+	rc := &suspendingRunCtx{}
+	_, err := Admit(context.Background(), rc, ask, protocol.AllEffects(), protocol.NewEffectSet(protocol.EffectWrite),
+		func(e protocol.Effect) protocol.Request { return protocol.Request{Effect: e, Resource: protocol.NoResource{}, Tool: "w"} })
+	if !errors.Is(err, ErrInputSuspended) {
+		t.Fatalf("Admit err = %v, want ErrInputSuspended", err)
+	}
+}
+
+// suspendingRunCtx is a RunContext whose RequestInput suspends the run.
+//
+// suspendingRunCtx 是 RequestInput 挂起运行的 RunContext。
+type suspendingRunCtx struct{ RunContext }
+
+func (*suspendingRunCtx) RequestInput(context.Context, protocol.PendingInput) (protocol.Inbound, error) {
+	return protocol.Inbound{}, ErrInputSuspended
 }

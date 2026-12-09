@@ -92,7 +92,8 @@ func Provided(effects protocol.EffectSet) Policy {
 // Admit judges a tool call against the run's policy: one Request per effect
 // the tool declares, each decided against the intersection of what the host
 // provides and the run's policy. Every request must be admitted for the call
-// to proceed; the first refusing verdict is returned with its reason.
+// to proceed. A refusal returns *NotAuthorizedError with the reason; a
+// suspension returns ErrInputSuspended unchanged so the kernel parks.
 //
 // Two things no policy can override. A nil policy denies everything: the
 // default-permissive choice is the assembly root's to make and pass in, not
@@ -106,8 +107,8 @@ func Provided(effects protocol.EffectSet) Policy {
 // ErrInputSuspended so the run parks and resumes on the pending record.
 //
 // Admit 以运行的策略裁判一次工具调用：按工具声明的每个 effect 各一个 Request，逐个
-// 以「宿主提供 ∩ 运行策略」裁决。每个请求都须放行，调用才继续；返回首个拒绝裁决及其
-// 理由。
+// 以「宿主提供 ∩ 运行策略」裁决。每个请求都须放行，调用才继续。拒绝返回
+// *NotAuthorizedError 及理由；挂起原样返回 ErrInputSuspended，使内核停驻。
 //
 // 有两件事任何策略都不能覆盖。nil 策略拒绝一切：默认宽松是组装根该做并显式传入
 // 的选择，不是 Admit 该假设的。工具无法指明的资源无论策略怎么说都拒绝，因为范围
@@ -116,37 +117,48 @@ func Provided(effects protocol.EffectSet) Policy {
 // Ask 裁决经运行的 RequestInput 为人暂停。内容为 "approve" 的回复放行请求；"modified"
 // 以修改后的参数放行（返回之，使调用方以之运行工具）；其他任何回复——包括没有
 // 回复——拒绝之。挂起型 resolver 传播 ErrInputSuspended，使运行停驻并凭待决记录恢复。
-func Admit(ctx context.Context, runCtx RunContext, policy Policy, provided protocol.EffectSet, required protocol.EffectSet, req RequestOf) (protocol.Decision, string, bool) {
+func Admit(ctx context.Context, runCtx RunContext, policy Policy, provided protocol.EffectSet, required protocol.EffectSet, req RequestOf) (modified string, err error) {
 	if policy == nil {
-		return protocol.Decision{Kind: protocol.Deny, Reason: "no policy"}, "", false
+		return "", &NotAuthorizedError{Reason: "no policy"}
 	}
 	full := Intersect(Provided(provided), policy)
 	for _, e := range required.Effects() {
 		r := req(e)
 		if _, unresolved := r.Resource.(protocol.Unresolved); unresolved {
-			return protocol.Decision{Kind: protocol.Deny,
-				Reason: r.Tool + " could not name the target of " + r.Effect.String()}, "", false
+			return "", &NotAuthorizedError{Tool: r.Tool, Reason: r.Tool + " could not name the target of " + r.Effect.String()}
 		}
 		d := full.Decide(r)
 		switch d.Kind {
 		case protocol.Deny:
-			return d, "", false
+			return "", &NotAuthorizedError{Tool: r.Tool, Reason: d.Reason}
 		case protocol.Ask:
 			verdict, modified, err := askHuman(ctx, runCtx, r)
 			if err != nil {
-				return protocol.Decision{Kind: protocol.Deny, Reason: err.Error()}, "", false
+				return "", err // ErrInputSuspended must reach the kernel as itself
 			}
 			if verdict == InboundApprovalApprove {
 				continue
 			}
 			if verdict == InboundApprovalModified {
-				return protocol.Decision{Kind: protocol.Allow, Reason: d.Reason}, modified, true
+				return modified, nil
 			}
-			return protocol.Decision{Kind: protocol.Deny, Reason: "human refused: " + d.Reason}, "", false
+			return "", &NotAuthorizedError{Tool: r.Tool, Reason: "human refused: " + d.Reason}
 		}
 	}
-	return protocol.Decision{Kind: protocol.Allow}, "", true
+	return "", nil
 }
+
+// NotAuthorizedError is Admit's refusal. The executor renders it as the
+// not-authorized tool result; the kernel treats it as an ordinary failure.
+//
+// NotAuthorizedError 是 Admit 的拒绝。executor 把它渲染为未授权的工具结果；内核视之
+// 为普通失败。
+type NotAuthorizedError struct {
+	Tool   string
+	Reason string
+}
+
+func (e *NotAuthorizedError) Error() string { return "tool " + e.Tool + " not authorized: " + e.Reason }
 
 // RequestOf builds the Request for one effect of the call being judged.
 //

@@ -664,3 +664,26 @@ func TestExecTools_AskPausesForHuman(t *testing.T) {
 		t.Fatalf("refused call ran; ran=%d", ran)
 	}
 }
+
+// TestExecTools_AskSuspendsRun pins that an Ask whose resolver suspends the
+// run reaches ExecTools' error return as ErrInputSuspended. Before, only
+// StopError was surfaced from the batch; the suspension stayed folded into a
+// per-call result and the kernel never saw it, so a parked run ended instead.
+//
+// TestExecTools_AskSuspendsRun 固定：resolver 挂起运行的 Ask 以 ErrInputSuspended
+// 抵达 ExecTools 的错误返回。此前批次只浮出 StopError；挂起被折进单次调用结果，内核
+// 从未看见它，于是本该停驻的运行结束了。
+func TestExecTools_AskSuspendsRun(t *testing.T) {
+	tool := callable.MustNew("w", func(ctx context.Context, e contract.RunContext) (string, error) { return "ok", nil },
+		callable.WithName("w"), callable.WithEffects(protocol.EffectWrite))
+	ask := contract.Rules{List: []protocol.Rule{{Effect: protocol.EffectWrite, Decision: protocol.Ask}}}
+	res := contract.InputResolverFunc(func(context.Context, contract.RunContext, protocol.PendingInput) (protocol.Inbound, error) {
+		return protocol.Inbound{}, contract.ErrInputSuspended
+	})
+	_, err := New(nil, newExecRegistry(tool)).ExecTools(context.Background(),
+		runctx.New("s", "i", "a", nil, nil, nil, nil, runctx.WithPolicy(ask), runctx.WithInputResolver(res)),
+		[]*protocol.Call{{ID: "c", Type: "function", Function: protocol.ToolCallFunction{Name: "w", Arguments: "{}"}}})
+	if !errors.Is(err, contract.ErrInputSuspended) {
+		t.Fatalf("ExecTools err = %v, want ErrInputSuspended", err)
+	}
+}

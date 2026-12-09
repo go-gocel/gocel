@@ -243,9 +243,9 @@ func executeToolCall(ctx context.Context, runCtx contract.RunContext, tc *protoc
 			policy = callRctx.Policy()
 		}
 		of := requestOf(ctx, callRctx, selected, tc.Function.Name, c.Args)
-		d, args, ok := contract.Admit(ctx, callRctx, policy, provided, required, of)
-		if !ok {
-			return nil, &notAuthorizedError{name: tc.Function.Name, reason: d.Reason}
+		args, err := contract.Admit(ctx, callRctx, policy, provided, required, of)
+		if err != nil {
+			return nil, err
 		}
 		content, parts, err := runToolResult(ctx, callRctx, selected, args)
 		if err != nil {
@@ -273,10 +273,10 @@ func foldToolCallError(err error, tc *protocol.Call) toolExecResult {
 	if errors.As(err, &stop) {
 		return toolExecResult{Err: err}
 	}
-	var nae *notAuthorizedError
+	var nae *contract.NotAuthorizedError
 	if errors.As(err, &nae) {
-		return failedResult(tc.ID, tc.Function.Name, "tool call not authorized: "+nae.reason,
-			fmt.Errorf("tool %s not authorized: %s", tc.Function.Name, nae.reason))
+		return failedResult(tc.ID, tc.Function.Name, "tool call not authorized: "+nae.Reason,
+			fmt.Errorf("tool %s not authorized: %s", tc.Function.Name, nae.Reason))
 	}
 	return failedResult(tc.ID, tc.Function.Name, err.Error(), err)
 }
@@ -320,21 +320,6 @@ func jsonErrorPayload(msg string, extra ...map[string]any) string {
 	}
 	b, _ := json.Marshal(m)
 	return string(b)
-}
-
-// notAuthorizedError carries the Policy's denial reason through the
-// interceptor chain, so runToolCall renders the same structured tool message
-// a bare denial would produce.
-//
-// notAuthorizedError 把 Policy 的拒绝原因穿过拦截器链，使 runToolCall 渲染
-// 与裸拒绝相同的结构化工具消息。
-type notAuthorizedError struct {
-	name   string
-	reason string
-}
-
-func (e *notAuthorizedError) Error() string {
-	return "tool " + e.name + " not authorized: " + e.reason
 }
 
 // dispatchTool runs the terminal through the interceptor chain, or directly
@@ -393,17 +378,22 @@ func toolResultMessages(results []toolExecResult) []*protocol.Message {
 	return msgs
 }
 
-// stopFromResults returns the first stop control signal an interceptor raised
-// for a call, so the batch can end the run orderly; nil when none stopped.
-// Ordinary per-call failures stay folded into the messages and are not
-// reported here.
+// stopFromResults returns the first control signal a call raised, so the
+// batch can hand it to the kernel: an orderly stop (StopError) or a
+// suspension (ErrInputSuspended, from an Ask that parked for a human). nil
+// when neither. Ordinary per-call failures stay folded into the messages and
+// are not reported here.
 //
-// stopFromResults 返回拦截器为某次调用抛出的首个停止控制信号，使批次能有序结束
-// 运行；无停止时返回 nil。普通的单次调用失败折入消息，不在此报告。
+// stopFromResults 返回某次调用抛出的首个控制信号，使批次能把它交给内核：有序停止
+// （StopError）或挂起（ErrInputSuspended，来自为人停驻的 Ask）。二者皆无时返回 nil。
+// 普通的单次调用失败折入消息，不在此报告。
 func stopFromResults(results []toolExecResult) error {
 	for _, r := range results {
 		var stop *contract.StopError
 		if errors.As(r.Err, &stop) {
+			return r.Err
+		}
+		if errors.Is(r.Err, contract.ErrInputSuspended) {
 			return r.Err
 		}
 	}
