@@ -40,8 +40,17 @@ const environmentHeader = "# Environment\n"
 // 运行自身造成的变化正是下一次调用所见。来源未提供的值被省略：未设置的事实是
 // 未知，而非零。
 func renderEnvironment(runCtx contract.RunContext, usage *protocol.TokenUsage, step, maxSteps int) string {
+	// The host's environment goes in first and the framework's own values are
+	// written over it: a host key named "permission" or "tokens_used" is
+	// replaced by what is actually enforced, never the other way round.
+	//
+	// 宿主的环境先放入，框架自身的值随后覆盖：名为 "permission" 或 "tokens_used" 的
+	// 宿主键会被实际执行的值替换，绝不能反过来。
 	m := map[string]any{}
 	if runCtx != nil {
+		for k, v := range runCtx.Environment() {
+			m[k] = v
+		}
 		if ex, ok := runCtx.Policy().(contract.Explainer); ok {
 			if s := ex.Explain(); s != "" {
 				m["permission"] = s
@@ -51,9 +60,6 @@ func renderEnvironment(runCtx contract.RunContext, usage *protocol.TokenUsage, s
 			if r := ws.Root(); r != "" {
 				m["workspace_root"] = r
 			}
-		}
-		for k, v := range runCtx.Environment() {
-			m[k] = v
 		}
 	}
 	if usage != nil && usage.TotalTokens > 0 {
