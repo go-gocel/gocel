@@ -1,5 +1,5 @@
 // Package lifecycle folds a host artifact into a session-level
-// contract.Extension — the naming and validation half of self-evolution. It is
+// extcontract.Extension — the naming and validation half of self-evolution. It is
 // assembly-free: it never binds to a global registry, and it owns neither
 // installation, atomicity nor release ordering. This package only names,
 // probes and folds.
@@ -7,7 +7,7 @@
 // An extension has two orthogonal access positions, both folded here:
 //
 //   - callable position: one or more (ExtCallable, ExtInvoker) pairs become live
-//     contract.Callable via abi.AdaptCallable. The installing party publishes
+//     extcontract.Callable via abi.AdaptCallable. The installing party publishes
 //     them through Registry.Apply — the atomic set-replace primitive (no
 //     remove-then-add race, no stale tools). A host blob may expand into many
 //     tools (an MCP catalog, a skill root); the whole set is one extension and
@@ -23,14 +23,14 @@
 // to attach to never reaches this package — it fails closed at the installer's
 // single entry.
 //
-// 包 lifecycle 把宿主 artifact 折叠为会话级 contract.Extension——自进化的
+// 包 lifecycle 把宿主 artifact 折叠为会话级 extcontract.Extension——自进化的
 // 命名与验证半边。它不参与组装：从不绑定全局注册表，也不拥有装载、原子性
 // 与释放定序。本包只做命名、探针与折叠。
 //
 // 扩展有两个正交接入位置，都在此折叠：
 //
 //   - 工具位置：一组 (ExtCallable, ExtInvoker) 经 abi.AdaptCallable 变成活的
-//     contract.Callable。安装方经 Registry.Apply 发布——后者是原子集合替换原语
+//     extcontract.Callable。安装方经 Registry.Apply 发布——后者是原子集合替换原语
 //     （无 remove-then-add 竞态、无残留工具）。一个宿主代码块可展开为多个工具
 //     （MCP 目录、技能根目录）；整组同属一个扩展，按组热替换。
 //   - 模块位置：ExtHooks 经 abi.AdaptHooks 的 RegisterHooks 注册到存活

@@ -1,27 +1,26 @@
 package lifecycle
 
 import (
-	"github.com/go-gocel/gocel/extension/contract"
 	"context"
 	"fmt"
+	extcontract "github.com/go-gocel/gocel/extension/contract"
+	tools "github.com/go-gocel/gocel/tools"
 	"sync"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/abi"
 	"github.com/go-gocel/gocel/extension/host"
-	"github.com/go-gocel/gocel/protocol"
 )
 
-// CompileExtension names and folds a host artifact into a contract.Extension.
+// CompileExtension names and folds a host artifact into a extcontract.Extension.
 // Anonymous single-tool hosts take the qualified extension name; host-named
 // tools become QualifyTool(name, tool). A interceptor position folds into the
 // extension's RegisterHooks. sink, when non-nil, receives post-install
 // catalog refreshes.
 //
-// CompileExtension 命名并把宿主 artifact 折叠为 contract.Extension。匿名单工具
+// CompileExtension 命名并把宿主 artifact 折叠为 extcontract.Extension。匿名单工具
 // 宿主取限定扩展名；宿主命名工具变为 QualifyTool(name, tool)。模块位置折入扩展的
 // RegisterHooks。sink 非 nil 时接收安装后的目录刷新。
-func CompileExtension(ctx context.Context, name string, art host.Artifact, fallback abi.ExtCallable, sink contract.CallableSink) (contract.Extension, error) {
+func CompileExtension(ctx context.Context, name string, art host.Artifact, fallback abi.ExtCallable, sink extcontract.CallableSink) (extcontract.Extension, error) {
 	if name == "" {
 		CloseArtifact(art)
 		return nil, fmt.Errorf("lifecycle: extension name must not be empty")
@@ -57,14 +56,14 @@ func CompileExtension(ctx context.Context, name string, art host.Artifact, fallb
 	return ext, nil
 }
 
-// compiledExtension implements contract.Extension.
+// compiledExtension implements extcontract.Extension.
 type compiledExtension struct {
 	name   string
 	module abi.ExtHooks
-	sink   contract.CallableSink
+	sink   extcontract.CallableSink
 
 	toolsMu       sync.Mutex
-	tools         []contract.Callable
+	tools         []tools.Callable
 	callableNames []string
 	invokers      []abi.ExtInvoker
 
@@ -74,54 +73,54 @@ type compiledExtension struct {
 }
 
 var (
-	_ contract.Extension       = (*compiledExtension)(nil)
-	_ contract.ExtensionInfoer = (*compiledExtension)(nil)
+	_ extcontract.Extension       = (*compiledExtension)(nil)
+	_ extcontract.ExtensionInfoer = (*compiledExtension)(nil)
 )
 
 func (e *compiledExtension) Name() string { return e.name }
 
 // Tools returns a snapshot of the current callable set.
 // Tools 返回当前可调用集合的快照。
-func (e *compiledExtension) Callables() []contract.Callable {
+func (e *compiledExtension) Callables() []tools.Callable {
 	e.toolsMu.Lock()
 	defer e.toolsMu.Unlock()
-	return append([]contract.Callable(nil), e.tools...)
+	return append([]tools.Callable(nil), e.tools...)
 }
 
 // RegisterHooks registers the interceptor position (if any) and returns the
 // closure that detaches it.
 //
 // RegisterHooks 注册模块位置（若有），并返回摘除它的闭包。
-func (e *compiledExtension) RegisterHooks(rt contract.Registrar) func() {
+func (e *compiledExtension) RegisterHooks(rt extcontract.Registrar) func() {
 	if e.module == nil {
 		return nil
 	}
 	return abi.AdaptHooks(e.module).RegisterHooks(rt)
 }
 
-// Info implements contract.ExtensionInfoer for a host-compiled extension:
+// Info implements extcontract.ExtensionInfoer for a host-compiled extension:
 // external kind, source from the first callable's metadata, and positions
 // derived from the callable/module presence.
 //
-// Info 为宿主编译扩展实现 contract.ExtensionInfoer：external 种类，来源取自
+// Info 为宿主编译扩展实现 extcontract.ExtensionInfoer：external 种类，来源取自
 // 首个可调用的元数据，位置由可调用/模块的存在性推导。
-func (e *compiledExtension) Info() contract.ExtensionInfo {
+func (e *compiledExtension) Info() extcontract.ExtensionInfo {
 	e.toolsMu.Lock()
 	defer e.toolsMu.Unlock()
-	positions := make([]contract.Position, 0, 2)
-	var source protocol.Host
+	positions := make([]extcontract.Position, 0, 2)
+	var source tools.Host
 	if len(e.tools) > 0 {
-		positions = append(positions, contract.PositionCallable)
+		positions = append(positions, extcontract.PositionCallable)
 		if m := e.tools[0].Meta(); m.Source != "" {
 			source = m.Source
 		}
 	}
 	if e.module != nil {
-		positions = append(positions, contract.PositionInterceptor)
+		positions = append(positions, extcontract.PositionInterceptor)
 	}
-	return contract.ExtensionInfo{
+	return extcontract.ExtensionInfo{
 		Name:      e.name,
-		Kind:      contract.ExtensionKindExternal,
+		Kind:      extcontract.ExtensionKindExternal,
 		Source:    source,
 		Positions: positions,
 		Callables: append([]string(nil), e.callableNames...),
@@ -149,7 +148,7 @@ func (e *compiledExtension) Release() error {
 // the set it replaced.
 //
 // swapTools 装载新编译的目录并关闭被替换集合的 invoker。
-func (e *compiledExtension) swapTools(tools []contract.Callable, names []string, invokers []abi.ExtInvoker) {
+func (e *compiledExtension) swapTools(tools []tools.Callable, names []string, invokers []abi.ExtInvoker) {
 	e.toolsMu.Lock()
 	old := e.invokers
 	e.tools = tools
@@ -183,7 +182,7 @@ func (e *compiledExtension) startReload(src func(context.Context, func(host.Arti
 				CloseArtifact(art)
 				return
 			}
-			tools := make([]contract.Callable, 0, len(specs))
+			tools := make([]tools.Callable, 0, len(specs))
 			names := make([]string, 0, len(specs))
 			invokers := make([]abi.ExtInvoker, 0, len(specs))
 			for _, s := range specs {

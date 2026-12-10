@@ -1,20 +1,20 @@
 package evolve
 
 import (
-	"github.com/go-gocel/gocel/extension/contract"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	admission "github.com/go-gocel/gocel/admission"
+	extcontract "github.com/go-gocel/gocel/extension/contract"
+	tools "github.com/go-gocel/gocel/tools"
 	"strings"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/abi"
-	"github.com/go-gocel/gocel/tools/callable"
 	"github.com/go-gocel/gocel/extension/host"
 	"github.com/go-gocel/gocel/extension/lifecycle"
 	"github.com/go-gocel/gocel/extension/set"
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/tools/callable"
 	"github.com/go-gocel/gocel/tools/utils"
 )
 
@@ -56,7 +56,7 @@ func ToolNames() []string {
 //
 // New 在给定宿主注册表与已装扩展集合之上返回自进化扩展。它暴露的两个工具都是
 // 普通可调用：agent 通过与读文件、跑命令同一套机制来安装、移除与列举扩展。
-func New(hosts *host.Registry, set *set.Set) (contract.Extension, error) {
+func New(hosts *host.Registry, set *set.Set) (extcontract.Extension, error) {
 	if hosts == nil {
 		return nil, fmt.Errorf("evolve: nil host registry")
 	}
@@ -64,21 +64,21 @@ func New(hosts *host.Registry, set *set.Set) (contract.Extension, error) {
 		return nil, fmt.Errorf("evolve: nil extension set")
 	}
 	p := &provider{hosts: hosts, set: set}
-	return contract.NewExtension(ExtensionName, []contract.Callable{
+	return extcontract.NewExtension(ExtensionName, []tools.Callable{
 		callable.MustNew(ToolInstall, p.install,
 			callable.WithDescription(installDescription(hosts)),
-			callable.WithEffects(protocol.EffectEvolve),
-			callable.WithSource(protocol.HostGo),
+			callable.WithEffects(admission.EffectEvolve),
+			callable.WithSource(tools.HostGo),
 		),
 		callable.MustNew(ToolRemove, p.remove,
 			callable.WithDescription("Remove a previously installed extension by name, as given to install (the bare name, not the qualified tool key). Only installed extensions can be removed — built-in tools are never affected."),
-			callable.WithEffects(protocol.EffectEvolve),
-			callable.WithSource(protocol.HostGo),
+			callable.WithEffects(admission.EffectEvolve),
+			callable.WithSource(tools.HostGo),
 		),
 		callable.MustNew(ToolList, p.list,
 			callable.WithDescription("List the extensions currently installed in this session. This covers every extension in the session's set, including the ones shipped in the binary (read, write, edit, find, grep, terminal — kind \"native\") and the ones compiled from a host blob (wasm, lua, mcp, jsonrpc, skill — kind \"external\"). These evolve tools are themselves a native extension. Tools registered on the registry without going through an extension do not appear."),
-			callable.WithEffects(protocol.EffectRead),
-			callable.WithSource(protocol.HostGo),
+			callable.WithEffects(admission.EffectRead),
+			callable.WithSource(tools.HostGo),
 		),
 	}, nil), nil
 }
@@ -144,7 +144,7 @@ type InstallArgs struct {
 	Position    string         `json:"position,omitempty" description:"Which access position(s) to install: 'callable', 'interceptor', or 'both'"`
 }
 
-func (p *provider) install(ctx context.Context, env contract.RunContext, args InstallArgs) (string, error) {
+func (p *provider) install(ctx context.Context, env tools.Run, args InstallArgs) (string, error) {
 	if args.Name == "" {
 		return "", fmt.Errorf("evolve: name is required")
 	}
@@ -163,7 +163,7 @@ func (p *provider) install(ctx context.Context, env contract.RunContext, args In
 	// 宿主绝不靠猜。blob 没有自识别头，故任何缺省都会把 blob 送进读不懂它的编译器并
 	// 报出该编译器的解析错误——指出的是错误的问题。此字段就是必填；宿主清单位于工具
 	// 描述中（模型读取的唯一处），故错误消息不再重述它。
-	source := protocol.Host(args.Source)
+	source := tools.Host(args.Source)
 	if source == "" {
 		return "", fmt.Errorf("evolve: source is required: name the host whose blob shape you are sending")
 	}
@@ -208,7 +208,7 @@ func (p *provider) install(ctx context.Context, env contract.RunContext, args In
 		return "", fmt.Errorf("evolve: install: %w", err)
 	}
 
-	info := contract.Describe(compiled)
+	info := extcontract.Describe(compiled)
 	detail := map[string]any{"name": info.Name, "positions": info.Positions}
 	if len(info.Callables) > 0 {
 		detail["tools"] = info.Callables
@@ -257,7 +257,7 @@ func dropUnwantedPositions(art *host.Artifact, wantCallable, wantInterceptor boo
 
 // joinPositions renders positions as "callable+interceptor".
 // joinPositions 把位置渲染为 "callable+interceptor"。
-func joinPositions(positions []contract.Position) string {
+func joinPositions(positions []extcontract.Position) string {
 	parts := make([]string, len(positions))
 	for i, pos := range positions {
 		parts[i] = string(pos)
@@ -295,7 +295,7 @@ type removeArgs struct {
 	Name string `json:"name" description:"Extension name to remove (bare or ext/ qualified)"`
 }
 
-func (p *provider) remove(ctx context.Context, _ contract.RunContext, args removeArgs) (string, error) {
+func (p *provider) remove(ctx context.Context, _ tools.Run, args removeArgs) (string, error) {
 	if args.Name == "" {
 		return "", fmt.Errorf("evolve: name is required")
 	}
@@ -309,7 +309,7 @@ func (p *provider) remove(ctx context.Context, _ contract.RunContext, args remov
 	), nil
 }
 
-func (p *provider) list(_ context.Context, _ contract.RunContext, _ struct{}) (string, error) {
+func (p *provider) list(_ context.Context, _ tools.Run, _ struct{}) (string, error) {
 	infos := p.set.List()
 	names := make([]string, 0, len(infos))
 	detail := make([]map[string]any, 0, len(infos))

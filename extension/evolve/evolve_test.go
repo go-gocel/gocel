@@ -4,40 +4,39 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	admission "github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/loop/hooks"
+	"github.com/go-gocel/gocel/loop/registry"
+	tools "github.com/go-gocel/gocel/tools"
 	"strings"
 	"testing"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/abi"
+	extcontract "github.com/go-gocel/gocel/extension/contract"
 	"github.com/go-gocel/gocel/extension/host"
 	"github.com/go-gocel/gocel/extension/lifecycle"
 	extset "github.com/go-gocel/gocel/extension/set"
-	"github.com/go-gocel/gocel/loop"
-	extcontract "github.com/go-gocel/gocel/extension/contract"
 	"github.com/go-gocel/gocel/tools/native/read"
-	"github.com/go-gocel/gocel/protocol"
 )
-
-var testWiring contract.Wiring = loop.Assemble{}
 
 // fakeInvoker returns the compiled code blob as its result.
 type fakeInvoker struct{ result string }
 
-func (f *fakeInvoker) Invoke(context.Context, contract.RunContext, string) (string, error) {
+func (f *fakeInvoker) Invoke(context.Context, tools.Run, string) (string, error) {
 	return f.result, nil
 }
 
 // fakeHooks is an empty interceptor position.
 type fakeHooks struct{}
 
-func (fakeHooks) OnEvent(context.Context, contract.RunContext, abi.ExtEvent) (abi.ExtEvent, error) {
+func (fakeHooks) OnEvent(context.Context, tools.Run, abi.ExtEvent) (abi.ExtEvent, error) {
 	return abi.ExtEvent{}, nil
 }
 
 // newHosts registers a deterministic "fake" host.
 func newHosts(withHooks bool) *host.Registry {
 	r := host.NewRegistry()
-	r.Register(host.HostSpec{Tag: protocol.Host("fake"), Provided: protocol.AllEffects(), Blob: "test blob"}, func(_ context.Context, _ contract.RunContext, code []byte) (host.Artifact, error) {
+	r.Register(host.HostSpec{Tag: tools.Host("fake"), Provided: admission.AllEffects(), Blob: "test blob"}, func(_ context.Context, _ tools.Run, code []byte) (host.Artifact, error) {
 		art := host.Artifact{Callables: []host.CallableSpec{{Ext: abi.ExtCallable{}, Inv: &fakeInvoker{result: string(code)}}}}
 		if withHooks {
 			art.Interceptors = fakeHooks{}
@@ -50,7 +49,7 @@ func newHosts(withHooks bool) *host.Registry {
 // newProvider builds the tool provider over a real extension set.
 func newProvider(t *testing.T, withHooks bool) (*provider, *extset.Set) {
 	t.Helper()
-	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks(nil))
+	set, err := extset.NewSet(registry.NewRegistry(nil), hooks.NewHooks(nil))
 	if err != nil {
 		t.Fatalf("NewSet: %v", err)
 	}
@@ -59,7 +58,7 @@ func newProvider(t *testing.T, withHooks bool) (*provider, *extset.Set) {
 }
 
 // installed returns the callable installed under name, or nil.
-func installed(set *extset.Set, name string) contract.Callable {
+func installed(set *extset.Set, name string) tools.Callable {
 	e, ok := set.Get(lifecycle.QualifyName(name))
 	if !ok {
 		return nil
@@ -242,7 +241,7 @@ func TestListIncludesModulePosition(t *testing.T) {
 }
 
 func TestNewBuildsTheThreeTools(t *testing.T) {
-	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks(nil))
+	set, err := extset.NewSet(registry.NewRegistry(nil), hooks.NewHooks(nil))
 	if err != nil {
 		t.Fatalf("NewSet: %v", err)
 	}
@@ -265,7 +264,7 @@ func TestNewBuildsTheThreeTools(t *testing.T) {
 }
 
 func TestNewRejectsMissingCollaborators(t *testing.T) {
-	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks(nil))
+	set, err := extset.NewSet(registry.NewRegistry(nil), hooks.NewHooks(nil))
 	if err != nil {
 		t.Fatalf("NewSet: %v", err)
 	}
@@ -284,7 +283,7 @@ func TestNewRejectsMissingCollaborators(t *testing.T) {
 // TestEvolveToolsDeclareEvolveEffect 钉住契约：改变能力的工具声明 EffectEvolve
 // （自成一类），而非借用 exec；只读列举仍是 read。
 func TestEvolveToolsDeclareEvolveEffect(t *testing.T) {
-	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks(nil))
+	set, err := extset.NewSet(registry.NewRegistry(nil), hooks.NewHooks(nil))
 	if err != nil {
 		t.Fatalf("NewSet: %v", err)
 	}
@@ -292,17 +291,17 @@ func TestEvolveToolsDeclareEvolveEffect(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	byName := make(map[string]contract.Callable)
+	byName := make(map[string]tools.Callable)
 	for _, c := range e.Callables() {
 		byName[c.Name()] = c
 	}
-	wantEvolve := protocol.NewEffectSet(protocol.EffectEvolve)
+	wantEvolve := admission.NewEffectSet(admission.EffectEvolve)
 	for _, name := range []string{"install_extension", "remove_extension"} {
 		c, ok := byName[name]
 		if !ok {
 			t.Fatalf("callable %q missing", name)
 		}
-		if got := protocol.NewEffectSet(c.Meta().Effects...); got != wantEvolve {
+		if got := admission.NewEffectSet(c.Meta().Effects...); got != wantEvolve {
 			t.Fatalf("%s effects = %s, want %s", name, got, wantEvolve)
 		}
 	}
@@ -310,7 +309,7 @@ func TestEvolveToolsDeclareEvolveEffect(t *testing.T) {
 	if !ok {
 		t.Fatal("list_extensions missing")
 	}
-	if got := protocol.NewEffectSet(c.Meta().Effects...); got != protocol.NewEffectSet(protocol.EffectRead) {
+	if got := admission.NewEffectSet(c.Meta().Effects...); got != admission.NewEffectSet(admission.EffectRead) {
 		t.Fatalf("list_extensions effects = %s, want read", got)
 	}
 }
@@ -426,7 +425,7 @@ func TestInstallConfigAndCodeBase64AreEquivalent(t *testing.T) {
 // 文字）不把 config 说成配置驱动宿主的唯一途径。相信这一点的模型要么拒绝一个本来可
 // 用的调用，要么为了满足实现里并不存在的规则而扭曲自己的参数。
 func TestInstallDescriptionDoesNotClaimExclusiveConfig(t *testing.T) {
-	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks(nil))
+	set, err := extset.NewSet(registry.NewRegistry(nil), hooks.NewHooks(nil))
 	if err != nil {
 		t.Fatalf("NewSet: %v", err)
 	}
@@ -501,15 +500,15 @@ func TestListCountsNativeExtensions(t *testing.T) {
 func TestInstallSchemaDescribesEveryRegisteredHost(t *testing.T) {
 	hosts := host.NewRegistry()
 	if err := hosts.Register(host.HostSpec{
-		Tag:      protocol.Host("fakehost"),
-		Provided: protocol.AllEffects(),
+		Tag:      tools.Host("fakehost"),
+		Provided: admission.AllEffects(),
 		Blob:     "a blob shape unique to fakehost",
-	}, func(_ context.Context, _ contract.RunContext, code []byte) (host.Artifact, error) {
+	}, func(_ context.Context, _ tools.Run, code []byte) (host.Artifact, error) {
 		return host.Artifact{Callables: []host.CallableSpec{{Inv: &fakeInvoker{result: string(code)}}}}, nil
 	}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks(nil))
+	set, err := extset.NewSet(registry.NewRegistry(nil), hooks.NewHooks(nil))
 	if err != nil {
 		t.Fatalf("NewSet: %v", err)
 	}
@@ -517,7 +516,7 @@ func TestInstallSchemaDescribesEveryRegisteredHost(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	var install contract.Callable
+	var install tools.Callable
 	for _, c := range extn.Callables() {
 		if c.Name() == "install_extension" {
 			install = c
@@ -551,15 +550,15 @@ func TestInstallSchemaDescribesEveryRegisteredHost(t *testing.T) {
 func TestExportedNamesMatchExposedTools(t *testing.T) {
 	hosts := host.NewRegistry()
 	if err := hosts.Register(host.HostSpec{
-		Tag:      protocol.Host("fake"),
-		Provided: protocol.AllEffects(),
+		Tag:      tools.Host("fake"),
+		Provided: admission.AllEffects(),
 		Blob:     "any bytes",
-	}, func(context.Context, contract.RunContext, []byte) (host.Artifact, error) {
+	}, func(context.Context, tools.Run, []byte) (host.Artifact, error) {
 		return host.Artifact{Callables: []host.CallableSpec{{Inv: &fakeInvoker{}}}}, nil
 	}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	set, err := extset.NewSet(testWiring.NewRegistry(), testWiring.NewHooks(nil))
+	set, err := extset.NewSet(registry.NewRegistry(nil), hooks.NewHooks(nil))
 	if err != nil {
 		t.Fatalf("NewSet: %v", err)
 	}

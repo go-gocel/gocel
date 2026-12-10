@@ -8,7 +8,7 @@
 // not to act on the workspace.
 //
 // Open surface: New(hosts *host.Registry, set *set.Set)
-// (contract.Extension, error).
+// (extcontract.Extension, error).
 //
 // May depend on: ext/callable, ext/abi, ext/host, ext/lifecycle, ext/set,
 // protocol, runtime.
@@ -27,7 +27,7 @@
 // 会话的能力集，而非作用于工作区。
 //
 // 开放能力（计划）：New(hosts *host.Registry, set *set.Set)
-// (contract.Extension, error)。
+// (extcontract.Extension, error)。
 //
 // 允许依赖：ext/callable、ext/abi、ext/host、ext/lifecycle、ext/set、protocol、
 // runtime。

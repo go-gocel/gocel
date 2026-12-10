@@ -3,17 +3,17 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	admission "github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/loop/hooks"
+	tools "github.com/go-gocel/gocel/tools"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/abi"
 	"github.com/go-gocel/gocel/extension/host"
-	"github.com/go-gocel/gocel/loop"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // fakeInvoker returns a canned result; it optionally records Close.
@@ -23,7 +23,7 @@ type fakeInvoker struct {
 	closed atomic.Bool
 }
 
-func (f *fakeInvoker) Invoke(context.Context, contract.RunContext, string) (string, error) {
+func (f *fakeInvoker) Invoke(context.Context, tools.Run, string) (string, error) {
 	return f.result, f.err
 }
 func (f *fakeInvoker) Close() error {
@@ -34,33 +34,33 @@ func (f *fakeInvoker) Close() error {
 // panicInvoker panics on Invoke; probe must reject it.
 type panicInvoker struct{}
 
-func (panicInvoker) Invoke(context.Context, contract.RunContext, string) (string, error) {
+func (panicInvoker) Invoke(context.Context, tools.Run, string) (string, error) {
 	panic("boom")
 }
 
 // bizErrInvoker returns a business error; probe must tolerate it.
 type bizErrInvoker struct{}
 
-func (bizErrInvoker) Invoke(context.Context, contract.RunContext, string) (string, error) {
+func (bizErrInvoker) Invoke(context.Context, tools.Run, string) (string, error) {
 	return "", errors.New("bad args")
 }
 
 // fakeSink records catalog refreshes pushed by Reload.
 type fakeSink struct {
-	mu    sync.Mutex
-	tools []contract.Callable
+	mu        sync.Mutex
+	callables []tools.Callable
 }
 
-func (s *fakeSink) ReplaceExtensionCallables(_ context.Context, _ string, tools []contract.Callable) error {
+func (s *fakeSink) ReplaceExtensionCallables(_ context.Context, _ string, callables []tools.Callable) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.tools = append([]contract.Callable(nil), tools...)
+	s.callables = append([]tools.Callable(nil), callables...)
 	return nil
 }
-func (s *fakeSink) installed() []contract.Callable {
+func (s *fakeSink) installed() []tools.Callable {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]contract.Callable(nil), s.tools...)
+	return append([]tools.Callable(nil), s.callables...)
 }
 
 // fakeHooks counts probe events and can report Close.
@@ -69,7 +69,7 @@ type fakeHooks struct {
 	closed atomic.Bool
 }
 
-func (m *fakeHooks) OnEvent(context.Context, contract.RunContext, abi.ExtEvent) (abi.ExtEvent, error) {
+func (m *fakeHooks) OnEvent(context.Context, tools.Run, abi.ExtEvent) (abi.ExtEvent, error) {
 	m.events.Add(1)
 	return abi.ExtEvent{}, nil
 }
@@ -96,7 +96,7 @@ func TestCompileAnonymousSingleToolUsesFallback(t *testing.T) {
 	ext, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{
 		Description: "fallback desc",
 		Source:      "wasm",
-		Effects:     []protocol.Effect{protocol.EffectRead},
+		Effects:     []admission.Effect{admission.EffectRead},
 	}, nil)
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
@@ -111,7 +111,7 @@ func TestCompileAnonymousSingleToolUsesFallback(t *testing.T) {
 	if tools[0].Description() != "fallback desc" || tools[0].Meta().Source != "wasm" {
 		t.Fatalf("fallback metadata not applied: %+v", tools[0].Meta())
 	}
-	if len(tools[0].Meta().Effects) != 1 || tools[0].Meta().Effects[0] != protocol.EffectRead {
+	if len(tools[0].Meta().Effects) != 1 || tools[0].Meta().Effects[0] != admission.EffectRead {
 		t.Fatalf("fallback effects not applied: %v", tools[0].Meta().Effects)
 	}
 }
@@ -192,7 +192,7 @@ func TestReleaseClosesInvokersAndModule(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
 	}
-	detach := ext.RegisterHooks(loop.Assemble{}.NewHooks(nil))
+	detach := ext.RegisterHooks(hooks.NewHooks(nil))
 	if detach == nil {
 		t.Fatal("interceptor position must register a detach closure")
 	}
