@@ -2,10 +2,10 @@ package runctx
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/event"
 	"testing"
 
 	"github.com/go-gocel/gocel/channel"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // TestRunContextEmit pins the run context's publish endpoint: a
@@ -13,9 +13,9 @@ import (
 func TestRunContextEmit(t *testing.T) {
 	t.Run("emit_with_bound_channel_publishes_frame", func(t *testing.T) {
 		ch := channel.New()
-		env := runctx.New("s", "inv", "agent", nil, nil, ch, nil)
+		env := NewRunContext("s", "inv", "agent", nil, nil, ch, nil)
 
-		if !env.Emit(context.Background(), protocol.OutputFrame("hello")) {
+		if !env.Emit(context.Background(), event.OutputFrame("hello")) {
 			t.Fatal("Emit returned false, want true with a bound channel")
 		}
 		if got := ch.Seq(); got != 1 {
@@ -24,9 +24,9 @@ func TestRunContextEmit(t *testing.T) {
 	})
 
 	t.Run("emit_without_channel_drops_frame", func(t *testing.T) {
-		env := runctx.New("s", "inv", "agent", nil, nil, nil, nil)
+		env := NewRunContext("s", "inv", "agent", nil, nil, nil, nil)
 
-		if env.Emit(context.Background(), protocol.OutputFrame("dropped")) {
+		if env.Emit(context.Background(), event.OutputFrame("dropped")) {
 			t.Fatal("Emit returned true without a channel, want false")
 		}
 	})

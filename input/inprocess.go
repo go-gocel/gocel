@@ -29,6 +29,12 @@ func (inProcessResolver) ResolveInput(ctx context.Context, runCtx Run, req Pendi
 	if runCtx == nil || runCtx.Channel() == nil {
 		return Inbound{}, ErrInputUnavailable
 	}
+	// Publish, then wait. A reply that arrives before the wait begins is not
+	// lost: the channel replays its input ring to every new subscriber and
+	// clears it only when the last subscriber leaves.
+	//
+	// 先发布再等待。在等待开始前到达的应答不会丢失：通道把输入回放环重放给每个
+	// 新订阅者，只在最后一个订阅者离开时清空。
 	runCtx.Emit(ctx, req.Frame())
 
 	waitCtx := ctx
@@ -46,12 +52,11 @@ func (inProcessResolver) ResolveInput(ctx context.Context, runCtx Run, req Pendi
 
 // inboundPayload unwraps the channel item back into the run's own input
 // vocabulary. The channel never inspects Payload; this is the one place that
-// knows the injector wrote a Inbound into it. An item carrying
-// anything else cannot answer a pending request, so it fails closed.
+// knows the injector wrote an Inbound into it. An item carrying anything else
+// cannot answer a pending request, so it fails closed.
 //
-// inboundPayload 把通道 item 解回运行自己的输入词汇。通道从不解释 Payload；这里
-// 是唯一知道注入方写入的是 Inbound 的地方。携带其他值无法回答待决请求，
-// 故 fail-closed。
+// inboundPayload 把通道 item 解回运行自己的输入词汇。通道从不解释 Payload；这里是
+// 唯一知道注入方写入的是 Inbound 的地方。携带其他值无法回答待决请求，故 fail-closed。
 func inboundPayload(in channel.Inbound) (Inbound, error) {
 	v, ok := in.Payload.(Inbound)
 	if !ok {

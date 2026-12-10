@@ -2,9 +2,13 @@ package runctx
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/channel"
-
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/input"
+	"github.com/go-gocel/gocel/loop/state"
+	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/workspace"
 )
 
 // Phase is the lifecycle state of a run. A run is normally running; it enters
@@ -59,11 +63,11 @@ type RunContext interface {
 
 	// Workspace returns the workspace snapshot captured at turn start.
 	// Workspace 返回 turn 开始时捕获的工作区快照。
-	Workspace() Workspace
+	Workspace() workspace.Workspace
 
 	// State returns the session's shared state manager.
 	// State 返回会话的共享状态管理器。
-	State() StateManager
+	State() state.StateManager
 
 	// Channel returns the session's message channel.
 	// Channel 返回会话的消息通道。
@@ -87,7 +91,7 @@ type RunContext interface {
 	//
 	// Policy 返回治理本运行的权限来源。它始终非 nil：组装边界会提供具体策略
 	// （会话未声明时为宽松的 AllowAll）。
-	Policy() Policy
+	Policy() admission.Policy
 
 	// Sampler exposes the run's model-call capability to in-run collaborators
 	// (an external host answering an MCP sampling request). It rides the
@@ -97,7 +101,7 @@ type RunContext interface {
 	// Sampler 向运行内协作者（应答 MCP sampling 请求的外部宿主）暴露本运行的
 	// 模型调用能力。它随 RunContext（唯一显式的 per-run 载体）传递，故不经
 	// context.Context 走私任何能力。运行未接模型时为 nil。
-	Sampler() Sampler
+	Sampler() tools.Sampler
 
 	// Emit publishes one frame on this run's channel, stamping the identity
 	// fields a producer cannot know (invocation, run path, executing call id)
@@ -107,7 +111,7 @@ type RunContext interface {
 	// Emit 在本运行的通道上发布一帧，先盖上生产者无法知道的身份字段
 	// （invocation、run path、正在执行的调用 id），再交给 Channel.Publish。
 	// 它是唯一的事件出口：不存在独立的 Emitter 端口。
-	Emit(ctx context.Context, ev *protocol.Frame) bool
+	Emit(ctx context.Context, ev *event.Frame) bool
 
 	// Phase returns the run's current lifecycle state (running, awaiting-input,
 	// ...). A nil run context reports PhaseRunning.
@@ -139,7 +143,7 @@ type RunContext interface {
 	// 记录请求（State）并在等待期间把运行翻到 awaiting-input，随后恢复 running 并
 	// 清除记录。实际等待委托给运行的 InputResolver 策略；无通道/策略的运行以
 	// ErrInputUnavailable fail-closed。
-	RequestInput(ctx context.Context, req protocol.PendingInput) (protocol.Inbound, error)
+	RequestInput(ctx context.Context, req input.PendingInput) (input.Inbound, error)
 
 	// Pending returns the request the run is currently parked on, if any. It is
 	// the in-process handle of the authoritative State record, so a caller
@@ -149,5 +153,5 @@ type RunContext interface {
 	// Pending 返回运行当前停驻于其上的请求（若有）。它是权威 State 记录的进程内
 	// 句柄，使持有运行（会话的 Run）的调用方能作答——即 Resume 的读侧。nil 上下文
 	// 报告无。
-	Pending() (protocol.PendingInput, bool)
+	Pending() (input.PendingInput, bool)
 }
