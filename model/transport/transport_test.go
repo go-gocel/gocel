@@ -3,14 +3,13 @@ package transport
 import (
 	"context"
 	"errors"
+	"github.com/go-gocel/gocel/model"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // readAll is a helper that drains a reader into a string.
@@ -24,11 +23,11 @@ func readAll(t *testing.T, r io.Reader) string {
 }
 
 // TestTransport_Non2xxBecomesModelError pins the error contract: a rejected
-// request must arrive as *protocol.ModelError carrying the status and body, so
+// request must arrive as *model.ModelError carrying the status and body, so
 // a caller can classify it without parsing strings.
 //
 // TestTransport_Non2xxBecomesModelError 锁定错误契约：被拒请求必须作为
-// *protocol.ModelError 抵达并携带状态与响应体，使调用方无需解析字符串即可分类。
+// *model.ModelError 抵达并携带状态与响应体，使调用方无需解析字符串即可分类。
 func TestTransport_Non2xxBecomesModelError(t *testing.T) {
 	cases := []struct {
 		status    int
@@ -52,9 +51,9 @@ func TestTransport_Non2xxBecomesModelError(t *testing.T) {
 		_, _, err := tr.Do(context.Background(), http.MethodPost, "", nil, []byte(`{}`))
 		srv.Close()
 
-		var me *protocol.ModelError
+		var me *model.ModelError
 		if !errors.As(err, &me) {
-			t.Fatalf("status %d: err = %v, want *protocol.ModelError", tc.status, err)
+			t.Fatalf("status %d: err = %v, want *model.ModelError", tc.status, err)
 		}
 		if me.Retryable != tc.retryable {
 			t.Fatalf("status %d: Retryable = %v, want %v", tc.status, me.Retryable, tc.retryable)
@@ -62,7 +61,7 @@ func TestTransport_Non2xxBecomesModelError(t *testing.T) {
 		if !strings.Contains(me.Message, "nope") {
 			t.Fatalf("status %d: Message = %q, want it to carry the body", tc.status, me.Message)
 		}
-		if me.Code != protocol.CodeModelError {
+		if me.Code != model.CodeModelError {
 			t.Fatalf("status %d: Code = %q", tc.status, me.Code)
 		}
 	}
@@ -229,9 +228,9 @@ func TestTransport_StreamNon2xxIsModelError(t *testing.T) {
 
 	tr := NewTransport(TransportConfig{BaseURL: srv.URL, APIKey: "k"})
 	_, err := tr.DoStream(context.Background(), "", nil, []byte(`{}`))
-	var me *protocol.ModelError
+	var me *model.ModelError
 	if !errors.As(err, &me) {
-		t.Fatalf("err = %v, want *protocol.ModelError", err)
+		t.Fatalf("err = %v, want *model.ModelError", err)
 	}
 	if !strings.Contains(me.Message, "bad tools") {
 		t.Fatalf("Message = %q", me.Message)

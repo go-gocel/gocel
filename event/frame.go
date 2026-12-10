@@ -1,4 +1,9 @@
 package event
+
+import (
+	"github.com/go-gocel/gocel/admission"
+)
+
 // FrameOutput frames carry renderable content in order, FrameMark frames
 // mark semantic boundaries in the same order. The stream ends naturally when
 // the run is complete — there is no terminal frame type; Result() is the
@@ -127,23 +132,6 @@ func InterruptFrame(requestID string) *Frame {
 	return &Frame{Kind: FrameMark, Mark: MarkInterrupt, RequestID: requestID}
 }
 
-// PendingInputFrame creates the human-intervention marker for one pending
-// request, carrying the correlation id and the question/args a UI renders. It
-// is the single source of that frame's shape, shared by every HITL strategy.
-//
-// PendingInputFrame 为单个待决请求创建人工介入标记，携带关联 id 与 UI 渲染的
-// 问题/参数。它是该帧形态的单一来源，供所有 HITL 策略共享。
-func PendingInputFrame(req PendingInput) *Frame {
-	return &Frame{
-		Kind:      FrameMark,
-		Mark:      MarkInterrupt,
-		RequestID: req.RequestID,
-		Content:   req.Prompt,
-		ToolName:  req.Tool,
-		ToolArgs:  req.Args,
-	}
-}
-
 // StateFrame creates a state-notification marker.
 // StateFrame 创建状态通知标记。
 func StateFrame() *Frame {
@@ -209,4 +197,3 @@ func StepEndFrame(agentName string, stepIndex int, hasToolCalls bool) *Frame {
 // ParseResult is carried via Meta when needed; there is no dedicated frame
 // kind for it — structured-output parsing is an engine-internal concern, not
 // a UI stream concern.
-

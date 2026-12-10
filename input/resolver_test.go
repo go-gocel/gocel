@@ -4,10 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-
-	"github.com/go-gocel/gocel/contract"
-
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // stubResolver is a test InputResolver returning a fixed verdict and counting
@@ -15,12 +11,12 @@ import (
 //
 // stubResolver 是测试用 InputResolver：返回固定裁决并计数调用。
 type stubResolver struct {
-	in    protocol.Inbound
+	in    Inbound
 	err   error
 	calls int
 }
 
-func (s *stubResolver) ResolveInput(context.Context, contract.RunContext, protocol.PendingInput) (protocol.Inbound, error) {
+func (s *stubResolver) ResolveInput(context.Context, Run, PendingInput) (Inbound, error) {
 	s.calls++
 	return s.in, s.err
 }
@@ -31,8 +27,8 @@ func (s *stubResolver) ResolveInput(context.Context, contract.RunContext, protoc
 // TestInProcessResolverFailsClosedWithoutChannel 钉住默认策略的 fail-closed 契约：
 // 无通道即无答案。
 func TestInProcessResolverFailsClosedWithoutChannel(t *testing.T) {
-	if _, err := contract.InProcessResolver().ResolveInput(context.Background(), nil, protocol.PendingInput{}); !errors.Is(err, contract.ErrInputUnavailable) {
-		t.Fatalf("err = %v, want contract.ErrInputUnavailable", err)
+	if _, err := InProcessResolver().ResolveInput(context.Background(), nil, PendingInput{}); !errors.Is(err, ErrInputUnavailable) {
+		t.Fatalf("err = %v, want ErrInputUnavailable", err)
 	}
 }
 
@@ -42,8 +38,8 @@ func TestInProcessResolverFailsClosedWithoutChannel(t *testing.T) {
 // TestEscalateFallsThroughOnError 证明升级：失败的上一层交给下一层。
 func TestEscalateFallsThroughOnError(t *testing.T) {
 	primary := &stubResolver{err: errors.New("timeout")}
-	secondary := &stubResolver{in: protocol.Inbound{Content: "approve"}}
-	got, err := contract.Escalate(primary, secondary).ResolveInput(context.Background(), nil, protocol.PendingInput{})
+	secondary := &stubResolver{in: Inbound{Content: "approve"}}
+	got, err := Escalate(primary, secondary).ResolveInput(context.Background(), nil, PendingInput{})
 	if err != nil || got.Content != "approve" {
 		t.Fatalf("got %+v, %v; want approve", got, err)
 	}
@@ -57,9 +53,9 @@ func TestEscalateFallsThroughOnError(t *testing.T) {
 //
 // TestEscalateStopsOnFirstAnswer 证明链在首个给出答案的层停止。
 func TestEscalateStopsOnFirstAnswer(t *testing.T) {
-	primary := &stubResolver{in: protocol.Inbound{Content: "approve"}}
+	primary := &stubResolver{in: Inbound{Content: "approve"}}
 	secondary := &stubResolver{err: errors.New("must not run")}
-	got, err := contract.Escalate(primary, secondary).ResolveInput(context.Background(), nil, protocol.PendingInput{})
+	got, err := Escalate(primary, secondary).ResolveInput(context.Background(), nil, PendingInput{})
 	if err != nil || got.Content != "approve" || secondary.calls != 0 {
 		t.Fatalf("got %+v, %v; secondary calls = %d", got, err, secondary.calls)
 	}
@@ -71,11 +67,11 @@ func TestEscalateStopsOnFirstAnswer(t *testing.T) {
 // TestEscalateSuspensionShortCircuits 证明停驻的运行为决定而非失败：链原样传播
 // 挂起信号而不升级。
 func TestEscalateSuspensionShortCircuits(t *testing.T) {
-	primary := &stubResolver{err: contract.ErrInputSuspended}
-	secondary := &stubResolver{in: protocol.Inbound{Content: "approve"}}
-	_, err := contract.Escalate(primary, secondary).ResolveInput(context.Background(), nil, protocol.PendingInput{})
-	if !errors.Is(err, contract.ErrInputSuspended) {
-		t.Fatalf("err = %v, want contract.ErrInputSuspended", err)
+	primary := &stubResolver{err: ErrInputSuspended}
+	secondary := &stubResolver{in: Inbound{Content: "approve"}}
+	_, err := Escalate(primary, secondary).ResolveInput(context.Background(), nil, PendingInput{})
+	if !errors.Is(err, ErrInputSuspended) {
+		t.Fatalf("err = %v, want ErrInputSuspended", err)
 	}
 	if secondary.calls != 0 {
 		t.Fatalf("secondary must not run after a suspension, calls = %d", secondary.calls)
@@ -89,8 +85,8 @@ func TestEscalateSuspensionShortCircuits(t *testing.T) {
 // 最后一个错误浮出。
 func TestEscalateAllFailReturnsLastError(t *testing.T) {
 	last := errors.New("second")
-	_, err := contract.Escalate(&stubResolver{err: errors.New("first")}, &stubResolver{err: last}).
-		ResolveInput(context.Background(), nil, protocol.PendingInput{})
+	_, err := Escalate(&stubResolver{err: errors.New("first")}, &stubResolver{err: last}).
+		ResolveInput(context.Background(), nil, PendingInput{})
 	if !errors.Is(err, last) {
 		t.Fatalf("err = %v, want the last error", err)
 	}
@@ -103,11 +99,11 @@ func TestEscalateAllFailReturnsLastError(t *testing.T) {
 // TestEscalateSkipsNilAndCollapses 钉住构造函数形态规则：nil 项被跳过，无解析器
 // 得 nil，单个解析器原样返回。
 func TestEscalateSkipsNilAndCollapses(t *testing.T) {
-	if contract.Escalate(nil) != nil {
+	if Escalate(nil) != nil {
 		t.Fatal("no resolvers must yield nil")
 	}
 	r := &stubResolver{}
-	if contract.Escalate(nil, r) != contract.InputResolver(r) {
+	if Escalate(nil, r) != InputResolver(r) {
 		t.Fatal("a single non-nil resolver must be returned as-is")
 	}
 }

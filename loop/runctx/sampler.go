@@ -1,9 +1,7 @@
-package model
+package runctx
 
 import (
 	"context"
-
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // Sampler is the narrow per-run model capability an in-run collaborator needs
@@ -27,5 +25,5 @@ type Sampler interface {
 	// CallModel performs one synchronous model call for the given run.
 	//
 	// CallModel 为给定运行执行一次同步模型调用。
-	CallModel(ctx context.Context, runCtx RunContext, msgs []*protocol.Message, opts ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error)
+	CallModel(ctx context.Context, runCtx RunContext, msgs []*Message, opts ...GenOption) (*Message, *TokenUsage, error)
 }

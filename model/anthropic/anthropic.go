@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/go-gocel/gocel/model"
 	"io"
 	"net/http"
 	"strings"
@@ -14,7 +15,6 @@ import (
 	"time"
 
 	"github.com/go-gocel/gocel/model/transport"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // defaultPath is the Messages endpoint appended to BaseURL.
@@ -97,16 +97,16 @@ type Config struct {
 // DefaultVersion 是本适配器在 Config 未覆盖时发送的 anthropic-version。
 const DefaultVersion = defaultVersion
 
-// Provider is an Anthropic protocol.ChatModel.
-// Provider 是 Anthropic 的 protocol.ChatModel。
+// Provider is an Anthropic model.ChatModel.
+// Provider 是 Anthropic 的 model.ChatModel。
 type Provider struct {
 	cfg Config
 	tr  *transport.Transport
 }
 
 var (
-	_ protocol.ChatModel       = (*Provider)(nil)
-	_ protocol.ContextWindower = (*Provider)(nil)
+	_ model.ChatModel       = (*Provider)(nil)
+	_ model.ContextWindower = (*Provider)(nil)
 )
 
 // New builds the provider, validating at the entry: everything downstream
@@ -172,13 +172,13 @@ func (p *Provider) ContextWindow() int { return p.cfg.ContextWindow }
 // Name 返回提供方的模型标识。
 func (p *Provider) Name() string { return p.cfg.Model }
 
-func (p *Provider) CountTokens(context.Context, []*protocol.Message, ...protocol.GenOption) (int, error) {
+func (p *Provider) CountTokens(context.Context, []*model.Message, ...model.GenOption) (int, error) {
 	return 0, nil
 }
 
 // Generate performs one Messages call.
 // Generate 执行一次 Messages 调用。
-func (p *Provider) Generate(ctx context.Context, msgs []*protocol.Message, opts ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error) {
+func (p *Provider) Generate(ctx context.Context, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	body, err := p.encode(msgs, opts, false)
 	if err != nil {
 		return nil, nil, err
@@ -196,7 +196,7 @@ func (p *Provider) Generate(ctx context.Context, msgs []*protocol.Message, opts 
 
 // Stream performs one streaming Messages call.
 // Stream 执行一次流式 Messages 调用。
-func (p *Provider) Stream(ctx context.Context, msgs []*protocol.Message, opts ...protocol.GenOption) (protocol.StreamReader, error) {
+func (p *Provider) Stream(ctx context.Context, msgs []*model.Message, opts ...model.GenOption) (model.StreamReader, error) {
 	body, err := p.encode(msgs, opts, true)
 	if err != nil {
 		return nil, err
@@ -213,8 +213,8 @@ func (p *Provider) Stream(ctx context.Context, msgs []*protocol.Message, opts ..
 //
 // encode 构建请求体。它把 system 提示从消息列表中抽出，并施加必需的 max_tokens
 // 默认值。
-func (p *Provider) encode(msgs []*protocol.Message, opts []protocol.GenOption, stream bool) ([]byte, error) {
-	var gen protocol.GenConfig
+func (p *Provider) encode(msgs []*model.Message, opts []model.GenOption, stream bool) ([]byte, error) {
+	var gen model.GenConfig
 	gen.Apply(opts)
 
 	system, wire := toWireMessages(msgs)
@@ -350,18 +350,18 @@ type wireUsage struct {
 // toProtocol maps the usage, or nil when nothing was reported.
 //
 // Anthropic's input_tokens excludes cached prompt tokens, which is exactly the
-// convention protocol.TokenUsage documents, so the two cache counts pass
+// convention model.TokenUsage documents, so the two cache counts pass
 // through unchanged.
 //
 // toProtocol 映射用量；未报告任何内容时为 nil。
 //
-// Anthropic 的 input_tokens 不含缓存的提示 token，正合 protocol.TokenUsage 所声明的
+// Anthropic 的 input_tokens 不含缓存的提示 token，正合 model.TokenUsage 所声明的
 // 口径，故两个缓存计数原样透传。
-func (u *wireUsage) toProtocol() *protocol.TokenUsage {
+func (u *wireUsage) toProtocol() *model.TokenUsage {
 	if u == nil || (u.InputTokens == 0 && u.OutputTokens == 0) {
 		return nil
 	}
-	return &protocol.TokenUsage{
+	return &model.TokenUsage{
 		PromptTokens:     u.InputTokens,
 		CompletionTokens: u.OutputTokens,
 		TotalTokens:      u.InputTokens + u.OutputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens,
@@ -375,8 +375,8 @@ func (u *wireUsage) toProtocol() *protocol.TokenUsage {
 //
 // toProtocol 把回复映射为规范消息：文本累积，tool_use 块变为调用，其对象 input
 // 重新编码为规范的 JSON 字符串。
-func (r *messagesResponse) toProtocol() *protocol.Message {
-	msg := &protocol.Message{Role: protocol.RoleAssistant}
+func (r *messagesResponse) toProtocol() *model.Message {
+	msg := &model.Message{Role: model.RoleAssistant}
 	var text, thinking strings.Builder
 	for _, part := range r.Content {
 		switch part.Type {
@@ -385,10 +385,10 @@ func (r *messagesResponse) toProtocol() *protocol.Message {
 		case "thinking":
 			thinking.WriteString(part.Thinking)
 		case "tool_use":
-			msg.ToolCalls = append(msg.ToolCalls, protocol.Call{
+			msg.ToolCalls = append(msg.ToolCalls, model.Call{
 				ID:   part.ID,
 				Type: "function",
-				Function: protocol.ToolCallFunction{
+				Function: model.ToolCallFunction{
 					Name:      part.Name,
 					Arguments: rawToString(part.Input),
 				},
@@ -426,20 +426,20 @@ func rawToString(raw json.RawMessage) string {
 // Anthropic 只有 user、assistant 两个消息角色，外加顶层 system；规范 tool 角色
 // 映射为携带 tool_result 块的 user 消息，因为工具结果确实是下一轮 assistant 的
 // 用户侧输入。
-func toWireMessages(msgs []*protocol.Message) (system string, out []wireMessage) {
+func toWireMessages(msgs []*model.Message) (system string, out []wireMessage) {
 	var sys []string
 	for _, m := range msgs {
 		if m == nil {
 			continue
 		}
-		if m.Role == protocol.RoleSystem {
+		if m.Role == model.RoleSystem {
 			if m.Content != "" {
 				sys = append(sys, m.Content)
 			}
 			continue
 		}
 		switch m.Role {
-		case protocol.RoleTool:
+		case model.RoleTool:
 			out = append(out, wireMessage{
 				Role: "user",
 				Content: []wirePart{{
@@ -448,7 +448,7 @@ func toWireMessages(msgs []*protocol.Message) (system string, out []wireMessage)
 					Content:   m.Content,
 				}},
 			})
-		case protocol.RoleAssistant:
+		case model.RoleAssistant:
 			out = append(out, wireMessage{Role: "assistant", Content: assistantParts(m)})
 		default:
 			out = append(out, wireMessage{Role: "user", Content: userParts(m)})
@@ -459,7 +459,7 @@ func toWireMessages(msgs []*protocol.Message) (system string, out []wireMessage)
 
 // assistantParts maps an assistant turn: reasoning, text, then tool_use blocks.
 // assistantParts 映射 assistant 轮次：推理、文本，随后 tool_use 块。
-func assistantParts(m *protocol.Message) []wirePart {
+func assistantParts(m *model.Message) []wirePart {
 	parts := make([]wirePart, 0, len(m.ToolCalls)+2)
 	if m.ReasoningContent != "" {
 		parts = append(parts, wirePart{Type: "thinking", Thinking: m.ReasoningContent})
@@ -480,20 +480,20 @@ func assistantParts(m *protocol.Message) []wirePart {
 
 // userParts maps a user turn, including multimodal content parts.
 // userParts 映射 user 轮次，含多模态内容片段。
-func userParts(m *protocol.Message) []wirePart {
+func userParts(m *model.Message) []wirePart {
 	if len(m.ContentParts) == 0 {
 		return []wirePart{{Type: "text", Text: m.Content}}
 	}
 	parts := make([]wirePart, 0, len(m.ContentParts))
 	for _, p := range m.ContentParts {
 		switch p.Type {
-		case protocol.ContentTypeText:
+		case model.ContentTypeText:
 			parts = append(parts, wirePart{Type: "text", Text: p.Text})
-		case protocol.ContentTypeImageURL:
+		case model.ContentTypeImageURL:
 			parts = append(parts, wirePart{Type: "image", Source: &wireSource{
 				Type: "url", URL: p.ImageURL,
 			}})
-		case protocol.ContentTypeImageData:
+		case model.ContentTypeImageData:
 			if p.ImageData == nil {
 				continue
 			}
@@ -537,7 +537,7 @@ func stringToRaw(args string) json.RawMessage {
 
 // toWireTools maps the turn's tool infos onto the flat wire form.
 // toWireTools 把本轮的工具信息映射到平铺的线形态。
-func toWireTools(tools []*protocol.ToolInfo) []wireTool {
+func toWireTools(tools []*model.ToolInfo) []wireTool {
 	if len(tools) == 0 {
 		return nil
 	}
@@ -573,7 +573,7 @@ type streamReader struct {
 	doneOnce sync.Once
 }
 
-var _ protocol.StreamReader = (*streamReader)(nil)
+var _ model.StreamReader = (*streamReader)(nil)
 
 // newStreamReader wraps an open body, creating every field a caller can observe.
 // newStreamReader 包裹打开的响应体，创建调用方可观察的每个字段。
@@ -588,7 +588,7 @@ func newStreamReader(body io.ReadCloser, model string) *streamReader {
 
 // Recv returns the next chunk, or io.EOF at message_stop or the body's end.
 // Recv 返回下一个分片；在 message_stop 或响应体结束时返回 io.EOF。
-func (r *streamReader) Recv() (*protocol.Message, error) {
+func (r *streamReader) Recv() (*model.Message, error) {
 	for {
 		event, data, err := r.nextFrame()
 		if err != nil {
@@ -621,7 +621,7 @@ func (r *streamReader) Recv() (*protocol.Message, error) {
 //
 // decode 把一个具名事件映射为规范分片。done 报告生成结束；msg 为 nil 且
 // done=false 表示该帧不携带调用方所需内容。
-func (r *streamReader) decode(event, data string) (msg *protocol.Message, done bool, err error) {
+func (r *streamReader) decode(event, data string) (msg *model.Message, done bool, err error) {
 	var frame streamEvent
 	if err := json.Unmarshal([]byte(data), &frame); err != nil {
 		return nil, false, fmt.Errorf("anthropic: decode stream frame: %w", err)
@@ -631,8 +631,8 @@ func (r *streamReader) decode(event, data string) (msg *protocol.Message, done b
 		return nil, true, nil
 
 	case "error":
-		return nil, false, &protocol.ModelError{
-			Code:    protocol.CodeModelError,
+		return nil, false, &model.ModelError{
+			Code:    model.CodeModelError,
 			Model:   r.model,
 			Message: frame.Error.Message,
 			// An in-stream overload is transient; a mid-stream failure is not
@@ -647,9 +647,9 @@ func (r *streamReader) decode(event, data string) (msg *protocol.Message, done b
 
 	case "message_start":
 		if u := frame.Message.Usage.toProtocol(); u != nil {
-			return &protocol.Message{
-				Role: protocol.RoleAssistant,
-				Meta: map[string]any{protocol.MetaUsage: u},
+			return &model.Message{
+				Role: model.RoleAssistant,
+				Meta: map[string]any{model.MetaUsage: u},
 			}, false, nil
 		}
 		return nil, false, nil
@@ -662,9 +662,9 @@ func (r *streamReader) decode(event, data string) (msg *protocol.Message, done b
 		// 收尾用量只携带输出 token；输入在 message_start 到达。以增量报告它，使
 		// 收集器的后写覆盖规则对两半都正确。
 		if u := frame.Usage.toProtocol(); u != nil {
-			return &protocol.Message{
-				Role: protocol.RoleAssistant,
-				Meta: map[string]any{protocol.MetaUsage: u},
+			return &model.Message{
+				Role: model.RoleAssistant,
+				Meta: map[string]any{model.MetaUsage: u},
 			}, false, nil
 		}
 		return nil, false, nil
@@ -672,12 +672,12 @@ func (r *streamReader) decode(event, data string) (msg *protocol.Message, done b
 	case "content_block_start":
 		block := frame.ContentBlock
 		if block.Type == "tool_use" {
-			return &protocol.Message{
-				Role: protocol.RoleAssistant,
-				ToolCalls: []protocol.Call{{
+			return &model.Message{
+				Role: model.RoleAssistant,
+				ToolCalls: []model.Call{{
 					ID:       block.ID,
 					Type:     "function",
-					Function: protocol.ToolCallFunction{Name: block.Name},
+					Function: model.ToolCallFunction{Name: block.Name},
 					Index:    intPtr(frame.Index),
 				}},
 			}, false, nil
@@ -692,19 +692,19 @@ func (r *streamReader) decode(event, data string) (msg *protocol.Message, done b
 
 // deltaMessage maps a content_block_delta onto a chunk.
 // deltaMessage 把 content_block_delta 映射为分片。
-func deltaMessage(frame streamEvent) *protocol.Message {
+func deltaMessage(frame streamEvent) *model.Message {
 	d := frame.Delta
 	switch d.Type {
 	case "text_delta":
 		if d.Text == "" {
 			return nil
 		}
-		return &protocol.Message{Role: protocol.RoleAssistant, Content: d.Text}
+		return &model.Message{Role: model.RoleAssistant, Content: d.Text}
 	case "thinking_delta":
 		if d.Thinking == "" {
 			return nil
 		}
-		return &protocol.Message{Role: protocol.RoleAssistant, ReasoningContent: d.Thinking}
+		return &model.Message{Role: model.RoleAssistant, ReasoningContent: d.Thinking}
 	case "input_json_delta":
 		if d.PartialJSON == "" {
 			return nil
@@ -713,11 +713,11 @@ func deltaMessage(frame streamEvent) *protocol.Message {
 		// them by index, the same convention the OpenAI dialect follows.
 		//
 		// 参数片段逐块交付；引擎按索引拼接，与 OpenAI 方言遵循同一约定。
-		return &protocol.Message{
-			Role: protocol.RoleAssistant,
-			ToolCalls: []protocol.Call{{
+		return &model.Message{
+			Role: model.RoleAssistant,
+			ToolCalls: []model.Call{{
 				Type:     "function",
-				Function: protocol.ToolCallFunction{Arguments: d.PartialJSON},
+				Function: model.ToolCallFunction{Arguments: d.PartialJSON},
 				Index:    intPtr(frame.Index),
 			}},
 		}

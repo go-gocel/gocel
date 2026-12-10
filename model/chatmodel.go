@@ -4,17 +4,6 @@ import (
 	"context"
 )
 
-// Model is the user-facing abstraction for a language model.
-// It provides metadata and token counting without exposing Generate/Stream.
-// Users pass Model to agent constructors and Runner — they never call Generate/Stream directly.
-//
-// Model 是用户可见的模型抽象，提供元数据和 token 计数，不暴露 Generate/Stream。
-type Model interface {
-	// CountTokens estimates the number of tokens in the given messages.
-	// CountTokens 估算消息的 token 数量。
-	CountTokens(ctx context.Context, messages []*Message, opts ...GenOption) (int, error)
-}
-
 // ContextWindower is implemented by models that know their maximum context
 // window in tokens. The session uses it to derive a compaction budget when the
 // template does not set one explicitly, so bounded context works out of the
@@ -44,12 +33,16 @@ type NamedModel interface {
 
 // ChatModel is the full provider contract for a language model.
 // Implement this interface to integrate any LLM provider.
-// Users should NOT call Generate/Stream directly — use Runtime.CallModel / Runtime.CallModelStream instead.
+// Users should NOT call Generate/Stream directly — the loop makes every model call
+// (loop/exec), so interceptors and accounting see it.
 //
 // ChatModel 是语言模型的完整提供者契约。实现此接口可接入任何 LLM 提供者。
-// 用户不应直接调用 Generate/Stream，应使用 Runtime.CallModel / Runtime.CallModelStream。
+// 用户不应直接调用 Generate/Stream：所有模型调用都由循环发起（loop/exec），
+// 拦截器与用量统计才能看见每一次调用。
 type ChatModel interface {
-	Model
+	// CountTokens estimates the number of tokens in the given messages.
+	// CountTokens 估算消息的 token 数量。
+	CountTokens(ctx context.Context, messages []*Message, opts ...GenOption) (int, error)
 
 	// Generate performs a synchronous chat completion.
 	// Generate 执行同步聊天补全。

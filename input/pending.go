@@ -1,6 +1,10 @@
 package input
 
-import "time"
+import (
+	"time"
+
+	"github.com/go-gocel/gocel/event"
+)
 
 // PendingInput is the authoritative record of one outstanding human-in-the-loop
 // request. It is written to the State port while a run awaits input, so the
@@ -71,3 +75,20 @@ const PendingInputStatePrefix = "gocel.pending_input:"
 //
 // PendingInputStateKey 返回单个待决请求的权威 StateManager 键。
 func PendingInputStateKey(requestID string) string { return PendingInputStatePrefix + requestID }
+
+// Frame renders the pending request as the interrupt frame a UI shows: the
+// request's id rides on RequestID, the question on Content, and what the
+// request is about (tool, arguments) on the tool fields.
+//
+// Frame 把待决请求渲染为 UI 展示的中断帧：请求 id 放在 RequestID，问题放在
+// Content，请求所涉的工具与参数放在工具字段。
+func (p PendingInput) Frame() *event.Frame {
+	return &event.Frame{
+		Kind:      event.FrameMark,
+		Mark:      event.MarkInterrupt,
+		RequestID: p.RequestID,
+		Content:   p.Prompt,
+		ToolName:  p.Tool,
+		ToolArgs:  p.Args,
+	}
+}

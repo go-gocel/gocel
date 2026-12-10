@@ -1,11 +1,5 @@
 package event
 
-import (
-	"time"
-
-	"github.com/go-gocel/gocel/admission"
-)
-
 // FrameKind classifies one item in a run's output stream: a renderable
 // output increment, or a semantic marker that changes UI structure.
 //
@@ -75,5 +69,3 @@ const (
 	MarkStepStart MarkKind = "step_start"
 	MarkStepEnd   MarkKind = "step_end"
 )
-
-

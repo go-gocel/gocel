@@ -2,8 +2,7 @@ package openai
 
 import (
 	"encoding/json"
-
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/model"
 )
 
 // This file is the OpenAI Chat Completions wire format and its two-way mapping
@@ -179,7 +178,7 @@ type wireTokenDetail struct {
 //
 // OpenAI 把缓存命中的提示 token 报为 prompt_tokens 的子集，故未缓存的提示为两者之差。
 // 原样透传 PromptTokens 会让 PromptTotal 重复计入缓存部分，从而压低命中率。
-func (u *wireUsage) toProtocol() *protocol.TokenUsage {
+func (u *wireUsage) toProtocol() *model.TokenUsage {
 	if u == nil {
 		return nil
 	}
@@ -191,7 +190,7 @@ func (u *wireUsage) toProtocol() *protocol.TokenUsage {
 	if uncached < 0 {
 		uncached = 0
 	}
-	return &protocol.TokenUsage{
+	return &model.TokenUsage{
 		PromptTokens:     uncached,
 		CompletionTokens: u.CompletionTokens,
 		TotalTokens:      u.TotalTokens,
@@ -201,19 +200,19 @@ func (u *wireUsage) toProtocol() *protocol.TokenUsage {
 
 // toProtocol maps an assistant wire message onto the canonical message.
 // toProtocol 把 assistant 线消息映射为规范消息。
-func (m wireMessage) toProtocol() *protocol.Message {
-	msg := &protocol.Message{
-		Role:             protocol.RoleAssistant,
+func (m wireMessage) toProtocol() *model.Message {
+	msg := &model.Message{
+		Role:             model.RoleAssistant,
 		ReasoningContent: m.ReasoningContent,
 	}
 	if s, ok := m.Content.(string); ok {
 		msg.Content = s
 	}
 	for _, tc := range m.ToolCalls {
-		call := protocol.Call{
+		call := model.Call{
 			ID:   tc.ID,
 			Type: tc.Type,
-			Function: protocol.ToolCallFunction{
+			Function: model.ToolCallFunction{
 				Name:      tc.Function.Name,
 				Arguments: tc.Function.Arguments,
 			},
@@ -239,7 +238,7 @@ const callTypeFunction = "function"
 // toWire 把规范消息映射到线上。携带内容片段的消息成为片段数组（多模态）；否则发送
 // 文本形态。方言无法承载的非文本片段以文本标记声明，而非静默丢弃，使模型看到有
 // 内容被省略。
-func toWire(m *protocol.Message) wireMessage {
+func toWire(m *model.Message) wireMessage {
 	w := wireMessage{
 		Role:             string(m.Role),
 		ReasoningContent: m.ReasoningContent,
@@ -263,18 +262,18 @@ func toWire(m *protocol.Message) wireMessage {
 
 // toWireParts maps canonical content parts onto the wire array.
 // toWireParts 把规范内容片段映射到线数组。
-func toWireParts(parts []protocol.ContentPart) []any {
+func toWireParts(parts []model.ContentPart) []any {
 	out := make([]any, 0, len(parts))
 	for _, p := range parts {
 		switch p.Type {
-		case protocol.ContentTypeText:
+		case model.ContentTypeText:
 			out = append(out, wireTextPart{Type: "text", Text: p.Text})
-		case protocol.ContentTypeImageURL:
+		case model.ContentTypeImageURL:
 			out = append(out, wireImagePart{
 				Type:     "image_url",
 				ImageURL: wireImgData{URL: p.ImageURL},
 			})
-		case protocol.ContentTypeImageData:
+		case model.ContentTypeImageData:
 			if p.ImageData == nil {
 				continue
 			}
@@ -307,7 +306,7 @@ func dataURI(mimeType, data string) string {
 
 // toWireTools maps the turn's tool infos onto the wire tools array.
 // toWireTools 把本轮的工具信息映射到线 tools 数组。
-func toWireTools(tools []*protocol.ToolInfo) []wireTool {
+func toWireTools(tools []*model.ToolInfo) []wireTool {
 	if len(tools) == 0 {
 		return nil
 	}
@@ -327,7 +326,7 @@ func toWireTools(tools []*protocol.ToolInfo) []wireTool {
 
 // toWireResponseFormat maps the canonical response format onto the wire.
 // toWireResponseFormat 把规范响应格式映射到线上。
-func toWireResponseFormat(f *protocol.ResponseFormat) *wireRespFormat {
+func toWireResponseFormat(f *model.ResponseFormat) *wireRespFormat {
 	if f == nil || f.Type == "" {
 		return nil
 	}

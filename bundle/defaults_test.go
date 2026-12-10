@@ -2,7 +2,6 @@ package bundle
 
 import (
 	"testing"
-
 )
 
 // TestGeneralOffersTheDefaultSet pins the default tool set, in order, with no

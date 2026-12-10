@@ -1,11 +1,5 @@
 package event
 
-import (
-	"time"
-
-	"github.com/go-gocel/gocel/admission"
-)
-
 // OutputStyle is a pure rendering hint for a FrameOutput frame: how a client
 // should render the content (thought vs message vs tool output). It is NOT a
 // model-feedback boundary — the engine's internal message list is the
@@ -28,4 +22,3 @@ const (
 	// StyleToolOutput 是工具 stdout/stderr（等宽块）。
 	StyleToolOutput OutputStyle = "tool_output"
 )
-

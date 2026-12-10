@@ -1,10 +1,6 @@
 package event
 
-import (
-	"time"
-
-	"github.com/go-gocel/gocel/admission"
-)
+import "time"
 
 // NoticeKind names the feature domain that produced a Notice. Feature
 // packages own their kind's Meta payload schema; the base Notice carries
@@ -38,4 +34,3 @@ type Notice struct {
 	// Meta carries feature-defined payload; never required for rendering.
 	Meta map[string]any `json:"meta,omitempty"`
 }
-

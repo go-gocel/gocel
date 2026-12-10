@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/go-gocel/gocel/model"
 	"io"
 	"math"
 	"net/http"
@@ -13,7 +14,6 @@ import (
 	"testing"
 
 	"github.com/go-gocel/gocel/model/openai"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // capture is what a fake endpoint recorded about the request it served.
@@ -101,18 +101,18 @@ func TestGenerate_MapsRequestAndResponse(t *testing.T) {
 	})
 	m := mustNew(t, srv.URL)
 
-	msg, usage, err := m.Generate(context.Background(), []*protocol.Message{
-		protocol.NewSystemMessage("sys"),
-		protocol.NewUserMessage("hi"),
-	}, protocol.WithTools([]*protocol.ToolInfo{{
+	msg, usage, err := m.Generate(context.Background(), []*model.Message{
+		model.NewSystemMessage("sys"),
+		model.NewUserMessage("hi"),
+	}, model.WithTools([]*model.ToolInfo{{
 		Name: "read", Description: "read a file",
 		Parameters: map[string]any{"type": "object"},
-	}}), protocol.WithTemperature(0.3), protocol.WithMaxTokens(64))
+	}}), model.WithTemperature(0.3), model.WithMaxTokens(64))
 
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
-	if msg.Role != protocol.RoleAssistant || msg.Content != "hello" {
+	if msg.Role != model.RoleAssistant || msg.Content != "hello" {
 		t.Fatalf("message = %+v", msg)
 	}
 	if len(msg.ToolCalls) != 1 || msg.ToolCalls[0].ID != "c1" ||
@@ -170,7 +170,7 @@ func TestGenerate_AuthAndHeaders(t *testing.T) {
 		c.ProjectID = "proj-7"
 		c.Headers = map[string]string{"X-Proxy": "yes"}
 	})
-	if _, _, err := m.Generate(context.Background(), []*protocol.Message{protocol.NewUserMessage("hi")}); err != nil {
+	if _, _, err := m.Generate(context.Background(), []*model.Message{model.NewUserMessage("hi")}); err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
 	if got := cap.header.Get("Authorization"); got != "Bearer test-key" {
@@ -191,11 +191,11 @@ func TestGenerate_AuthAndHeaders(t *testing.T) {
 }
 
 // TestGenerate_RejectionIsModelError pins the error contract an agent's retry
-// layer reads: a rejected call is a *protocol.ModelError, retryable only for
+// layer reads: a rejected call is a *model.ModelError, retryable only for
 // transient statuses.
 //
 // TestGenerate_RejectionIsModelError 锁定 agent 重试层读取的错误契约：被拒调用是
-// *protocol.ModelError，仅瞬时状态可重试。
+// *model.ModelError，仅瞬时状态可重试。
 func TestGenerate_RejectionIsModelError(t *testing.T) {
 	for _, tc := range []struct {
 		status    int
@@ -211,11 +211,11 @@ func TestGenerate_RejectionIsModelError(t *testing.T) {
 			_, _ = w.Write([]byte(`{"error":{"message":"denied","type":"invalid_request_error"}}`))
 		})
 		m := mustNew(t, srv.URL, func(c *openai.Config) { c.MaxRetries = -1 })
-		_, _, err := m.Generate(context.Background(), []*protocol.Message{protocol.NewUserMessage("hi")})
+		_, _, err := m.Generate(context.Background(), []*model.Message{model.NewUserMessage("hi")})
 
-		var me *protocol.ModelError
+		var me *model.ModelError
 		if !errors.As(err, &me) {
-			t.Fatalf("status %d: err = %v, want *protocol.ModelError", tc.status, err)
+			t.Fatalf("status %d: err = %v, want *model.ModelError", tc.status, err)
 		}
 		if me.Retryable != tc.retryable {
 			t.Fatalf("status %d: Retryable = %v", tc.status, me.Retryable)
@@ -246,7 +246,7 @@ func TestStream_EmitsDeltasAndUsage(t *testing.T) {
 	})
 	m := mustNew(t, srv.URL)
 
-	reader, err := m.Stream(context.Background(), []*protocol.Message{protocol.NewUserMessage("hi")})
+	reader, err := m.Stream(context.Background(), []*model.Message{model.NewUserMessage("hi")})
 	if err != nil {
 		t.Fatalf("Stream: %v", err)
 	}
@@ -254,8 +254,8 @@ func TestStream_EmitsDeltasAndUsage(t *testing.T) {
 
 	var (
 		content  strings.Builder
-		calls    []protocol.Call
-		gotUsage *protocol.TokenUsage
+		calls    []model.Call
+		gotUsage *model.TokenUsage
 	)
 	for {
 		chunk, err := reader.Recv()
@@ -268,7 +268,7 @@ func TestStream_EmitsDeltasAndUsage(t *testing.T) {
 		content.WriteString(chunk.Content)
 		calls = append(calls, chunk.ToolCalls...)
 		if chunk.Meta != nil {
-			if u, ok := chunk.Meta[protocol.MetaUsage].(*protocol.TokenUsage); ok {
+			if u, ok := chunk.Meta[model.MetaUsage].(*model.TokenUsage); ok {
 				gotUsage = u
 			}
 		}
@@ -311,7 +311,7 @@ func TestStream_DoneEndsIteration(t *testing.T) {
 		sse(w, `{"choices":[{"delta":{"content":"x"}}]}`)
 		sse(w, `[DONE]`)
 	})
-	reader, err := mustNew(t, srv.URL).Stream(context.Background(), []*protocol.Message{protocol.NewUserMessage("hi")})
+	reader, err := mustNew(t, srv.URL).Stream(context.Background(), []*model.Message{model.NewUserMessage("hi")})
 	if err != nil {
 		t.Fatalf("Stream: %v", err)
 	}
@@ -337,10 +337,10 @@ func TestStream_RejectionIsModelError(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"error":{"message":"model_not_found"}}`))
 	})
-	_, err := mustNew(t, srv.URL).Stream(context.Background(), []*protocol.Message{protocol.NewUserMessage("hi")})
-	var me *protocol.ModelError
+	_, err := mustNew(t, srv.URL).Stream(context.Background(), []*model.Message{model.NewUserMessage("hi")})
+	var me *model.ModelError
 	if !errors.As(err, &me) {
-		t.Fatalf("err = %v, want *protocol.ModelError", err)
+		t.Fatalf("err = %v, want *model.ModelError", err)
 	}
 	if me.Retryable {
 		t.Fatal("404 must not be retryable")
@@ -358,7 +358,7 @@ func TestStream_RejectionIsModelError(t *testing.T) {
 // 故计数报告为未知（0）而非编造。
 func TestCountTokens_ReportsUnknown(t *testing.T) {
 	n, err := mustNew(t, "http://127.0.0.1:1").CountTokens(context.Background(),
-		[]*protocol.Message{protocol.NewUserMessage("hi")})
+		[]*model.Message{model.NewUserMessage("hi")})
 	if err != nil {
 		t.Fatalf("CountTokens: %v", err)
 	}
@@ -393,13 +393,13 @@ func TestGenerate_MultimodalAndReasoning(t *testing.T) {
 		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ok"}}]}`))
 	})
 	m := mustNew(t, srv.URL)
-	_, _, err := m.Generate(context.Background(), []*protocol.Message{
-		protocol.NewUserMultimodalMessage(
-			protocol.NewTextPart("what is this?"),
-			protocol.NewImageURLPart("https://example.test/a.png"),
+	_, _, err := m.Generate(context.Background(), []*model.Message{
+		model.NewUserMultimodalMessage(
+			model.NewTextPart("what is this?"),
+			model.NewImageURLPart("https://example.test/a.png"),
 		),
-		{Role: protocol.RoleAssistant, Content: "a file", ReasoningContent: "thinking"},
-		protocol.NewToolMessage("file contents", "c1", "read"),
+		{Role: model.RoleAssistant, Content: "a file", ReasoningContent: "thinking"},
+		model.NewToolMessage("file contents", "c1", "read"),
 	})
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
@@ -466,7 +466,7 @@ func TestStream_ReportsCachedPromptTokens(t *testing.T) {
 	})
 	m := mustNew(t, srv.URL)
 
-	reader, err := m.Stream(context.Background(), []*protocol.Message{protocol.NewUserMessage("hi")})
+	reader, err := m.Stream(context.Background(), []*model.Message{model.NewUserMessage("hi")})
 	if err != nil {
 		t.Fatalf("Stream: %v", err)
 	}
@@ -491,9 +491,9 @@ func TestStream_ReportsCachedPromptTokens(t *testing.T) {
 // drainUsage reads a stream to EOF and returns the usage it reported.
 //
 // drainUsage 读流至 EOF 并返回其上报的用量。
-func drainUsage(t *testing.T, reader protocol.StreamReader) *protocol.TokenUsage {
+func drainUsage(t *testing.T, reader model.StreamReader) *model.TokenUsage {
 	t.Helper()
-	var got *protocol.TokenUsage
+	var got *model.TokenUsage
 	for {
 		chunk, err := reader.Recv()
 		if errors.Is(err, io.EOF) {
@@ -505,7 +505,7 @@ func drainUsage(t *testing.T, reader protocol.StreamReader) *protocol.TokenUsage
 		if chunk.Meta == nil {
 			continue
 		}
-		if u, ok := chunk.Meta[protocol.MetaUsage].(*protocol.TokenUsage); ok {
+		if u, ok := chunk.Meta[model.MetaUsage].(*model.TokenUsage); ok {
 			got = u
 		}
 	}

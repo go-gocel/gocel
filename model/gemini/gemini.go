@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/go-gocel/gocel/model"
 	"io"
 	"net/http"
 	"strings"
@@ -13,7 +14,6 @@ import (
 	"time"
 
 	"github.com/go-gocel/gocel/model/transport"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // This file is the Google Gemini generateContent wire format and its two-way
@@ -90,16 +90,16 @@ type Config struct {
 	ContextWindow int
 }
 
-// Provider is a Gemini protocol.ChatModel.
-// Provider 是 Gemini 的 protocol.ChatModel。
+// Provider is a Gemini model.ChatModel.
+// Provider 是 Gemini 的 model.ChatModel。
 type Provider struct {
 	cfg Config
 	tr  *transport.Transport
 }
 
 var (
-	_ protocol.ChatModel       = (*Provider)(nil)
-	_ protocol.ContextWindower = (*Provider)(nil)
+	_ model.ChatModel       = (*Provider)(nil)
+	_ model.ContextWindower = (*Provider)(nil)
 )
 
 // New builds the provider, validating at the entry.
@@ -154,7 +154,7 @@ func (p *Provider) modelPath(method string) string {
 
 // Generate performs one generateContent call.
 // Generate 执行一次 generateContent 调用。
-func (p *Provider) Generate(ctx context.Context, msgs []*protocol.Message, opts ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error) {
+func (p *Provider) Generate(ctx context.Context, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	body, err := p.encode(msgs, opts)
 	if err != nil {
 		return nil, nil, err
@@ -179,7 +179,7 @@ func (p *Provider) Generate(ctx context.Context, msgs []*protocol.Message, opts 
 //
 // Stream 执行一次 streamGenerateContent 调用。流式要求 SSE 形态，故请求显式索取；
 // 否则端点返回单个 JSON 数组，无法增量读取。
-func (p *Provider) Stream(ctx context.Context, msgs []*protocol.Message, opts ...protocol.GenOption) (protocol.StreamReader, error) {
+func (p *Provider) Stream(ctx context.Context, msgs []*model.Message, opts ...model.GenOption) (model.StreamReader, error) {
 	body, err := p.encode(msgs, opts)
 	if err != nil {
 		return nil, err
@@ -202,8 +202,8 @@ func (p *Provider) Stream(ctx context.Context, msgs []*protocol.Message, opts ..
 // Name 返回提供方的模型标识。
 func (p *Provider) Name() string { return p.cfg.Model }
 
-func (p *Provider) CountTokens(ctx context.Context, msgs []*protocol.Message, opts ...protocol.GenOption) (int, error) {
-	var gen protocol.GenConfig
+func (p *Provider) CountTokens(ctx context.Context, msgs []*model.Message, opts ...model.GenOption) (int, error) {
+	var gen model.GenConfig
 	gen.Apply(opts)
 
 	req := countRequest{}
@@ -230,8 +230,8 @@ func (p *Provider) CountTokens(ctx context.Context, msgs []*protocol.Message, op
 
 // encode builds the generateContent body.
 // encode 构建 generateContent 请求体。
-func (p *Provider) encode(msgs []*protocol.Message, opts []protocol.GenOption) ([]byte, error) {
-	var gen protocol.GenConfig
+func (p *Provider) encode(msgs []*model.Message, opts []model.GenOption) ([]byte, error) {
+	var gen model.GenConfig
 	gen.Apply(opts)
 
 	system, contents := toWireContents(msgs)
@@ -415,7 +415,7 @@ type wireUsage struct {
 //
 // Gemini 把缓存内容报为 promptTokenCount 的子集，故未缓存的提示为两者之差；直接透传
 // 总数会让 PromptTotal 重复计入缓存部分。
-func (u *wireUsage) toProtocol() *protocol.TokenUsage {
+func (u *wireUsage) toProtocol() *model.TokenUsage {
 	if u == nil || (u.PromptTokenCount == 0 && u.CandidatesTokenCount == 0) {
 		return nil
 	}
@@ -427,7 +427,7 @@ func (u *wireUsage) toProtocol() *protocol.TokenUsage {
 	if uncached < 0 {
 		uncached = 0
 	}
-	return &protocol.TokenUsage{
+	return &model.TokenUsage{
 		PromptTokens:     uncached,
 		CompletionTokens: u.CandidatesTokenCount,
 		TotalTokens:      total,
@@ -447,22 +447,22 @@ type countResponse struct {
 //
 // toProtocol 把回复映射为规范消息：文本累积，每个 functionCall 变为调用，其 args
 // 编码为规范的 JSON 字符串。
-func (c wireContent) toProtocol() *protocol.Message {
-	msg := &protocol.Message{Role: protocol.RoleAssistant}
+func (c wireContent) toProtocol() *model.Message {
+	msg := &model.Message{Role: model.RoleAssistant}
 	var text strings.Builder
 	for i, part := range c.Parts {
 		if part.Text != "" {
 			text.WriteString(part.Text)
 		}
 		if part.FunctionCall != nil {
-			msg.ToolCalls = append(msg.ToolCalls, protocol.Call{
+			msg.ToolCalls = append(msg.ToolCalls, model.Call{
 				// Gemini supplies no call id; a stable per-turn id lets the
 				// transcript correlate the result with its call.
 				//
 				// Gemini 不提供调用 id；每轮稳定的 id 使轨迹能把结果与其调用关联。
 				ID:   synthesizeCallID(part.FunctionCall.Name, i),
 				Type: "function",
-				Function: protocol.ToolCallFunction{
+				Function: model.ToolCallFunction{
 					Name:      part.FunctionCall.Name,
 					Arguments: marshalArgs(part.FunctionCall.Args),
 				},
@@ -502,20 +502,20 @@ func marshalArgs(args map[string]any) string {
 //
 // toWireContents 把规范轨迹拆成 system 指令与 contents 数组。Gemini 没有 system
 // 角色：指令是独立对象，工具结果成为 user 角色上的 functionResponse 片段。
-func toWireContents(msgs []*protocol.Message) (system *wireContent, out []wireContent) {
+func toWireContents(msgs []*model.Message) (system *wireContent, out []wireContent) {
 	var sys []wirePart
 	for _, m := range msgs {
 		if m == nil {
 			continue
 		}
-		if m.Role == protocol.RoleSystem {
+		if m.Role == model.RoleSystem {
 			if m.Content != "" {
 				sys = append(sys, wirePart{Text: m.Content})
 			}
 			continue
 		}
 		switch m.Role {
-		case protocol.RoleTool:
+		case model.RoleTool:
 			out = append(out, wireContent{
 				Role: roleUser,
 				Parts: []wirePart{{
@@ -525,7 +525,7 @@ func toWireContents(msgs []*protocol.Message) (system *wireContent, out []wireCo
 					},
 				}},
 			})
-		case protocol.RoleAssistant:
+		case model.RoleAssistant:
 			out = append(out, wireContent{Role: roleModel, Parts: assistantParts(m)})
 		default:
 			out = append(out, wireContent{Role: roleUser, Parts: userParts(m)})
@@ -542,7 +542,7 @@ func toWireContents(msgs []*protocol.Message) (system *wireContent, out []wireCo
 //
 // assistantParts 映射 assistant 轮次：文本，随后 functionCall 片段。Gemini 没有
 // 推理通道，故推理内容不转发。
-func assistantParts(m *protocol.Message) []wirePart {
+func assistantParts(m *model.Message) []wirePart {
 	parts := make([]wirePart, 0, len(m.ToolCalls)+1)
 	if m.Content != "" {
 		parts = append(parts, wirePart{Text: m.Content})
@@ -558,16 +558,16 @@ func assistantParts(m *protocol.Message) []wirePart {
 
 // userParts maps a user turn, including multimodal content parts.
 // userParts 映射 user 轮次，含多模态内容片段。
-func userParts(m *protocol.Message) []wirePart {
+func userParts(m *model.Message) []wirePart {
 	if len(m.ContentParts) == 0 {
 		return []wirePart{{Text: m.Content}}
 	}
 	parts := make([]wirePart, 0, len(m.ContentParts))
 	for _, p := range m.ContentParts {
 		switch p.Type {
-		case protocol.ContentTypeText:
+		case model.ContentTypeText:
 			parts = append(parts, wirePart{Text: p.Text})
-		case protocol.ContentTypeImageData:
+		case model.ContentTypeImageData:
 			if p.ImageData == nil {
 				continue
 			}
@@ -575,7 +575,7 @@ func userParts(m *protocol.Message) []wirePart {
 				MIMEType: p.ImageData.MIMEType,
 				Data:     p.ImageData.Data,
 			}})
-		case protocol.ContentTypeImageURL:
+		case model.ContentTypeImageURL:
 			// Gemini fetches media by URI rather than rendering a URL itself.
 			//
 			// Gemini 按 URI 获取媒体，而非自行渲染 URL。
@@ -609,7 +609,7 @@ func parseArgs(args string) map[string]any {
 
 // toWireTools maps the turn's tool infos onto the grouped declaration form.
 // toWireTools 把本轮的工具信息映射到分组声明形态。
-func toWireTools(tools []*protocol.ToolInfo) []wireToolGroup {
+func toWireTools(tools []*model.ToolInfo) []wireToolGroup {
 	if len(tools) == 0 {
 		return nil
 	}
@@ -636,7 +636,7 @@ type wireFormat struct {
 //
 // toWireResponseFormat 把 JSON 响应格式映射到 mimeType 加 schema。Gemini 把它们
 // 表达为 generationConfig 的字段，而非一个模式对象。
-func toWireResponseFormat(f *protocol.ResponseFormat) *wireFormat {
+func toWireResponseFormat(f *model.ResponseFormat) *wireFormat {
 	if f == nil || f.Type == "" {
 		return nil
 	}
@@ -668,7 +668,7 @@ type streamReader struct {
 	doneOnce sync.Once
 }
 
-var _ protocol.StreamReader = (*streamReader)(nil)
+var _ model.StreamReader = (*streamReader)(nil)
 
 // newStreamReader wraps an open body, creating every observable field.
 // newStreamReader 包裹打开的响应体，创建每个可观察字段。
@@ -683,7 +683,7 @@ func newStreamReader(body io.ReadCloser, model string) *streamReader {
 
 // Recv returns the next chunk, or io.EOF at the body's end.
 // Recv 返回下一个分片；响应体结束时返回 io.EOF。
-func (r *streamReader) Recv() (*protocol.Message, error) {
+func (r *streamReader) Recv() (*model.Message, error) {
 	for {
 		data, err := r.nextFrame()
 		if err != nil {
@@ -711,7 +711,7 @@ func (r *streamReader) Recv() (*protocol.Message, error) {
 //
 // decode 把一个 SSE 载荷映射为规范分片。用量经 Meta[MetaUsage] 传递；内容与调用
 // 作为普通消息字段传递。
-func (r *streamReader) decode(data string) (*protocol.Message, error) {
+func (r *streamReader) decode(data string) (*model.Message, error) {
 	var chunk generateResponse
 	if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 		return nil, fmt.Errorf("gemini: decode stream chunk: %w", err)
@@ -722,9 +722,9 @@ func (r *streamReader) decode(data string) (*protocol.Message, error) {
 		//
 		// 仅含用量的帧：端点在最后分片上发送 usageMetadata，有时不带 candidate。
 		if u := chunk.UsageMetadata.toProtocol(); u != nil {
-			return &protocol.Message{
-				Role: protocol.RoleAssistant,
-				Meta: map[string]any{protocol.MetaUsage: u},
+			return &model.Message{
+				Role: model.RoleAssistant,
+				Meta: map[string]any{model.MetaUsage: u},
 			}, nil
 		}
 		return nil, nil
@@ -740,7 +740,7 @@ func (r *streamReader) decode(data string) (*protocol.Message, error) {
 		if msg.Meta == nil {
 			msg.Meta = map[string]any{}
 		}
-		msg.Meta[protocol.MetaUsage] = u
+		msg.Meta[model.MetaUsage] = u
 	}
 	if msg.Content == "" && len(msg.ToolCalls) == 0 && msg.Meta == nil {
 		return nil, nil

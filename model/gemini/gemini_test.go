@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/go-gocel/gocel/model"
 	"io"
 	"math"
 	"net/http"
@@ -13,7 +14,6 @@ import (
 	"testing"
 
 	"github.com/go-gocel/gocel/model/gemini"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // capture is what a fake endpoint recorded about the request it served.
@@ -83,19 +83,19 @@ func TestGenerate_EmbedsModelInPathAndLiftsSystem(t *testing.T) {
 	})
 	m := mustNew(t, srv.URL)
 
-	msg, usage, err := m.Generate(context.Background(), []*protocol.Message{
-		protocol.NewSystemMessage("be terse"),
-		{Role: protocol.RoleAssistant, Content: "earlier"},
-		protocol.NewUserMessage("hi"),
-	}, protocol.WithTools([]*protocol.ToolInfo{{
+	msg, usage, err := m.Generate(context.Background(), []*model.Message{
+		model.NewSystemMessage("be terse"),
+		{Role: model.RoleAssistant, Content: "earlier"},
+		model.NewUserMessage("hi"),
+	}, model.WithTools([]*model.ToolInfo{{
 		Name: "read", Description: "read a file",
 		Parameters: map[string]any{"type": "object"},
-	}}), protocol.WithMaxTokens(256))
+	}}), model.WithMaxTokens(256))
 
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
-	if msg.Role != protocol.RoleAssistant || msg.Content != "hello" {
+	if msg.Role != model.RoleAssistant || msg.Content != "hello" {
 		t.Fatalf("message = %+v", msg)
 	}
 	if len(msg.ToolCalls) != 1 || msg.ToolCalls[0].Function.Name != "read" {
@@ -164,7 +164,7 @@ func TestGenerate_AuthHeader(t *testing.T) {
 		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}`))
 	})
 	if _, _, err := mustNew(t, srv.URL).Generate(context.Background(),
-		[]*protocol.Message{protocol.NewUserMessage("hi")}); err != nil {
+		[]*model.Message{model.NewUserMessage("hi")}); err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
 	if got := cap.header.Get("x-goog-api-key"); got != "test-key" {
@@ -182,12 +182,12 @@ func TestGenerate_ToolResultBecomesFunctionResponse(t *testing.T) {
 	srv, cap := newServer(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}`))
 	})
-	_, _, err := mustNew(t, srv.URL).Generate(context.Background(), []*protocol.Message{
-		{Role: protocol.RoleAssistant, ToolCalls: []protocol.Call{{
+	_, _, err := mustNew(t, srv.URL).Generate(context.Background(), []*model.Message{
+		{Role: model.RoleAssistant, ToolCalls: []model.Call{{
 			ID: "call-1", Type: "function",
-			Function: protocol.ToolCallFunction{Name: "read", Arguments: `{"path":"a.go"}`},
+			Function: model.ToolCallFunction{Name: "read", Arguments: `{"path":"a.go"}`},
 		}}},
-		protocol.NewToolMessage("file contents", "call-1", "read"),
+		model.NewToolMessage("file contents", "call-1", "read"),
 	})
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
@@ -240,7 +240,7 @@ func TestStream_DecodesSSEChunks(t *testing.T) {
 	})
 	m := mustNew(t, srv.URL)
 
-	reader, err := m.Stream(context.Background(), []*protocol.Message{protocol.NewUserMessage("hi")})
+	reader, err := m.Stream(context.Background(), []*model.Message{model.NewUserMessage("hi")})
 	if err != nil {
 		t.Fatalf("Stream: %v", err)
 	}
@@ -248,8 +248,8 @@ func TestStream_DecodesSSEChunks(t *testing.T) {
 
 	var (
 		content  strings.Builder
-		calls    []protocol.Call
-		gotUsage *protocol.TokenUsage
+		calls    []model.Call
+		gotUsage *model.TokenUsage
 	)
 	for {
 		chunk, err := reader.Recv()
@@ -266,7 +266,7 @@ func TestStream_DecodesSSEChunks(t *testing.T) {
 		// 一个帧可能同时携带用量与内容（最后分片即是），故两者都读，而非把用量当作
 		// 互斥——引擎收集器遵循同一规则。
 		if chunk.Meta != nil {
-			if u, ok := chunk.Meta[protocol.MetaUsage].(*protocol.TokenUsage); ok {
+			if u, ok := chunk.Meta[model.MetaUsage].(*model.TokenUsage); ok {
 				gotUsage = u
 			}
 		}
@@ -310,7 +310,7 @@ func TestCountTokens_CallsEndpoint(t *testing.T) {
 		t.Errorf("unexpected path %q", r.URL.Path)
 	})
 	n, err := mustNew(t, srv.URL).CountTokens(context.Background(),
-		[]*protocol.Message{protocol.NewUserMessage("count me")})
+		[]*model.Message{model.NewUserMessage("count me")})
 	if err != nil {
 		t.Fatalf("CountTokens: %v", err)
 	}
@@ -338,10 +338,10 @@ func TestCountTokens_PropagatesEndpointError(t *testing.T) {
 		_, _ = w.Write([]byte(`{"error":{"message":"no permission"}}`))
 	})
 	_, err := mustNew(t, srv.URL).CountTokens(context.Background(),
-		[]*protocol.Message{protocol.NewUserMessage("hi")})
-	var me *protocol.ModelError
+		[]*model.Message{model.NewUserMessage("hi")})
+	var me *model.ModelError
 	if !errors.As(err, &me) {
-		t.Fatalf("err = %v, want *protocol.ModelError", err)
+		t.Fatalf("err = %v, want *model.ModelError", err)
 	}
 	if !strings.Contains(me.Message, "no permission") {
 		t.Fatalf("Message = %q", me.Message)
@@ -365,10 +365,10 @@ func TestGenerate_RejectionIsModelError(t *testing.T) {
 			_, _ = w.Write([]byte(`{"error":{"message":"denied"}}`))
 		})
 		m := mustNew(t, srv.URL, func(c *gemini.Config) { c.MaxRetries = -1 })
-		_, _, err := m.Generate(context.Background(), []*protocol.Message{protocol.NewUserMessage("hi")})
-		var me *protocol.ModelError
+		_, _, err := m.Generate(context.Background(), []*model.Message{model.NewUserMessage("hi")})
+		var me *model.ModelError
 		if !errors.As(err, &me) {
-			t.Fatalf("status %d: err = %v, want *protocol.ModelError", tc.status, err)
+			t.Fatalf("status %d: err = %v, want *model.ModelError", tc.status, err)
 		}
 		if me.Retryable != tc.retryable {
 			t.Fatalf("status %d: Retryable = %v", tc.status, me.Retryable)
@@ -382,10 +382,10 @@ func TestGenerate_InlineImage(t *testing.T) {
 	srv, cap := newServer(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}`))
 	})
-	_, _, err := mustNew(t, srv.URL).Generate(context.Background(), []*protocol.Message{
-		protocol.NewUserMultimodalMessage(
-			protocol.NewTextPart("what is this?"),
-			protocol.NewImageDataPart("AAAA", "image/png", ""),
+	_, _, err := mustNew(t, srv.URL).Generate(context.Background(), []*model.Message{
+		model.NewUserMultimodalMessage(
+			model.NewTextPart("what is this?"),
+			model.NewImageDataPart("AAAA", "image/png", ""),
 		),
 	})
 	if err != nil {
@@ -409,7 +409,7 @@ func TestGenerate_TemperaturePrecision(t *testing.T) {
 		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"ok"}]}}]}`))
 	})
 	if _, _, err := mustNew(t, srv.URL).Generate(context.Background(),
-		[]*protocol.Message{protocol.NewUserMessage("hi")}, protocol.WithTemperature(0.3)); err != nil {
+		[]*model.Message{model.NewUserMessage("hi")}, model.WithTemperature(0.3)); err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
 	gen := cap.body["generationConfig"].(map[string]any)
@@ -458,7 +458,7 @@ func TestGenerate_ReportsCachedContentTokens(t *testing.T) {
 	})
 	m := mustNew(t, srv.URL)
 
-	_, usage, err := m.Generate(context.Background(), []*protocol.Message{protocol.NewUserMessage("hi")})
+	_, usage, err := m.Generate(context.Background(), []*model.Message{model.NewUserMessage("hi")})
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}

@@ -1,6 +1,10 @@
 package input
 
-import "time"
+import (
+	"time"
+
+	"github.com/go-gocel/gocel/model"
+)
 
 // InboundKind classifies a message injected into a run's channel.
 //
@@ -37,7 +41,7 @@ type Inbound struct {
 	Content string      `json:"content,omitempty"`
 	// Parts carries multimodal input (images/files) alongside the text.
 	// Parts 携带与文本并列的多模态输入。
-	Parts []ContentPart  `json:"parts,omitempty"`
-	Meta  map[string]any `json:"meta,omitempty"`
-	At    time.Time      `json:"at"`
+	Parts []model.ContentPart `json:"parts,omitempty"`
+	Meta  map[string]any      `json:"meta,omitempty"`
+	At    time.Time           `json:"at"`
 }

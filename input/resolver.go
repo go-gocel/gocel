@@ -3,8 +3,8 @@ package input
 import (
 	"context"
 	"errors"
-
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/event"
 )
 
 // ErrInputUnavailable is returned by RunContext.RequestInput when a run needs
@@ -45,17 +45,17 @@ type InputResolver interface {
 	//
 	// ResolveInput 为单个待决请求取得输入。返回人类的入站应答；无法取得时返回
 	// 错误（调用方按 fail-closed 处理）。
-	ResolveInput(ctx context.Context, runCtx RunContext, req protocol.PendingInput) (protocol.Inbound, error)
+	ResolveInput(ctx context.Context, runCtx Run, req PendingInput) (Inbound, error)
 }
 
 // InputResolverFunc adapts a function to InputResolver.
 //
 // InputResolverFunc 把函数适配为 InputResolver。
-type InputResolverFunc func(ctx context.Context, runCtx RunContext, req protocol.PendingInput) (protocol.Inbound, error)
+type InputResolverFunc func(ctx context.Context, runCtx Run, req PendingInput) (Inbound, error)
 
 // ResolveInput calls f.
 // ResolveInput 调用 f。
-func (f InputResolverFunc) ResolveInput(ctx context.Context, runCtx RunContext, req protocol.PendingInput) (protocol.Inbound, error) {
+func (f InputResolverFunc) ResolveInput(ctx context.Context, runCtx Run, req PendingInput) (Inbound, error) {
 	return f(ctx, runCtx, req)
 }
 
@@ -88,7 +88,7 @@ func Escalate(resolvers ...InputResolver) InputResolver {
 
 type escalatingResolver struct{ chain []InputResolver }
 
-func (e escalatingResolver) ResolveInput(ctx context.Context, runCtx RunContext, req protocol.PendingInput) (protocol.Inbound, error) {
+func (e escalatingResolver) ResolveInput(ctx context.Context, runCtx Run, req PendingInput) (Inbound, error) {
 	var last error
 	for _, r := range e.chain {
 		in, err := r.ResolveInput(ctx, runCtx, req)
@@ -96,9 +96,22 @@ func (e escalatingResolver) ResolveInput(ctx context.Context, runCtx RunContext,
 			return in, nil
 		}
 		if errors.Is(err, ErrInputSuspended) {
-			return protocol.Inbound{}, err
+			return Inbound{}, err
 		}
 		last = err
 	}
-	return protocol.Inbound{}, last
+	return Inbound{}, last
+}
+
+// Run is what a resolver may ask of the run that is waiting: publish one
+// frame on its stream (so a UI can render the request) and reach its channel
+// (so the reply can arrive). It is declared here, at the consumer: a resolver
+// never sees the kernel's full run context, only these two things.
+//
+// Run 是解析器可以向等待中的运行索取的全部：在它的流上发一帧（供 UI 渲染请求）、
+// 接触它的通道（接收应答）。它声明在消费侧：解析器永远看不到内核完整的运行环境，
+// 只有这两件事。
+type Run interface {
+	Emit(ctx context.Context, ev *event.Frame) bool
+	Channel() channel.Channel
 }

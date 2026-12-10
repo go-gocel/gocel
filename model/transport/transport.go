@@ -1,5 +1,5 @@
 // Package transport is the dialect-agnostic HTTP seam every provider dialect
-// shares: one POST/SSE path, one error contract (protocol.ModelError), one
+// shares: one POST/SSE path, one error contract (model.ModelError), one
 // retry policy, one SSE frame splitter. It knows nothing about any particular
 // provider's wire format — that stays in the dialect package.
 //
@@ -15,7 +15,7 @@
 // internal/*, contain provider-specific field names.
 //
 // 包 transport 是每个提供方方言共享的、与方言无关的 HTTP 接缝：一条 POST/SSE
-// 路径、一份错误契约（protocol.ModelError）、一套重试策略、一个 SSE 帧切分器。
+// 路径、一份错误契约（model.ModelError）、一套重试策略、一个 SSE 帧切分器。
 // 它对任何特定提供方的线格式一无所知——那些留在方言包里。
 //
 // 它低于方言与工厂两者，故两者都依赖它，而它不依赖任何一方。正是这个方向使方言
@@ -35,13 +35,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/go-gocel/gocel/model"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
-
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // defaultTimeout bounds one non-streaming request. Streaming requests are
@@ -140,11 +139,11 @@ type TransportConfig struct {
 	backoff func(attempt int) time.Duration
 
 	// Model names the model in error messages. It is the same identifier the
-	// dialect sends on the wire, so protocol.ModelError carries the model that
+	// dialect sends on the wire, so model.ModelError carries the model that
 	// actually failed rather than a provider label.
 	//
 	// Model 在错误消息中命名模型。它与方言线上发送的标识相同，使
-	// protocol.ModelError 携带真正失败的模型，而非提供方标签。
+	// model.ModelError 携带真正失败的模型，而非提供方标签。
 	Model string
 }
 
@@ -194,11 +193,11 @@ func exponentialBackoff(attempt int) time.Duration {
 // Do performs one request and returns the raw body. Retryable failures (429,
 // 5xx, transport errors, and ctx not yet done) are attempted up to
 // MaxRetries extra times; a permanent failure returns immediately. A non-2xx
-// status becomes *protocol.ModelError.
+// status becomes *model.ModelError.
 //
 // Do 执行一次请求并返回原始响应体。可重试失败（429、5xx、传输错误，且 ctx 未
 // 结束）最多额外尝试 MaxRetries 次；永久失败立即返回。非 2xx 状态变为
-// *protocol.ModelError。
+// *model.ModelError。
 func (t *Transport) Do(ctx context.Context, method, path string, header http.Header, body []byte) ([]byte, int, error) {
 	var lastErr error
 	for attempt := 0; ; attempt++ {
@@ -372,9 +371,9 @@ func (t *Transport) endpoint(path string) (string, error) {
 //
 // statusError 把非 2xx 响应映射到模型错误契约。提供方自己的消息被原样携带，
 // 使端点的原因可见，而非一个裸状态码。
-func (t *Transport) statusError(status int, raw []byte) *protocol.ModelError {
-	return &protocol.ModelError{
-		Code:      protocol.CodeModelError,
+func (t *Transport) statusError(status int, raw []byte) *model.ModelError {
+	return &model.ModelError{
+		Code:      model.CodeModelError,
 		Model:     t.cfg.Model,
 		Message:   fmt.Sprintf("HTTP %d: %s", status, extractMessage(raw)),
 		Retryable: retryableStatus(status),
@@ -386,10 +385,10 @@ func (t *Transport) statusError(status int, raw []byte) *protocol.ModelError {
 // A cancellation is not retryable; everything else is.
 //
 // networkError 把传输层失败映射到模型错误契约。取消不可重试；其余均可重试。
-func (t *Transport) networkError(err error) *protocol.ModelError {
+func (t *Transport) networkError(err error) *model.ModelError {
 	retryable := !isCancellation(err)
-	return &protocol.ModelError{
-		Code:      protocol.CodeModelError,
+	return &model.ModelError{
+		Code:      model.CodeModelError,
 		Model:     t.cfg.Model,
 		Message:   "request failed",
 		Retryable: retryable,
@@ -413,18 +412,18 @@ func retryableStatus(status int) bool {
 // retryable reports whether err declares itself retryable.
 // retryable 报告 err 是否声明自身可重试。
 func retryable(err error) bool {
-	var me *protocol.ModelError
+	var me *model.ModelError
 	if ok := asModelError(err, &me); ok {
 		return me.Retryable
 	}
 	return false
 }
 
-// asModelError is errors.As specialized to *protocol.ModelError.
-// asModelError 是特化到 *protocol.ModelError 的 errors.As。
-func asModelError(err error, target **protocol.ModelError) bool {
+// asModelError is errors.As specialized to *model.ModelError.
+// asModelError 是特化到 *model.ModelError 的 errors.As。
+func asModelError(err error, target **model.ModelError) bool {
 	for err != nil {
-		if me, ok := err.(*protocol.ModelError); ok {
+		if me, ok := err.(*model.ModelError); ok {
 			*target = me
 			return true
 		}

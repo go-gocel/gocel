@@ -1,5 +1,5 @@
 // Package openai adapts the OpenAI Chat Completions API to the framework's
-// protocol.ChatModel contract. It is one dialect of the provider layer: the
+// model.ChatModel contract. It is one dialect of the provider layer: the
 // shared HTTP/SSE/retry mechanism lives in model/transport, and everything
 // OpenAI-specific (endpoint path, auth headers, wire fields) lives here.
 //
@@ -14,7 +14,7 @@
 // Must not: import internal/*; import assembly or model (the factory above it);
 // reach into another dialect.
 //
-// 包 openai 把 OpenAI Chat Completions API 适配到框架的 protocol.ChatModel 契约。
+// 包 openai 把 OpenAI Chat Completions API 适配到框架的 model.ChatModel 契约。
 // 它是模型层的一个方言：共享的 HTTP/SSE/重试机制在 model/transport，OpenAI
 // 专有的一切（端点路径、鉴权头、线字段）在此。
 //
@@ -35,6 +35,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/go-gocel/gocel/model"
 	"io"
 	"net/http"
 	"strings"
@@ -42,7 +43,6 @@ import (
 	"time"
 
 	"github.com/go-gocel/gocel/model/transport"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // defaultPath is the Chat Completions endpoint appended to BaseURL. A
@@ -138,11 +138,11 @@ type Config struct {
 	ContextWindow int
 }
 
-// Provider is an OpenAI-compatible protocol.ChatModel. It holds the dialect's
+// Provider is an OpenAI-compatible model.ChatModel. It holds the dialect's
 // configuration and the shared transport; it is stateless per call, so one
 // Provider serves a session's turns concurrently.
 //
-// Provider 是兼容 OpenAI 的 protocol.ChatModel。它持有方言配置与共享传输；它
+// Provider 是兼容 OpenAI 的 model.ChatModel。它持有方言配置与共享传输；它
 // 逐调用无状态，故一个 Provider 可并发服务会话的多个轮次。
 type Provider struct {
 	cfg Config
@@ -150,8 +150,8 @@ type Provider struct {
 }
 
 var (
-	_ protocol.ChatModel       = (*Provider)(nil)
-	_ protocol.ContextWindower = (*Provider)(nil)
+	_ model.ChatModel       = (*Provider)(nil)
+	_ model.ContextWindower = (*Provider)(nil)
 )
 
 // New builds the provider. Validation lives here, at the dialect's entry:
@@ -229,13 +229,13 @@ func (p *Provider) ContextWindow() int { return p.cfg.ContextWindow }
 // Name 返回提供方的模型标识。
 func (p *Provider) Name() string { return p.cfg.Model }
 
-func (p *Provider) CountTokens(context.Context, []*protocol.Message, ...protocol.GenOption) (int, error) {
+func (p *Provider) CountTokens(context.Context, []*model.Message, ...model.GenOption) (int, error) {
 	return 0, nil
 }
 
 // Generate performs one chat completion.
 // Generate 执行一次聊天补全。
-func (p *Provider) Generate(ctx context.Context, msgs []*protocol.Message, opts ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error) {
+func (p *Provider) Generate(ctx context.Context, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	body, err := p.encode(msgs, opts, false)
 	if err != nil {
 		return nil, nil, err
@@ -259,7 +259,7 @@ func (p *Provider) Generate(ctx context.Context, msgs []*protocol.Message, opts 
 //
 // Stream 执行一次流式聊天补全。连流都无法打开时的失败在此返回；流中途的失败由
 // Recv 上浮。
-func (p *Provider) Stream(ctx context.Context, msgs []*protocol.Message, opts ...protocol.GenOption) (protocol.StreamReader, error) {
+func (p *Provider) Stream(ctx context.Context, msgs []*model.Message, opts ...model.GenOption) (model.StreamReader, error) {
 	body, err := p.encode(msgs, opts, true)
 	if err != nil {
 		return nil, err
@@ -277,8 +277,8 @@ func (p *Provider) Stream(ctx context.Context, msgs []*protocol.Message, opts ..
 //
 // encode 构建一次调用的请求体。流式总是请求在最后分片交付用量，因为 OpenAI 的流
 // 否则完全不报用量，会话的计量会静默丢失。
-func (p *Provider) encode(msgs []*protocol.Message, opts []protocol.GenOption, stream bool) ([]byte, error) {
-	var gen protocol.GenConfig
+func (p *Provider) encode(msgs []*model.Message, opts []model.GenOption, stream bool) ([]byte, error) {
+	var gen model.GenConfig
 	gen.Apply(opts)
 
 	wire := make([]wireMessage, 0, len(msgs))
@@ -342,7 +342,7 @@ type streamReader struct {
 	doneOnce sync.Once
 }
 
-var _ protocol.StreamReader = (*streamReader)(nil)
+var _ model.StreamReader = (*streamReader)(nil)
 
 // newStreamReader wraps an open response body. The reader and the done channel
 // are created here, so every field a caller can observe is initialized before
@@ -360,7 +360,7 @@ func newStreamReader(body io.ReadCloser) *streamReader {
 
 // Recv returns the next chunk, or io.EOF once the stream is complete.
 // Recv 返回下一个分片；流完成时返回 io.EOF。
-func (r *streamReader) Recv() (*protocol.Message, error) {
+func (r *streamReader) Recv() (*model.Message, error) {
 	for {
 		data, err := r.nextFrame()
 		if err != nil {
@@ -423,7 +423,7 @@ func (r *streamReader) nextFrame() (string, error) {
 //
 // decodeChunk 把一个 SSE 载荷映射为规范分片；帧不携带调用方所需内容时（空增量、
 // 结束标记）返回 nil。
-func decodeChunk(data string) (*protocol.Message, error) {
+func decodeChunk(data string) (*model.Message, error) {
 	var chunk streamChunk
 	if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 		return nil, fmt.Errorf("openai: decode stream chunk: %w", err)
@@ -434,9 +434,9 @@ func decodeChunk(data string) (*protocol.Message, error) {
 		//
 		// 仅含用量的分片携带本次调用的 token 报告；它经 Meta[MetaUsage] 传递，
 		// 即引擎收集器读取的键。
-		return &protocol.Message{
-			Role: protocol.RoleAssistant,
-			Meta: map[string]any{protocol.MetaUsage: chunk.Usage.toProtocol()},
+		return &model.Message{
+			Role: model.RoleAssistant,
+			Meta: map[string]any{model.MetaUsage: chunk.Usage.toProtocol()},
 		}, nil
 	}
 	if len(chunk.Choices) == 0 {
@@ -447,7 +447,7 @@ func decodeChunk(data string) (*protocol.Message, error) {
 		return nil, nil
 	}
 	msg := delta.toProtocol()
-	msg.Role = protocol.RoleAssistant
+	msg.Role = model.RoleAssistant
 	return msg, nil
 }
 

@@ -172,11 +172,11 @@ const SessionIDKey = "session_id"
 // producer (gocel-llms) and the consumer (internal/engine.collectStream) both
 // refer to
 // it rather than spelling "usage" inline. The value must be a
-// *protocol.TokenUsage — anything else is ignored (contract, not defense).
+// *TokenUsage — anything else is ignored (contract, not defense).
 //
 // MetaUsage 是 Message.Meta 中流式 provider 上报本次调用 token 用量的键
 // （OpenAI 风格 stream_options.include_usage 在最后一分片交付用量）。它是该
 // 键字符串的单一来源；生产者（gocel-llms）与消费者（internal/engine.collectStream）
-// 都引用它而非内联写 "usage"。值必须是 *protocol.TokenUsage——其余类型一律
+// 都引用它而非内联写 "usage"。值必须是 *TokenUsage——其余类型一律
 // 忽略（契约，非兜底防御）。
 const MetaUsage = "usage"

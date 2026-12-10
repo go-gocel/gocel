@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/go-gocel/gocel/model"
 	"io"
 	"math"
 	"net/http"
@@ -13,7 +14,6 @@ import (
 	"testing"
 
 	"github.com/go-gocel/gocel/model/anthropic"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // capture is what a fake endpoint recorded about the request it served.
@@ -86,18 +86,18 @@ func TestGenerate_ExtractsSystemAndMapsResponse(t *testing.T) {
 	})
 	m := mustNew(t, srv.URL)
 
-	msg, usage, err := m.Generate(context.Background(), []*protocol.Message{
-		protocol.NewSystemMessage("be terse"),
-		protocol.NewUserMessage("hi"),
-	}, protocol.WithTools([]*protocol.ToolInfo{{
+	msg, usage, err := m.Generate(context.Background(), []*model.Message{
+		model.NewSystemMessage("be terse"),
+		model.NewUserMessage("hi"),
+	}, model.WithTools([]*model.ToolInfo{{
 		Name: "read", Description: "read a file",
 		Parameters: map[string]any{"type": "object"},
-	}}), protocol.WithMaxTokens(256))
+	}}), model.WithMaxTokens(256))
 
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
-	if msg.Role != protocol.RoleAssistant || msg.Content != "hello" {
+	if msg.Role != model.RoleAssistant || msg.Content != "hello" {
 		t.Fatalf("message = %+v", msg)
 	}
 	if len(msg.ToolCalls) != 1 || msg.ToolCalls[0].ID != "tu1" ||
@@ -148,7 +148,7 @@ func TestGenerate_MaxTokensIsRequired(t *testing.T) {
 		_, _ = w.Write([]byte(`{"content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":1,"output_tokens":1}}`))
 	})
 	if _, _, err := mustNew(t, srv.URL).Generate(context.Background(),
-		[]*protocol.Message{protocol.NewUserMessage("hi")}); err != nil {
+		[]*model.Message{model.NewUserMessage("hi")}); err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
 	if v, _ := cap.body["max_tokens"].(float64); v <= 0 {
@@ -166,7 +166,7 @@ func TestGenerate_AuthAndVersionHeaders(t *testing.T) {
 		_, _ = w.Write([]byte(`{"content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":1,"output_tokens":1}}`))
 	})
 	if _, _, err := mustNew(t, srv.URL).Generate(context.Background(),
-		[]*protocol.Message{protocol.NewUserMessage("hi")}); err != nil {
+		[]*model.Message{model.NewUserMessage("hi")}); err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
 	if got := cap.header.Get("x-api-key"); got != "test-key" {
@@ -190,12 +190,12 @@ func TestGenerate_ToolResultBecomesUserBlock(t *testing.T) {
 	srv, cap := newServer(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":1,"output_tokens":1}}`))
 	})
-	_, _, err := mustNew(t, srv.URL).Generate(context.Background(), []*protocol.Message{
-		{Role: protocol.RoleAssistant, ToolCalls: []protocol.Call{{
+	_, _, err := mustNew(t, srv.URL).Generate(context.Background(), []*model.Message{
+		{Role: model.RoleAssistant, ToolCalls: []model.Call{{
 			ID: "tu1", Type: "function",
-			Function: protocol.ToolCallFunction{Name: "read", Arguments: `{"path":"a.go"}`},
+			Function: model.ToolCallFunction{Name: "read", Arguments: `{"path":"a.go"}`},
 		}}},
-		protocol.NewToolMessage("file contents", "tu1", "read"),
+		model.NewToolMessage("file contents", "tu1", "read"),
 	})
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
@@ -247,7 +247,7 @@ func TestStream_MapsNamedEvents(t *testing.T) {
 	})
 	m := mustNew(t, srv.URL)
 
-	reader, err := m.Stream(context.Background(), []*protocol.Message{protocol.NewUserMessage("hi")})
+	reader, err := m.Stream(context.Background(), []*model.Message{model.NewUserMessage("hi")})
 	if err != nil {
 		t.Fatalf("Stream: %v", err)
 	}
@@ -255,8 +255,8 @@ func TestStream_MapsNamedEvents(t *testing.T) {
 
 	var (
 		content  strings.Builder
-		varCalls []protocol.Call
-		usage    *protocol.TokenUsage
+		varCalls []model.Call
+		usage    *model.TokenUsage
 	)
 	for {
 		chunk, err := reader.Recv()
@@ -275,9 +275,9 @@ func TestStream_MapsNamedEvents(t *testing.T) {
 			// 此处用量分两段到达（输入在 message_start，输出在 message_delta），
 			// 引擎收集器对增量求和。测试须以同样方式求和，否则就在断言一个消费者
 			// 并不使用的合并规则。
-			if u, ok := chunk.Meta[protocol.MetaUsage].(*protocol.TokenUsage); ok && u != nil {
+			if u, ok := chunk.Meta[model.MetaUsage].(*model.TokenUsage); ok && u != nil {
 				if usage == nil {
-					usage = &protocol.TokenUsage{}
+					usage = &model.TokenUsage{}
 				}
 				usage.PromptTokens += u.PromptTokens
 				usage.CompletionTokens += u.CompletionTokens
@@ -321,10 +321,10 @@ func TestStream_MapsNamedEvents(t *testing.T) {
 }
 
 // TestStream_ErrorEventIsModelError pins that an in-stream error event surfaces
-// as a *protocol.ModelError rather than a silent end, because a truncated
+// as a *model.ModelError rather than a silent end, because a truncated
 // generation must not look like a completed one.
 //
-// TestStream_ErrorEventIsModelError 锁定流内错误事件上浮为 *protocol.ModelError，
+// TestStream_ErrorEventIsModelError 锁定流内错误事件上浮为 *model.ModelError，
 // 而非静默结束——被截断的生成不得看起来像已完成的生成。
 func TestStream_ErrorEventIsModelError(t *testing.T) {
 	srv, _ := newServer(t, func(w http.ResponseWriter, r *http.Request) {
@@ -332,7 +332,7 @@ func TestStream_ErrorEventIsModelError(t *testing.T) {
 		sse(w, "message_start", `{"type":"message_start","message":{"usage":{"input_tokens":1,"output_tokens":0}}}`)
 		sse(w, "error", `{"type":"error","error":{"type":"overloaded_error","message":"overloaded"}}`)
 	})
-	reader, err := mustNew(t, srv.URL).Stream(context.Background(), []*protocol.Message{protocol.NewUserMessage("hi")})
+	reader, err := mustNew(t, srv.URL).Stream(context.Background(), []*model.Message{model.NewUserMessage("hi")})
 	if err != nil {
 		t.Fatalf("Stream: %v", err)
 	}
@@ -345,9 +345,9 @@ func TestStream_ErrorEventIsModelError(t *testing.T) {
 		if errors.Is(err, io.EOF) {
 			t.Fatal("stream ended cleanly, want an error")
 		}
-		var me *protocol.ModelError
+		var me *model.ModelError
 		if !errors.As(err, &me) {
-			t.Fatalf("err = %v, want *protocol.ModelError", err)
+			t.Fatalf("err = %v, want *model.ModelError", err)
 		}
 		if !strings.Contains(me.Message, "overloaded") {
 			t.Fatalf("Message = %q", me.Message)
@@ -377,10 +377,10 @@ func TestGenerate_RejectionIsModelError(t *testing.T) {
 			_, _ = w.Write([]byte(`{"type":"error","error":{"type":"x","message":"denied"}}`))
 		})
 		m := mustNew(t, srv.URL, func(c *anthropic.Config) { c.MaxRetries = -1 })
-		_, _, err := m.Generate(context.Background(), []*protocol.Message{protocol.NewUserMessage("hi")})
-		var me *protocol.ModelError
+		_, _, err := m.Generate(context.Background(), []*model.Message{model.NewUserMessage("hi")})
+		var me *model.ModelError
 		if !errors.As(err, &me) {
-			t.Fatalf("status %d: err = %v, want *protocol.ModelError", tc.status, err)
+			t.Fatalf("status %d: err = %v, want *model.ModelError", tc.status, err)
 		}
 		if me.Retryable != tc.retryable {
 			t.Fatalf("status %d: Retryable = %v", tc.status, me.Retryable)
@@ -400,10 +400,10 @@ func TestGenerate_ReasoningAndImages(t *testing.T) {
 	srv, cap := newServer(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":1,"output_tokens":1}}`))
 	})
-	_, _, err := mustNew(t, srv.URL).Generate(context.Background(), []*protocol.Message{
-		protocol.NewUserMultimodalMessage(
-			protocol.NewTextPart("what is this?"),
-			protocol.NewImageURLPart("https://example.test/a.png"),
+	_, _, err := mustNew(t, srv.URL).Generate(context.Background(), []*model.Message{
+		model.NewUserMultimodalMessage(
+			model.NewTextPart("what is this?"),
+			model.NewImageURLPart("https://example.test/a.png"),
 		),
 	})
 	if err != nil {
@@ -431,7 +431,7 @@ func TestGenerate_ReasoningAndImages(t *testing.T) {
 // TestCountTokens_ReportsUnknown 锁定诚实答复：Messages API 不提供 token 计数端点。
 func TestCountTokens_ReportsUnknown(t *testing.T) {
 	n, err := mustNew(t, "http://127.0.0.1:1").CountTokens(context.Background(),
-		[]*protocol.Message{protocol.NewUserMessage("hi")})
+		[]*model.Message{model.NewUserMessage("hi")})
 	if err != nil || n != 0 {
 		t.Fatalf("CountTokens = (%d, %v), want (0, nil)", n, err)
 	}
@@ -454,7 +454,7 @@ func TestGenerate_TemperaturePrecision(t *testing.T) {
 		_, _ = w.Write([]byte(`{"content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":1,"output_tokens":1}}`))
 	})
 	if _, _, err := mustNew(t, srv.URL).Generate(context.Background(),
-		[]*protocol.Message{protocol.NewUserMessage("hi")}, protocol.WithTemperature(0.3)); err != nil {
+		[]*model.Message{model.NewUserMessage("hi")}, model.WithTemperature(0.3)); err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
 	if v, _ := cap.body["temperature"].(float64); math.Abs(v-0.3) > 1e-6 {
@@ -497,7 +497,7 @@ func TestGenerate_ReportsCacheTokens(t *testing.T) {
 	})
 	m := mustNew(t, srv.URL)
 
-	_, usage, err := m.Generate(context.Background(), []*protocol.Message{protocol.NewUserMessage("hi")})
+	_, usage, err := m.Generate(context.Background(), []*model.Message{model.NewUserMessage("hi")})
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
