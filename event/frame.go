@@ -1,4 +1,4 @@
-// Frame is one item in a run's output stream. A run is a single stream:
+package event
 // FrameOutput frames carry renderable content in order, FrameMark frames
 // mark semantic boundaries in the same order. The stream ends naturally when
 // the run is complete — there is no terminal frame type; Result() is the
