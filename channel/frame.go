@@ -1,6 +1,10 @@
 package channel
 
-import "time"
+import (
+	"time"
+
+	"github.com/go-gocel/gocel/admission"
+)
 
 // OutputStyle is a pure rendering hint for a FrameOutput frame: how a client
 // should render the content (thought vs message vs tool output). It is NOT a
@@ -158,7 +162,7 @@ type Frame struct {
 
 	// Decision carries the verdict payload on a MarkDecision frame.
 	// Decision 在 MarkDecision 帧上携带裁决载荷。
-	Decision *DecisionInfo `json:"decision,omitempty"`
+	Decision *admission.DecisionInfo `json:"decision,omitempty"`
 
 	// Error carries an error on a marker frame (e.g. a failed tool result).
 	// Error 在标记帧上携带错误（例如工具执行失败）。
@@ -257,7 +261,7 @@ func NoticeFrame(n *Notice) *Frame {
 // observation path for a decision: the event stream, not a callback.
 //
 // DecisionFrame 创建守卫/审批裁决标记。它是决策的唯一观测路径：事件流，而非回调。
-func DecisionFrame(info *DecisionInfo) *Frame {
+func DecisionFrame(info *admission.DecisionInfo) *Frame {
 	return &Frame{Kind: FrameMark, Mark: MarkDecision, Decision: info}
 }
 

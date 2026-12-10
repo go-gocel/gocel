@@ -1,4 +1,4 @@
-package channel
+package loop
 
 import "time"
 
