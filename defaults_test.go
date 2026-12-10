@@ -1,9 +1,8 @@
-package toolset_test
+package gocel
 
 import (
 	"testing"
 
-	"github.com/go-gocel/gocel/tools/toolset"
 )
 
 // TestGeneralOffersTheDefaultSet pins the default tool set, in order, with no
@@ -15,7 +14,7 @@ import (
 // 契约的一部分（调用方可能据此展示或对比工具清单），而重名会导致注册失败，故两者都
 // 必须在此失败，而不是抵达模型。
 func TestGeneralOffersTheDefaultSet(t *testing.T) {
-	got := toolset.General()
+	got := DefaultTools()
 	want := []string{"read", "write", "edit", "grep", "find", "terminal"}
 
 	if len(got) != len(want) {

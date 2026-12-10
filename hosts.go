@@ -1,4 +1,4 @@
-package bundled
+package gocel
 
 import (
 	"fmt"
@@ -15,7 +15,7 @@ import (
 // Registry returns a host registry holding every bundled host.
 //
 // Registry 返回持有全部随附宿主的宿主注册表。
-func Registry() *host.Registry {
+func BundledHosts() *host.Registry {
 	hosts := host.NewRegistry()
 	// provided is the host's physical capability, declared once here (D6/E5).
 	// It is what the host mechanism cannot prevent. wasm/lua are true

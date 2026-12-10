@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/model"
 )
 
 // Compaction and Summarizer are defined in gocel/session: the checkpoint type
@@ -245,3 +245,19 @@ func truncateText(s string, max int) string {
 	}
 	return fmt.Sprintf("%s\n\n[... %d more characters truncated]", s[:max], len(s)-max)
 }
+
+// Compaction is a durable checkpoint that stands in for the rounds it
+// replaced. It is the compression vocabulary: what was summarized, how much
+// was kept, and how large the context was before.
+//
+// Compaction 是替代被替换轮次的持久检查点。它属于压缩词汇：摘要了什么、保留了多少、
+// 压缩前的上下文有多大。
+type Compaction struct {
+	Summary      string `json:"summary"`
+	FirstKept    int    `json:"first_kept"`
+	TokensBefore int    `json:"tokens_before,omitempty"`
+}
+
+// Summarizer turns the rounds being dropped into a checkpoint summary.
+// Summarizer 把被丢弃的轮次转成检查点摘要。
+type Summarizer func(messages []*model.Message, previous string) (string, error)

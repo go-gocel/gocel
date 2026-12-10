@@ -8,7 +8,6 @@ import (
 	"github.com/go-gocel/gocel/extension/set"
 	"github.com/go-gocel/gocel/internal/loop"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/tools/toolset"
 )
 
 type Agent struct {
@@ -54,7 +53,7 @@ func New(opts ...Option) (*Agent, error) {
 	}
 	if len(cfg.extensions) == 0 {
 		cfg.extensions = []contract.Extension{
-			contract.NewExtension("builtin", toolset.General(), nil),
+			contract.NewExtension("builtin", DefaultTools(), nil),
 		}
 	}
 

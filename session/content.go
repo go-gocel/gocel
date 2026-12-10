@@ -52,13 +52,3 @@ func NewSessionContent() *SessionContent {
 // Touch stamps UpdatedAt with the current time.
 func (c *SessionContent) Touch() { c.UpdatedAt = time.Now().UTC() }
 
-// Compaction is a durable checkpoint that stands in for the rounds it
-// replaced.
-type Compaction struct {
-	Summary      string `json:"summary"`
-	FirstKept    int    `json:"first_kept"`
-	TokensBefore int    `json:"tokens_before,omitempty"`
-}
-
-// Summarizer turns the rounds being dropped into a checkpoint summary.
-type Summarizer func(messages []*Message, previous string) (string, error)
