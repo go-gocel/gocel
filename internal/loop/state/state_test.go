@@ -1,0 +1,51 @@
+package state
+
+import (
+	contract "github.com/go-gocel/gocel/contract"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// TestState_WatcherReentrancy (B4): a watcher that mutates the
+// state from inside its callback must not deadlock — callbacks run OUTSIDE
+// the store's lock.
+func TestState_WatcherReentrancy(t *testing.T) {
+	s := New()
+	var fired atomic.Int32
+	s.Watch([]string{"a"}, func(changes []contract.StateChange) {
+		fired.Add(1)
+		s.Set("b", "from-watcher") // re-entrant write
+	})
+	done := make(chan struct{})
+	go func() {
+		s.Set("a", 1)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Set deadlocked: the watcher callback ran under the store lock")
+	}
+	if got := fired.Load(); got != 1 {
+		t.Fatalf("watcher fired %d times, want 1", got)
+	}
+	if v, ok := s.Get("b"); !ok || v != "from-watcher" {
+		t.Fatalf("re-entrant write lost: b=%v ok=%v", v, ok)
+	}
+}
+
+// TestState_EmptyKeysWatchAll (B4): an EMPTY non-nil key list
+// means "watch everything", exactly like nil.
+func TestState_EmptyKeysWatchAll(t *testing.T) {
+	s := New()
+	var fired atomic.Int32
+	s.Watch([]string{}, func(changes []contract.StateChange) {
+		fired.Add(int32(len(changes)))
+	})
+	s.Set("any-key", 1)
+	s.Set("other-key", 2)
+	if got := fired.Load(); got != 2 {
+		t.Fatalf("empty non-nil keys must watch all: fired %d, want 2", got)
+	}
+}

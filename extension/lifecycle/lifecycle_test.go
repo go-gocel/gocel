@@ -12,7 +12,7 @@ import (
 	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/abi"
 	"github.com/go-gocel/gocel/extension/host"
-	"github.com/go-gocel/gocel/internal/mechanism"
+	"github.com/go-gocel/gocel/internal/loop"
 	"github.com/go-gocel/gocel/protocol"
 )
 
@@ -192,7 +192,7 @@ func TestReleaseClosesInvokersAndModule(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
 	}
-	detach := ext.RegisterHooks(mechanism.Assemble{}.NewHooks(nil))
+	detach := ext.RegisterHooks(loop.Assemble{}.NewHooks(nil))
 	if detach == nil {
 		t.Fatal("interceptor position must register a detach closure")
 	}

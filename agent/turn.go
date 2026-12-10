@@ -29,7 +29,7 @@ func (a *Agent) RunTurn(ctx context.Context, conv contract.Conversation, input p
 func (a *Agent) run(ctx context.Context, conv contract.Conversation, input protocol.AgentInput) *protocol.Result {
 	conv.SetSystemPrompt(input.SystemPrompt)
 
-	m := mechanism.Assemble{}
+	m := loop.Assemble{}
 	kernelInput := &contract.KernelInput{
 		AgentName:    a.name,
 		Conversation: conv,
@@ -41,7 +41,7 @@ func (a *Agent) run(ctx context.Context, conv contract.Conversation, input proto
 }
 
 // newPorts builds this turn's Ports from the session pieces the agent holds.
-func (a *Agent) newPorts(m mechanism.Assemble) contract.Ports {
+func (a *Agent) newPorts(m loop.Assemble) contract.Ports {
 	return m.NewPorts(contract.PortsSpec{
 		Model:     a.model,
 		Registry:  a.registry,
@@ -52,7 +52,7 @@ func (a *Agent) newPorts(m mechanism.Assemble) contract.Ports {
 }
 
 // newRunContext builds this turn's explicit environment.
-func (a *Agent) newRunContext(m mechanism.Assemble) contract.RunContext {
+func (a *Agent) newRunContext(m loop.Assemble) contract.RunContext {
 	return m.NewRunContext(contract.RunContextSpec{
 		SessionID:   protocol.SessionID(),
 		Invocation:  protocol.SessionID(),

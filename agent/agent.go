@@ -58,7 +58,7 @@ func New(opts ...Option) (*Agent, error) {
 		}
 	}
 
-	m := mechanism.Assemble{}
+	m := loop.Assemble{}
 	// The channel exists before the hook collection: the registrar handed to
 	// extensions observes lifecycle frames on it, so it must be built over
 	// the session's own channel.

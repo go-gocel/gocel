@@ -11,7 +11,7 @@ import (
 	"github.com/go-gocel/gocel/workspace"
 	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/abi"
-	"github.com/go-gocel/gocel/internal/mechanism"
+	"github.com/go-gocel/gocel/internal/loop"
 	"github.com/go-gocel/gocel/protocol"
 )
 
@@ -153,7 +153,7 @@ func runCtxWithWorkspace(t *testing.T, root string) contract.RunContext {
 	if err != nil {
 		t.Fatalf("open workspace: %v", err)
 	}
-	return mechanism.Assemble{}.NewRunContext(contract.RunContextSpec{Workspace: ws})
+	return loop.Assemble{}.NewRunContext(contract.RunContextSpec{Workspace: ws})
 }
 
 // TestCompilerResolvesRootsAgainstWorkspace pins that a relative skill root is

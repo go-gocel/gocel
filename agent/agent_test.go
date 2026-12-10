@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/internal/mechanism"
+	"github.com/go-gocel/gocel/internal/loop"
 	"github.com/go-gocel/gocel/protocol"
 )
 
@@ -209,7 +209,7 @@ func TestAgentCallable_DoesNotShareHistoryBetweenCalls(t *testing.T) {
 // 一个准入点，没有任何东西被第二个隐藏检查拒绝。
 func TestAgentDefaultPolicyAllowsAll(t *testing.T) {
 	a := mustAgent(t, &recordingModel{})
-	runCtx := a.newRunContext(mechanism.Assemble{})
+	runCtx := a.newRunContext(loop.Assemble{})
 	p := runCtx.Policy()
 	for _, e := range []protocol.Effect{protocol.EffectRead, protocol.EffectWrite, protocol.EffectExec} {
 		if d := p.Decide(protocol.Request{Effect: e, Resource: protocol.NoResource{}}); d.Kind != protocol.Allow {
@@ -232,7 +232,7 @@ func TestAgentDefaultPolicyAllowsAll(t *testing.T) {
 func TestAgentDerivesSamplerFromModel(t *testing.T) {
 	m := &recordingModel{}
 	a := mustAgent(t, m)
-	runCtx := a.newRunContext(mechanism.Assemble{})
+	runCtx := a.newRunContext(loop.Assemble{})
 	s := runCtx.Sampler()
 	if s == nil {
 		t.Fatal("Sampler() = nil for an agent built with only WithModel")

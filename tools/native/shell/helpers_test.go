@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/internal/mechanism"
+	"github.com/go-gocel/gocel/internal/loop"
 	"github.com/go-gocel/gocel/protocol"
 )
 
@@ -14,7 +14,7 @@ import (
 //
 // 测试经公开的 contract.Wiring 端口构建与会话相同的机制，故没有测试伸入内核的
 // 内部实现。
-var wiring contract.Wiring = mechanism.Assemble{}
+var wiring contract.Wiring = loop.Assemble{}
 
 // newRunContext builds a per-run environment through the public wiring port.
 func newRunContext(spec contract.RunContextSpec) contract.RunContext {

@@ -1,6 +1,13 @@
 package loop
 
 import (
+	"github.com/go-gocel/gocel/internal/loop/conversation"
+	"github.com/go-gocel/gocel/internal/loop/exec"
+	"github.com/go-gocel/gocel/internal/loop/hooks"
+	"github.com/go-gocel/gocel/internal/loop/react"
+	"github.com/go-gocel/gocel/internal/loop/registry"
+	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"github.com/go-gocel/gocel/internal/loop/state"
 	contract "github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/channel"
 )
@@ -27,11 +34,11 @@ func (Assemble) NewChannel() channel.Channel { return channel.New() }
 
 // NewRegistry builds an in-memory registry.
 // NewRegistry 构建内存注册表。
-func (Assemble) NewRegistry() contract.Registry { return NewRegistry(nil) }
+func (Assemble) NewRegistry() contract.Registry { return registry.NewRegistry(nil) }
 
 // NewStateManager builds an in-memory state manager.
 // NewStateManager 构建内存状态管理器。
-func (Assemble) NewStateManager() contract.StateManager { return NewStateManager() }
+func (Assemble) NewStateManager() contract.StateManager { return state.NewStateManager() }
 
 // NewHooks builds the in-memory interceptor collection over the session
 // channel ch. The returned registrar also implements contract.FrameSource over
@@ -41,7 +48,7 @@ func (Assemble) NewStateManager() contract.StateManager { return NewStateManager
 // NewHooks 构建基于会话通道 ch 的内存拦截器集合。返回的注册器同时在 ch 之上实现
 // contract.FrameSource，使在其上注册的模块能观测会话的生命周期帧。ch 可为 nil：
 // 注册器此时是隔离的，模块收不到帧。
-func (Assemble) NewHooks(ch channel.Channel) contract.Registrar { return NewHooks(ch) }
+func (Assemble) NewHooks(ch channel.Channel) contract.Registrar { return hooks.NewHooks(ch) }
 
 // NewPorts builds the per-run Ports. Hooks must be the collection this
 // assembler's NewHooks produced; a foreign Registrar cannot supply the ordered
@@ -53,20 +60,20 @@ func (Assemble) NewHooks(ch channel.Channel) contract.Registrar { return NewHook
 // Registrar 无法提供 Executor 所需的有序快照，静默回退到空链会无声丢弃已注册
 // 拦截器。此属内部不变量违例，故显式失败。
 func (a Assemble) NewPorts(spec contract.PortsSpec) contract.Ports {
-	h, ok := spec.Hooks.(HookRegistry)
+	h, ok := spec.Hooks.(hooks.HookRegistry)
 	if !ok {
 		panic("runtime: Assemble.NewPorts: Hooks must be the collection returned by hooks.New()")
 	}
-	return NewExecutor(spec.Model, spec.Registry,
-		WithHooks(h),
-		WithAgentName(spec.AgentName),
-		WithStateManager(spec.State),
+	return exec.NewExecutor(spec.Model, spec.Registry,
+		exec.WithHooks(h),
+		exec.WithAgentName(spec.AgentName),
+		exec.WithStateManager(spec.State),
 	)
 }
 
 // NewConversation builds the in-memory conversation the agent loop drives.
 // NewConversation 构建 Agent 循环驱动的内存会话历史。
-func (Assemble) NewConversation() contract.Conversation { return NewConversation() }
+func (Assemble) NewConversation() contract.Conversation { return conversation.NewConversation() }
 
 // NewKernel builds the built-in ReAct loop. It takes no options: the loop's
 // step budget is the per-run kernel input's, so the assembler has nothing to
@@ -74,7 +81,7 @@ func (Assemble) NewConversation() contract.Conversation { return NewConversation
 //
 // NewKernel 构建内置 ReAct 循环。它不接收选项：循环的步数预算来自 per-run 的
 // 内核输入，故组装方在此无可配置项。
-func (Assemble) NewKernel() contract.Kernel { return NewReact() }
+func (Assemble) NewKernel() contract.Kernel { return react.NewReact() }
 
 // NewRunContext builds the per-run explicit environment, attaching the
 // sampler, policy and input-resolver capabilities when wired.
@@ -82,17 +89,17 @@ func (Assemble) NewKernel() contract.Kernel { return NewReact() }
 // NewRunContext 构建 per-run 显式环境，在提供时附加 sampler、policy 与
 // input-resolver 能力。
 func (Assemble) NewRunContext(spec contract.RunContextSpec) contract.RunContext {
-	var opts []RunContextOption
+	var opts []runctx.RunContextOption
 	if spec.Sampler != nil {
-		opts = append(opts, WithSampler(spec.Sampler))
+		opts = append(opts, runctx.WithSampler(spec.Sampler))
 	}
 	if spec.Policy != nil {
-		opts = append(opts, WithPolicy(spec.Policy))
+		opts = append(opts, runctx.WithPolicy(spec.Policy))
 	}
 	if spec.InputResolver != nil {
-		opts = append(opts, WithInputResolver(spec.InputResolver))
+		opts = append(opts, runctx.WithInputResolver(spec.InputResolver))
 	}
-	return NewRunContext(
+	return runctx.NewRunContext(
 		spec.SessionID, spec.Invocation, spec.RunPath,
 		spec.Workspace, spec.State, spec.Channel, spec.Environment, opts...,
 	)

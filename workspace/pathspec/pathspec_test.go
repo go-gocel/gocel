@@ -7,7 +7,7 @@ import (
 	"github.com/go-gocel/gocel/workspace"
 	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/workspace/pathspec"
-	"github.com/go-gocel/gocel/internal/mechanism"
+	"github.com/go-gocel/gocel/internal/loop"
 )
 
 // TestResolveIsIdentityWithoutWorkspace keeps bare tool calls (unit tests, no
@@ -36,7 +36,7 @@ func TestResolveJoinsToWorkspaceRoot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open workspace: %v", err)
 	}
-	env := mechanism.Assemble{}.NewRunContext(contract.RunContextSpec{
+	env := loop.Assemble{}.NewRunContext(contract.RunContextSpec{
 		SessionID:  "s",
 		Invocation: "i",
 		RunPath:    "agent",
@@ -72,7 +72,7 @@ func TestResolveStripsAtPrefix(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open workspace: %v", err)
 	}
-	env := mechanism.Assemble{}.NewRunContext(contract.RunContextSpec{
+	env := loop.Assemble{}.NewRunContext(contract.RunContextSpec{
 		SessionID:  "s",
 		Invocation: "i",
 		RunPath:    "agent",

@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/set"
-	"github.com/go-gocel/gocel/internal/mechanism"
+	"github.com/go-gocel/gocel/internal/loop"
 	"github.com/go-gocel/gocel/protocol"
 )
 
@@ -49,7 +49,7 @@ func (e *setExtension) Release() error {
 
 // setWiring hands out the two primitives a Set needs, through the public
 // assembly port.
-var setWiring contract.Wiring = mechanism.Assemble{}
+var setWiring contract.Wiring = loop.Assemble{}
 
 func newTestSet(t *testing.T) (*set.Set, contract.Registry) {
 	t.Helper()

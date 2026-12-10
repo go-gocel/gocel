@@ -6,7 +6,7 @@ import "github.com/go-gocel/gocel/contract"
 
 // NewConversation creates a fresh in-memory conversation.
 func (a *Agent) NewConversation() contract.Conversation {
-	return mechanism.Assemble{}.NewConversation()
+	return loop.Assemble{}.NewConversation()
 }
 
 // Registry returns the agent's callable set.
