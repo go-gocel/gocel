@@ -1,19 +1,19 @@
-// Package window implements contract.Conversation: it owns what the model sees
+// Package window implements conversation.Conversation: it owns what the model sees
 // of a conversation. The transcript is append-only and never truncated;
 // compaction moves only the boundary of the model context, so an aggressive
 // policy can never destroy user history.
 //
 // It is the default policy implementation, not the only possible one. A host
 // that wants different behaviour (fixed-size sliding window, token-bucket
-// eviction, retrieval instead of summaries) implements contract.Conversation
+// eviction, retrieval instead of summaries) implements conversation.Conversation
 // itself and passes it to Agent.RunTurn; nothing in this package is required.
 //
-// Package window 实现 contract.Conversation：它拥有「对话中模型看得见的部分」。
+// Package window 实现 conversation.Conversation：它拥有「对话中模型看得见的部分」。
 // 轨迹只追加、永不截断；压缩只移动模型上下文的边界，故激进的策略也无法毁掉用户
 // 历史。
 //
 // 它是默认的策略实现，而非唯一可能的实现。想要别的行为（定长滑窗、按 token 桶
-// 淘汰、用检索替代摘要）的宿主，自行实现 contract.Conversation 并交给
+// 淘汰、用检索替代摘要）的宿主，自行实现 conversation.Conversation 并交给
 // Agent.RunTurn 即可；本包中的任何东西都不是必需的。
 //
 // Layer: L3 (implementation). Sits above protocol and contract, beside model and

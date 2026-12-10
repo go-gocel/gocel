@@ -4,31 +4,31 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/session"
 	"strings"
 	"testing"
-
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // msg builds a message of the given role with text, keeping the tests about
 // the windowing policy rather than message construction.
 //
 // msg 构造给定角色与文本的消息，使测试聚焦于窗口策略而非消息构造。
-func msg(role protocol.Role, text string) *protocol.Message {
-	return &protocol.Message{Role: role, Content: text}
+func msg(role model.Role, text string) *model.Message {
+	return &model.Message{Role: role, Content: text}
 }
 
-func user(t *testing.T, text string) *protocol.Message {
+func user(t *testing.T, text string) *model.Message {
 	t.Helper()
-	return msg(protocol.RoleUser, text)
+	return msg(model.RoleUser, text)
 }
 
-func assistant(t *testing.T, text string) *protocol.Message {
+func assistant(t *testing.T, text string) *model.Message {
 	t.Helper()
-	return msg(protocol.RoleAssistant, text)
+	return msg(model.RoleAssistant, text)
 }
 
-func roles(msgs []*protocol.Message) []string {
+func roles(msgs []*model.Message) []string {
 	out := make([]string, len(msgs))
 	for i, m := range msgs {
 		out[i] = string(m.Role)
@@ -87,8 +87,8 @@ func TestCompactKeepsTheLastRounds(t *testing.T) {
 func TestCompactNeverSplitsAToolCall(t *testing.T) {
 	c := NewWindow(Settings{RoundBudget: 1})
 	call := assistant(t, "calling")
-	call.ToolCalls = []protocol.Call{{ID: "call_1", Type: "function", Function: protocol.ToolCallFunction{Name: "read"}}}
-	result := msg(protocol.RoleTool, "file body")
+	call.ToolCalls = []model.Call{{ID: "call_1", Type: "function", Function: model.ToolCallFunction{Name: "read"}}}
+	result := msg(model.RoleTool, "file body")
 	result.ToolCallID = "call_1"
 
 	c.Append(
@@ -217,8 +217,8 @@ func TestWindowReadsMessagesProducedByTheLoop(t *testing.T) {
 //
 // withoutNote 去掉头部的省略说明，使测试可断言模型实际读到的对话。说明单独检查，
 // 故把它混进每次计数会让关于轮次的断言难以阅读。
-func withoutNote(msgs []*protocol.Message) []*protocol.Message {
-	if len(msgs) > 0 && msgs[0].Role == protocol.RoleSystem && strings.Contains(msgs[0].Content, "elided") {
+func withoutNote(msgs []*model.Message) []*model.Message {
+	if len(msgs) > 0 && msgs[0].Role == model.RoleSystem && strings.Contains(msgs[0].Content, "elided") {
 		return msgs[1:]
 	}
 	return msgs
@@ -229,9 +229,9 @@ func withoutNote(msgs []*protocol.Message) []*protocol.Message {
 //
 // usageMsg 构造携带提供方 token 报告的助手消息，上下文窗口策略据此获知上下文的
 // 真实规模。
-func usageMsg(promptTokens int) *protocol.Message {
-	m := &protocol.Message{Role: protocol.RoleAssistant, Content: "answer"}
-	m.Meta = map[string]any{protocol.MetaUsage: &protocol.TokenUsage{
+func usageMsg(promptTokens int) *model.Message {
+	m := &model.Message{Role: model.RoleAssistant, Content: "answer"}
+	m.Meta = map[string]any{model.MetaUsage: &model.TokenUsage{
 		PromptTokens: promptTokens, CompletionTokens: 10, TotalTokens: promptTokens + 10,
 	}}
 	return m
@@ -337,7 +337,7 @@ func TestCompactReportsWhenNothingDroppableRemains(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("len = %d, want the newest round kept plus one note: %v", len(got), roles(got))
 	}
-	if got[0].Role != protocol.RoleSystem || !strings.Contains(got[0].Content, "still exceeds") {
+	if got[0].Role != model.RoleSystem || !strings.Contains(got[0].Content, "still exceeds") {
 		t.Fatalf("note = %q, want an admission that the context still exceeds the window", got[0].Content)
 	}
 }
@@ -354,7 +354,7 @@ func TestCompactSendsASingleRoundWithoutANote(t *testing.T) {
 	c.Compact(context.Background())
 
 	got := c.Context(context.Background())
-	if len(got) != 2 || got[0].Role != protocol.RoleUser {
+	if len(got) != 2 || got[0].Role != model.RoleUser {
 		t.Fatalf("got %v, want the lone round (user+assistant) sent without a note", roles(got))
 	}
 }
@@ -515,10 +515,10 @@ func TestElisionStateIsReadableFromOutside(t *testing.T) {
 // 省略只是扣下更早的轮次并留一条说明说有多少；检查点摘要则携带它们说了什么，故模型
 // 能继续工作，而非只知道有东西被移除了。
 func TestCompactionSummaryReplacesTheDroppedRounds(t *testing.T) {
-	var got []*protocol.Message
+	var got []*model.Message
 	c := NewWindow(Settings{
 		TokenBudget: 1000,
-		Summarize: func(messages []*protocol.Message, _ string) (string, error) {
+		Summarize: func(messages []*model.Message, _ string) (string, error) {
 			got = messages
 			return "## Goal\nship the terminal", nil
 		},
@@ -563,7 +563,7 @@ func TestCompactionSummaryReplacesTheDroppedRounds(t *testing.T) {
 func TestRestoredCheckpointSurvivesARestart(t *testing.T) {
 	c := NewWindow(Settings{TokenBudget: 1000})
 	c.Append(user(t, "old-1"), usageMsg(10), user(t, "old-2"), usageMsg(10), user(t, "newest"), usageMsg(10))
-	c.Restore(&protocol.Compaction{Summary: "## Goal\nrestored", FirstKept: 4})
+	c.Restore(&session.Compaction{Summary: "## Goal\nrestored", FirstKept: 4})
 
 	head := c.Context(context.Background())[0]
 	if !strings.Contains(head.Content, "restored") {
@@ -586,7 +586,7 @@ func TestRestoredCheckpointSurvivesARestart(t *testing.T) {
 func TestRestoreRefusesACheckpointPastTheTranscript(t *testing.T) {
 	c := NewWindow(Settings{TokenBudget: 1000})
 	c.Append(user(t, "only"), usageMsg(10))
-	c.Restore(&protocol.Compaction{Summary: "## Goal\nimpossible", FirstKept: 5})
+	c.Restore(&session.Compaction{Summary: "## Goal\nimpossible", FirstKept: 5})
 
 	for _, m := range c.Context(context.Background()) {
 		if strings.Contains(m.Content, "impossible") {
@@ -609,7 +609,7 @@ func TestRestoreRefusesACheckpointPastTheTranscript(t *testing.T) {
 func TestSummarizerFailureFallsBackToTheNote(t *testing.T) {
 	c := NewWindow(Settings{
 		TokenBudget: 1000,
-		Summarize: func([]*protocol.Message, string) (string, error) {
+		Summarize: func([]*model.Message, string) (string, error) {
 			return "", errors.New("provider down")
 		},
 	})
@@ -641,14 +641,14 @@ func TestOccupancyReportsTheMeasuredPromptAndItsCeiling(t *testing.T) {
 	// because that is the size the context actually occupies.
 	//
 	// 一条实测消息：计入完整提示、含缓存部分，因为那才是上下文真正占用的规模。
-	msg := protocol.NewAssistantMessage("hi")
-	msg.Usage = &protocol.TokenUsage{
+	msg := model.NewAssistantMessage("hi")
+	msg.Usage = &model.TokenUsage{
 		PromptTokens:     200,
 		CompletionTokens: 50,
 		TotalTokens:      450,
 		CacheReadTokens:  200,
 	}
-	win.Append(protocol.NewUserMessage("question"), msg)
+	win.Append(model.NewUserMessage("question"), msg)
 
 	tokens, budget := win.Occupancy()
 	if tokens != 400 {
@@ -666,18 +666,18 @@ func TestOccupancyReportsTheMeasuredPromptAndItsCeiling(t *testing.T) {
 // TestOccupancyReadsPersistedUsage 证明占用信息熬过重载：报告读自持久化字段，故从
 // 磁盘恢复的会话仍知道其上下文有多满。
 func TestOccupancyReadsPersistedUsage(t *testing.T) {
-	msg := protocol.NewAssistantMessage("hi")
-	msg.Usage = &protocol.TokenUsage{PromptTokens: 300, TotalTokens: 340}
+	msg := model.NewAssistantMessage("hi")
+	msg.Usage = &model.TokenUsage{PromptTokens: 300, TotalTokens: 340}
 	raw, err := json.Marshal(msg)
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
-	var restored protocol.Message
+	var restored model.Message
 	if err := json.Unmarshal(raw, &restored); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
 	win := NewWindow(Settings{TokenBudget: 1000})
-	win.Append(protocol.NewUserMessage("q"), &restored)
+	win.Append(model.NewUserMessage("q"), &restored)
 	if tokens, _ := win.Occupancy(); tokens != 300 {
 		t.Fatalf("tokens after reload = %d, want 300", tokens)
 	}
@@ -689,7 +689,7 @@ func TestOccupancyReadsPersistedUsage(t *testing.T) {
 // TestOccupancyWithoutAReportStaysUnknown 证明未上报的上下文不会被画成空的。
 func TestOccupancyWithoutAReportStaysUnknown(t *testing.T) {
 	win := NewWindow(Settings{TokenBudget: 1000})
-	win.Append(protocol.NewUserMessage("q"), protocol.NewAssistantMessage("a"))
+	win.Append(model.NewUserMessage("q"), model.NewAssistantMessage("a"))
 	if tokens, _ := win.Occupancy(); tokens != 0 {
 		t.Fatalf("tokens = %d, want 0 when nothing reported", tokens)
 	}

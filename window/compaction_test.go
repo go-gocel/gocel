@@ -1,10 +1,9 @@
 package window
 
 import (
+	"github.com/go-gocel/gocel/model"
 	"strings"
 	"testing"
-
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // TestCompactionRequestWrapsHistoryAsText proves the history is handed over as
@@ -14,9 +13,9 @@ import (
 // TestCompactionRequestWrapsHistoryAsText 证明历史以被包裹的文本形式交付，而非作为
 // 对话轮次。把轮次当作真实消息交给模型，它会去回答而非描述。
 func TestCompactionRequestWrapsHistoryAsText(t *testing.T) {
-	msgs := []*protocol.Message{
-		protocol.NewUserMessage("build the terminal"),
-		{Role: protocol.RoleAssistant, Content: "on it"},
+	msgs := []*model.Message{
+		model.NewUserMessage("build the terminal"),
+		{Role: model.RoleAssistant, Content: "on it"},
 	}
 	text := CompactionRequest(msgs, "")
 
@@ -42,7 +41,7 @@ func TestCompactionRequestWrapsHistoryAsText(t *testing.T) {
 // TestCompactionRequestUpdatesAnExistingCheckpoint 证明第二次压缩是合并而非重来。缺少
 // 上一个摘要，模型只会描述最新的轮次，并忘掉第一个检查点记录的一切。
 func TestCompactionRequestUpdatesAnExistingCheckpoint(t *testing.T) {
-	text := CompactionRequest([]*protocol.Message{protocol.NewUserMessage("more")}, "## Goal\nearlier goal")
+	text := CompactionRequest([]*model.Message{model.NewUserMessage("more")}, "## Goal\nearlier goal")
 
 	if !strings.Contains(text, "<previous-summary>\n## Goal\nearlier goal\n</previous-summary>") {
 		t.Fatalf("request does not carry the previous checkpoint: %.120q", text)
@@ -59,8 +58,8 @@ func TestCompactionRequestUpdatesAnExistingCheckpoint(t *testing.T) {
 // TestSerializedHistoryOmitsReasoning 证明思考被排除。回放的推理常不在活上下文中，
 // 纳入它会让本用于缩小上下文的请求大于它所摘要的内容。
 func TestSerializedHistoryOmitsReasoning(t *testing.T) {
-	got := serializeConversation([]*protocol.Message{
-		{Role: protocol.RoleAssistant, Content: "answer", ReasoningContent: "secret chain of thought"},
+	got := serializeConversation([]*model.Message{
+		{Role: model.RoleAssistant, Content: "answer", ReasoningContent: "secret chain of thought"},
 	})
 	if strings.Contains(got, "secret chain of thought") {
 		t.Fatalf("serialized history leaked reasoning: %q", got)
@@ -77,7 +76,7 @@ func TestSerializedHistoryOmitsReasoning(t *testing.T) {
 // 请求。
 func TestSerializedToolResultIsTruncated(t *testing.T) {
 	big := strings.Repeat("y", toolResultMaxChars+500)
-	got := serializeConversation([]*protocol.Message{{Role: protocol.RoleTool, Content: big}})
+	got := serializeConversation([]*model.Message{{Role: model.RoleTool, Content: big}})
 
 	if len(got) > toolResultMaxChars+200 {
 		t.Fatalf("serialized tool result is %d chars, want it truncated near %d", len(got), toolResultMaxChars)
@@ -93,10 +92,10 @@ func TestSerializedToolResultIsTruncated(t *testing.T) {
 // TestSerializedToolCallsAreRecorded 证明尝试过什么会留存进摘要，即便参数本来并不
 // 可见。
 func TestSerializedToolCallsAreRecorded(t *testing.T) {
-	got := serializeConversation([]*protocol.Message{{
-		Role: protocol.RoleAssistant,
-		ToolCalls: []protocol.Call{
-			{Function: protocol.ToolCallFunction{Name: "read", Arguments: `{"path":"a.go"}`}},
+	got := serializeConversation([]*model.Message{{
+		Role: model.RoleAssistant,
+		ToolCalls: []model.Call{
+			{Function: model.ToolCallFunction{Name: "read", Arguments: `{"path":"a.go"}`}},
 		},
 	}})
 	if !strings.Contains(got, `[Assistant tool calls]: read({"path":"a.go"})`) {

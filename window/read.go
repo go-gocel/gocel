@@ -2,15 +2,10 @@ package window
 
 import (
 	"context"
-	"fmt"
-	"sync"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
-	
+	"github.com/go-gocel/gocel/model"
 )
 
-func (w *Window) Context(context.Context) []*protocol.Message {
+func (w *Window) Context(context.Context) []*model.Message {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 
@@ -19,7 +14,7 @@ func (w *Window) Context(context.Context) []*protocol.Message {
 	// checkpoint summary or elision note when applicable.
 	//
 	// 一个额外的槽位给系统宪章（始终），再加给检查点摘要或省略说明的槽位。
-	out := make([]*protocol.Message, 0, len(kept)+2)
+	out := make([]*model.Message, 0, len(kept)+2)
 
 	// The system charter is framing, not transcript. It is always first so
 	// providers that require system instructions up front see it there, and
@@ -29,7 +24,7 @@ func (w *Window) Context(context.Context) []*protocol.Message {
 	// 系统宪章是框架而非轨迹。它恒在首位，使要求系统指令在前的提供方能在该位
 	// 置看到它，也使记忆注入器（InsertContext）自然地把记忆块放在它之后。
 	if w.systemPrompt != "" {
-		out = append(out, protocol.NewSystemMessage(w.systemPrompt))
+		out = append(out, model.NewSystemMessage(w.systemPrompt))
 	}
 
 	// The checkpoint is what the model gets when rounds were summarized: it
@@ -39,13 +34,13 @@ func (w *Window) Context(context.Context) []*protocol.Message {
 	// 轮次被摘要时，模型拿到的就是检查点：它携带了那些轮次说了什么，而朴素说明只
 	// 说有多少被丢掉。
 	if w.checkpoint != nil && w.checkpoint.Summary != "" {
-		out = append(out, &protocol.Message{
-			Role:    protocol.RoleSystem,
+		out = append(out, &model.Message{
+			Role:    model.RoleSystem,
 			Content: w.checkpoint.Summary,
 		})
 	} else if w.elided > 0 {
-		out = append(out, &protocol.Message{
-			Role:    protocol.RoleSystem,
+		out = append(out, &model.Message{
+			Role:    model.RoleSystem,
 			Content: w.noteText(),
 		})
 	}
@@ -61,11 +56,10 @@ func (w *Window) Context(context.Context) []*protocol.Message {
 // 连下限都放不下时，说明必须承认上下文仍然超限，否则模型与操作者都会被告知窗口已被
 // 控制住，而事实并非如此。
 
-func (w *Window) Transcript() []*protocol.Message {
+func (w *Window) Transcript() []*model.Message {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
-	out := make([]*protocol.Message, len(w.all))
+	out := make([]*model.Message, len(w.all))
 	copy(out, w.all)
 	return out
 }
-

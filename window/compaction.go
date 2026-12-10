@@ -2,9 +2,8 @@ package window
 
 import (
 	"fmt"
-	"strings"
-
 	"github.com/go-gocel/gocel/model"
+	"strings"
 )
 
 // Compaction and Summarizer are defined in gocel/session: the checkpoint type
@@ -27,7 +26,7 @@ func CompactionSystemPrompt() string { return compactionSystemPrompt }
 //
 // CompactionRequest 渲染请求检查点的用户消息：被丢弃的序列化轮次、已有的检查点
 // （若有）以及指令。导出理由与 CompactionSystemPrompt 相同——请求是策略，调用是传输。
-func CompactionRequest(dropped []*protocol.Message, previous string) string {
+func CompactionRequest(dropped []*model.Message, previous string) string {
 	return compactionRequestText(dropped, previous)
 }
 
@@ -38,11 +37,11 @@ func CompactionRequest(dropped []*protocol.Message, previous string) string {
 //
 // planCompaction 决定当前边界下压缩会摘要什么，以及新边界落在何处。它与「是否压缩」
 // 的决定分开，使同一份计划可被测试检查，并在摘要到达时复用。
-func (w *Window) planCompaction(cut int) (dropped []*protocol.Message, firstKept int) {
+func (w *Window) planCompaction(cut int) (dropped []*model.Message, firstKept int) {
 	if cut <= w.kept {
 		return nil, 0
 	}
-	dropped = make([]*protocol.Message, 0, cut-w.kept)
+	dropped = make([]*model.Message, 0, cut-w.kept)
 	for _, m := range w.all[w.kept:cut] {
 		if !sentToModel(m) {
 			continue
@@ -61,8 +60,8 @@ func (w *Window) planCompaction(cut int) (dropped []*protocol.Message, firstKept
 //
 // sentToModel 报告某条轨迹消息是否属于模型所见内容。只有对话会被摘要：system 消息
 // 由 agent 每轮注入，不属于被替换的历史。
-func sentToModel(m *protocol.Message) bool {
-	return m != nil && m.Role != protocol.RoleSystem
+func sentToModel(m *model.Message) bool {
+	return m != nil && m.Role != model.RoleSystem
 }
 
 // compactionSystemPrompt mirrors pi's summarization preamble. The model is told
@@ -141,7 +140,7 @@ Use the EXACT format from the previous summary.`
 // compactionRequestText 构造摘要模型收到的单条用户消息：以标签包裹的序列化历史、
 // 已有的检查点（若有），以及指令。把历史包进 <conversation> 正是让模型不把它当成
 // 活轮次的原因。
-func compactionRequestText(dropped []*protocol.Message, previous string) string {
+func compactionRequestText(dropped []*model.Message, previous string) string {
 	var b strings.Builder
 	b.WriteString("<conversation>\n")
 	b.WriteString(serializeConversation(dropped))
@@ -173,25 +172,25 @@ const toolResultMaxChars = 2000
 // serializeConversation 把消息渲染为带标签的文本供摘要器阅读，对应 pi：省略思考，
 // 工具调用按其名与参数展示，工具结果被截断。可见文本、工具调用与工具结果记录了发生
 // 了什么；推理则不然。
-func serializeConversation(msgs []*protocol.Message) string {
+func serializeConversation(msgs []*model.Message) string {
 	parts := make([]string, 0, len(msgs))
 	for _, m := range msgs {
 		if m == nil {
 			continue
 		}
 		switch m.Role {
-		case protocol.RoleUser:
+		case model.RoleUser:
 			if text := messageText(m); text != "" {
 				parts = append(parts, "[User]: "+text)
 			}
-		case protocol.RoleAssistant:
+		case model.RoleAssistant:
 			if text := messageText(m); text != "" {
 				parts = append(parts, "[Assistant]: "+text)
 			}
 			if calls := callText(m); calls != "" {
 				parts = append(parts, "[Assistant tool calls]: "+calls)
 			}
-		case protocol.RoleTool:
+		case model.RoleTool:
 			if text := messageText(m); text != "" {
 				parts = append(parts, "[Tool result]: "+truncateText(text, toolResultMaxChars))
 			}
@@ -204,11 +203,11 @@ func serializeConversation(msgs []*protocol.Message) string {
 // when present because that is where a streamed answer lands.
 //
 // messageText 是消息的可见文本；有多段形式时优先用它，因为流式作答落在那里。
-func messageText(m *protocol.Message) string {
+func messageText(m *model.Message) string {
 	if len(m.ContentParts) > 0 {
 		var b strings.Builder
 		for _, p := range m.ContentParts {
-			if p.Type == protocol.ContentTypeText {
+			if p.Type == model.ContentTypeText {
 				b.WriteString(p.Text)
 			}
 		}
@@ -224,7 +223,7 @@ func messageText(m *protocol.Message) string {
 //
 // callText 把工具调用渲染为 name(arg=value, ...)，使摘要记录下尝试过什么，即便
 // 参数本来并不可见。
-func callText(m *protocol.Message) string {
+func callText(m *model.Message) string {
 	if len(m.ToolCalls) == 0 {
 		return ""
 	}

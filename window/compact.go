@@ -3,11 +3,7 @@ package window
 import (
 	"context"
 	"fmt"
-	"sync"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
-	
+	"github.com/go-gocel/gocel/session"
 )
 
 func (w *Window) effectiveBudget() int {
@@ -73,7 +69,7 @@ func (w *Window) summarizeLocked(cut int) {
 	if err != nil || summary == "" {
 		return
 	}
-	w.checkpoint = &protocol.Compaction{
+	w.checkpoint = &session.Compaction{
 		Summary:      summary,
 		FirstKept:    firstKept,
 		TokensBefore: w.lastPromptTokens(),
@@ -91,7 +87,7 @@ func (w *Window) summarizeLocked(cut int) {
 //
 // Compaction 返代表性被丢弃轮次的检查点，未摘要过任何东西时为 nil。它就是持久化所存
 // 的值，故重启后会话重开时所拥有的理解与摘要给它的一致。
-func (w *Window) Compaction() *protocol.Compaction {
+func (w *Window) Compaction() *session.Compaction {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	if w.checkpoint == nil {
@@ -122,7 +118,7 @@ func (w *Window) Compaction() *protocol.Compaction {
 // 指向末端之外边界的检查点描述了并不在此的轮次——最常是因为文档与轨迹写于不同时刻——
 // 采信它会把摘要放进模型上下文，而它声称替换掉的轮次仍被发送。此时整个检查点被拒而非
 // 半应用：有边界无摘要、或有摘要无边界，两种情况下都错误地描述了模型拿到的东西。
-func (w *Window) Restore(cp *protocol.Compaction) {
+func (w *Window) Restore(cp *session.Compaction) {
 	if cp == nil {
 		return
 	}
@@ -181,4 +177,3 @@ func (w *Window) noteText() string {
 //
 // Elision 报告策略从发给模型的内容中略去了多少个更早的轮次，以及连最新一轮是否都
 // 放不下。
-

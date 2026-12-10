@@ -1,13 +1,11 @@
 package window
 
 import (
-	"context"
-	"fmt"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/session"
 	"sync"
 
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
-	
+	"github.com/go-gocel/gocel/loop/conversation"
 )
 
 // Window is the context-window policy. It is the single owner of the live
@@ -31,7 +29,7 @@ type Window struct {
 	//
 	// all 是轨迹：只追加，永不截断。kept 是仍发给模型的第一条消息下标，故压缩是
 	// 一次整数移动而非拷贝。
-	all  []*protocol.Message
+	all  []*model.Message
 	kept int
 	// elided records how many rounds have been dropped, so the note placed at
 	// the head of the context can say so honestly and stay stable across
@@ -55,12 +53,12 @@ type Window struct {
 	//
 	// checkpoint 是代表 kept 之前那些轮次的摘要。它正使丢弃无损，而不只是有界：模型
 	// 会拿到一份关于它不再完整看到的内容的结构化记述。
-	checkpoint *protocol.Compaction
+	checkpoint *session.Compaction
 
 	budget Settings
 }
 
-var _ contract.Conversation = (*Window)(nil)
+var _ conversation.Conversation = (*Window)(nil)
 
 // Settings configures the policy. The zero value would keep nothing, so callers
 // use NewWindow, which applies the documented defaults.
@@ -104,7 +102,7 @@ type Settings struct {
 	//
 	// Summarize 为 nil 时保持旧行为：被丢弃的轮次被扣下，并留一条说明说有多少。那
 	// 用处明显更小，故能摘要的调用方应当提供它。
-	Summarize protocol.Summarizer
+	Summarize Summarizer
 }
 
 // Defaults for Settings.
@@ -206,7 +204,7 @@ func NewWindow(w Settings) *Window {
 // 系统消息被静默丢弃：宪章由 SetSystemPrompt 与 Context 处理，不由轨迹累积。空
 // assistant 消息（无 content、无 tool_calls、无 content parts）同样丢弃——它不
 // 可能是有意义的轮次，其存在会误导预算与后续压缩。
-func (w *Window) Append(msgs ...*protocol.Message) {
+func (w *Window) Append(msgs ...*model.Message) {
 	if len(msgs) == 0 {
 		return
 	}
@@ -219,7 +217,7 @@ func (w *Window) Append(msgs ...*protocol.Message) {
 		// System prompts belong to framing, not the transcript.
 		//
 		// 系统提示词属于框架，不属于轨迹。
-		if m.Role == protocol.RoleSystem {
+		if m.Role == model.RoleSystem {
 			continue
 		}
 		// Guard: empty assistant messages cannot possibly be a meaningful
@@ -229,7 +227,7 @@ func (w *Window) Append(msgs ...*protocol.Message) {
 		//
 		// 防御：空 assistant 消息不可能是有效的模型回复。当提供方以空流返回 200
 		// 时出现，将其接纳进轨迹会以空操作轮次静默膨胀上下文。
-		if m.Role == protocol.RoleAssistant &&
+		if m.Role == model.RoleAssistant &&
 			m.Content == "" && len(m.ToolCalls) == 0 && len(m.ContentParts) == 0 {
 			continue
 		}

@@ -1,13 +1,7 @@
 package window
 
 import (
-	"context"
-	"fmt"
-	"sync"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
-	
+	"github.com/go-gocel/gocel/model"
 )
 
 func (w *Window) stillOverBudget(cut int) bool {
@@ -158,7 +152,7 @@ func (w *Window) lastPromptTokens() int {
 //
 // 它优先读持久化的 Usage 字段，该字段在刚生成的消息与从存储读回的消息上都有值。Meta
 // 仅作本字段存在之前所构建消息的后备，因为 Meta 是 json:"-"，凡来自磁盘的消息上都为空。
-func promptTokens(m *protocol.Message) int {
+func promptTokens(m *model.Message) int {
 	if m == nil {
 		return 0
 	}
@@ -176,7 +170,7 @@ func promptTokens(m *protocol.Message) int {
 	if m.Meta == nil {
 		return 0
 	}
-	u, ok := m.Meta[protocol.MetaUsage].(*protocol.TokenUsage)
+	u, ok := m.Meta[model.MetaUsage].(*model.TokenUsage)
 	if !ok || u == nil {
 		return 0
 	}
@@ -310,7 +304,7 @@ func (w *Window) charCount(from, to int) int {
 // bills for: content, reasoning and tool-call payloads.
 //
 // messageChars 返回消息文本长度，覆盖提供方计费的部分：内容、推理与工具调用载荷。
-func messageChars(m *protocol.Message) int {
+func messageChars(m *model.Message) int {
 	if m == nil {
 		return 0
 	}
@@ -330,7 +324,7 @@ func messageChars(m *protocol.Message) int {
 func (w *Window) roundStarts() []int {
 	var out []int
 	for i, m := range w.all {
-		if m.Role == protocol.RoleUser {
+		if m.Role == model.RoleUser {
 			out = append(out, i)
 		}
 	}
@@ -343,7 +337,7 @@ func (w *Window) roundStarts() []int {
 func (w *Window) countRounds(from, to int) int {
 	n := 0
 	for i := from; i < to && i < len(w.all); i++ {
-		if w.all[i].Role == protocol.RoleUser {
+		if w.all[i].Role == model.RoleUser {
 			n++
 		}
 	}
@@ -395,4 +389,3 @@ func (w *Window) Occupancy() (tokens, budget int) {
 //
 // Transcript 返回所有已提交消息，按序。它是持久化、回放与分叉的权威；上下文
 // 窗口绝不改变它。
-
