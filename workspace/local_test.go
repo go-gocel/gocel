@@ -1,7 +1,6 @@
 package workspace
 
 import (
-	"github.com/go-gocel/gocel/contract"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -13,8 +12,8 @@ func TestOpenStrictDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	if ws.Containment() != contract.ContainRoot {
-		t.Fatalf("default containment = %v, want contract.ContainRoot", ws.Containment())
+	if ws.Containment() != ContainRoot {
+		t.Fatalf("default containment = %v, want ContainRoot", ws.Containment())
 	}
 }
 
@@ -53,12 +52,12 @@ func TestSymlinkEscapeRejected(t *testing.T) {
 
 func TestContainNoneAllowsOutside(t *testing.T) {
 	root := t.TempDir()
-	ws, err := Open(root, WithContainment(contract.ContainNone))
+	ws, err := Open(root, WithContainment(ContainNone))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ws.Resolve("../outside"); err != nil {
-		t.Fatalf("contract.ContainNone should allow outside paths: %v", err)
+		t.Fatalf("ContainNone should allow outside paths: %v", err)
 	}
 }
 func TestReadFSReads(t *testing.T) {

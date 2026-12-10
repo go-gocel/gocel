@@ -13,9 +13,8 @@
 package pathspec
 
 import (
+	"github.com/go-gocel/gocel/workspace"
 	"strings"
-
-	"github.com/go-gocel/gocel/contract"
 )
 
 // Resolve turns a tool-supplied path into an absolute path through the turn's
@@ -33,7 +32,7 @@ import (
 // 解析前去掉前导 "@"：模型常写 "@src/a.go"（提及语法），pi 的内置工具在
 // core/tools/path-utils.js 中剥掉同样前缀，故该约定在工具间共享，无需逐工具
 // 重新学习。单独的 "@" 不是路径前缀，原样保留。
-func Resolve(env contract.RunContext, p string) (string, error) {
+func Resolve(env Run, p string) (string, error) {
 	// Only a prefix before a real path is mention syntax; a bare "@" stays.
 	// 只有真实路径前的 "@" 才是提及语法；单独的 "@" 保留。
 	if len(p) > 1 {
@@ -47,4 +46,14 @@ func Resolve(env contract.RunContext, p string) (string, error) {
 		return p, nil
 	}
 	return ws.Resolve(p)
+}
+
+// Run is what path resolution needs from the turn: its Workspace. It is
+// declared here, at the consumer, so a tool's path helper never depends on
+// the kernel's run context.
+//
+// Run 是路径解析对一轮运行所需的全部：它的工作区。它声明在消费侧，使工具的
+// 路径辅助永远不依赖内核的运行环境。
+type Run interface {
+	Workspace() workspace.Workspace
 }

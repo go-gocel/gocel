@@ -5,9 +5,7 @@ import (
 	"testing"
 
 	"github.com/go-gocel/gocel/workspace"
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/workspace/pathspec"
-	"github.com/go-gocel/gocel/loop"
 )
 
 // TestResolveIsIdentityWithoutWorkspace keeps bare tool calls (unit tests, no
@@ -36,12 +34,7 @@ func TestResolveJoinsToWorkspaceRoot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open workspace: %v", err)
 	}
-	env := loop.Assemble{}.NewRunContext(contract.RunContextSpec{
-		SessionID:  "s",
-		Invocation: "i",
-		RunPath:    "agent",
-		Workspace:  ws,
-	})
+	env := fakeRun{ws: ws}
 
 	got, err := pathspec.Resolve(env, "sub/file.txt")
 	if err != nil {
@@ -72,12 +65,7 @@ func TestResolveStripsAtPrefix(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open workspace: %v", err)
 	}
-	env := loop.Assemble{}.NewRunContext(contract.RunContextSpec{
-		SessionID:  "s",
-		Invocation: "i",
-		RunPath:    "agent",
-		Workspace:  ws,
-	})
+	env := fakeRun{ws: ws}
 	got, err = pathspec.Resolve(env, "@sub/file.txt")
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
@@ -101,3 +89,9 @@ func TestResolveLeavesBareAtAlone(t *testing.T) {
 		t.Fatalf("Resolve = %q, want %q", got, "@")
 	}
 }
+
+// fakeRun is the consumer-side Run: only a Workspace.
+// fakeRun 是消费侧的 Run：只有一个 Workspace。
+type fakeRun struct{ ws workspace.Workspace }
+
+func (r fakeRun) Workspace() workspace.Workspace { return r.ws }
