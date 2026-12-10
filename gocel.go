@@ -37,6 +37,7 @@ import (
 	"github.com/go-gocel/gocel/agent"
 	"github.com/go-gocel/gocel/bundle"
 	"github.com/go-gocel/gocel/extension/dsl"
+	"github.com/go-gocel/gocel/turn"
 )
 
 // ── 装配（归属 agent） ──────────────────────────────────────────────────
@@ -115,3 +116,6 @@ var (
 // Desc sets the model-facing description of a defined tool.
 // Desc 设置被定义工具的模型可见描述。
 func Desc(desc string) DefineOption { return dsl.Desc(desc) }
+
+// agent 满足 turn.Run 所需的驱动形状；断言放在这里，因为只有门面同时看见二者。
+var _ turn.Driver = (*Agent)(nil)

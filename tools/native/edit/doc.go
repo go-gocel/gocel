@@ -1,19 +1,19 @@
-// Package edit provides the surgical file-editing tool: exact string
-// replacement (single or batch), CRLF fallback, and read-before-edit version
-// guarding.
+// Package edit 是内置的 edit 工具。
 //
-// Reference: pi's built-in edit (core/tools/edit.js) is the parity baseline
-// for the batch contract — edits[] matched against the original content,
-// uniqueness and non-overlap required, and line-ending normalization so a
-// model that emits "\n" can still edit a CRLF file. gocel keeps what pi does
-// not have: the version fingerprint (expect_version), replace_all, the
-// single-edit form, and an atomic write.
+// # 它是什么
 //
-// 包 edit 提供外科式文件编辑工具：精确字符串替换（单个或批量）、CRLF 回退，
-// 以及 read-before-edit 版本守卫。
+// 对工作区内的文件做精确字符串替换：旧文本必须唯一匹配，否则拒绝修改。
 //
-// 参考：pi 的内置 edit（core/tools/edit.js）是批量契约的对照基线——edits[] 匹配
-// 原始内容、要求唯一且不重叠、行尾归一使只输出 "\n" 的模型也能编辑 CRLF 文件。
-// gocel 保留 pi 没有的能力：版本指纹（expect_version）、replace_all、单编辑
-// 形式与原子写。
+// # 在项目中的位置
+//
+// tools/native 的子包（一个工具一个包）。依赖 tools、tools/callable、workspace/pathspec、
+// tools/utils 等叶子。
+//
+// # 开放的 API
+//
+//	Tools() []tools.Callable   本包提供的工具
+//
+// # 怎么用
+//
+// 经 bundle.DefaultTools() 随默认工具箱装入；或 agent.With(extension.NewExtension("x", edit.Tools(), nil))。
 package edit

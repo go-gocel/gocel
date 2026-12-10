@@ -1,7 +1,19 @@
-// Package grep implements the grep tool: recursive regex content search with
-// invert/word/whole-line matching, only-matching output, counts, context
-// lines, byte offsets, glob/type filters and .gitignore-aware traversal.
+// Package grep 是内置的 grep 工具。
 //
-// 包 grep 实现 grep 工具：递归正则内容搜索，支持反转/整词/整行匹配、仅匹配输出、
-// 计数、上下文行、字节偏移、glob/类型过滤与 .gitignore 感知遍历。
+// # 它是什么
+//
+// 在工作区内按正则搜索内容，支持流式进度与按轮次缓存。
+//
+// # 在项目中的位置
+//
+// tools/native 的子包（一个工具一个包）。依赖 tools、tools/callable、workspace/pathspec、
+// tools/utils 等叶子。
+//
+// # 开放的 API
+//
+//	Tools() []tools.Callable   本包提供的工具
+//
+// # 怎么用
+//
+// 经 bundle.DefaultTools() 随默认工具箱装入；或 agent.With(extension.NewExtension("x", grep.Tools(), nil))。
 package grep

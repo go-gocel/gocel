@@ -1,12 +1,3 @@
-// Package ports is the contract between the loop and the execution layer:
-// what the ReAct loop may ask of the machinery that calls models and runs
-// tools. The loop (loop/react) consumes it; the executor (loop/exec)
-// implements it; the assembler injects one into the other. It sits below both
-// so neither has to import the other.
-//
-// Package ports 是循环与执行层之间的契约：ReAct 循环可以向"调模型、跑工具"的机制
-// 索取什么。loop/react 消费它，loop/exec 实现它，装配者把后者注入前者。它位于二者
-// 之下，使二者互不 import。
 package ports
 
 import (
