@@ -6,7 +6,6 @@ import (
 	"time"
 )
 
-
 // Send injects one input (lossless). Control inputs (Broadcast, or any input
 // carrying ReplyTo) fan out immediately to Inbound subscribers; steering
 // inputs go to the queue and block while it is full. ReplyTo is a correlation
