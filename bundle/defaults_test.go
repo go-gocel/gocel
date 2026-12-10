@@ -1,4 +1,4 @@
-package gocel
+package bundle
 
 import (
 	"testing"

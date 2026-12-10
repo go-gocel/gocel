@@ -1,4 +1,4 @@
-package gocel
+package agent
 
 import (
 	"github.com/go-gocel/gocel/contract"
