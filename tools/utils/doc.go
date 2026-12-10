@@ -1,4 +1,3 @@
-package utils
 // atomic file writes, file permissions, binary/text detection, glob matching,
 // workspace path resolution, .gitignore matching and version checks.
 //
@@ -33,4 +32,4 @@ package utils
 // ResolvePath 已移入 ext。
 //
 // 状态：已实现。已自退役的 utils 包迁入；本包现为叶子，工具辅助不再耦合内核。
-package util
+package utils

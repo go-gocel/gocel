@@ -1,6 +1,6 @@
-package utils
+//go:build !windows
 
-package util
+package utils
 
 import "os/exec"
 
