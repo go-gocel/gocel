@@ -2,8 +2,6 @@ package input
 
 import (
 	"context"
-
-	"github.com/go-gocel/gocel/channel"
 )
 
 // InProcessResolver is the default human-in-the-loop strategy of a run: it
@@ -47,20 +45,8 @@ func (inProcessResolver) ResolveInput(ctx context.Context, runCtx Run, req Pendi
 	if err != nil {
 		return Inbound{}, err
 	}
-	return inboundPayload(in)
-}
-
-// inboundPayload unwraps the channel item back into the run's own input
-// vocabulary. The channel never inspects Payload; this is the one place that
-// knows the injector wrote an Inbound into it. An item carrying anything else
-// cannot answer a pending request, so it fails closed.
-//
-// inboundPayload 把通道 item 解回运行自己的输入词汇。通道从不解释 Payload；这里是
-// 唯一知道注入方写入的是 Inbound 的地方。携带其他值无法回答待决请求，故 fail-closed。
-func inboundPayload(in channel.Inbound) (Inbound, error) {
-	v, ok := in.Payload.(Inbound)
-	if !ok {
-		return Inbound{}, ErrInputUnavailable
+	if v, ok := Unwrap(in); ok {
+		return v, nil
 	}
-	return v, nil
+	return Inbound{}, ErrInputUnavailable
 }

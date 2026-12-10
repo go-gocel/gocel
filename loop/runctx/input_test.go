@@ -48,11 +48,11 @@ func TestRequestInputRecordsPendingAndFlipsPhase(t *testing.T) {
 			}
 			_, pending := st.Get(input.PendingInputStateKey(fr.RequestID))
 			seen <- observed{phase: env.Phase(), pending: pending, requestID: fr.RequestID}
-			_ = ch.Send(context.Background(), channel.Inbound{ReplyTo: fr.RequestID, Payload: input.Inbound{
+			_ = ch.Send(context.Background(), input.Wrap(input.Inbound{
 				ReplyTo: fr.RequestID,
 				Kind:    input.InboundApproval,
 				Content: "approve",
-			}})
+			}))
 			return
 		}
 	}()
@@ -114,7 +114,7 @@ func TestRequestInputExposesPendingOnContext(t *testing.T) {
 				t.Errorf("Pending() must report the request while the run awaits input")
 			}
 			close(released)
-			_ = ch.Send(context.Background(), channel.Inbound{ReplyTo: fr.RequestID, Payload: input.Inbound{ReplyTo: fr.RequestID, Kind: input.InboundApproval, Content: "approve"}})
+			_ = ch.Send(context.Background(), input.Wrap(input.Inbound{ReplyTo: fr.RequestID, Kind: input.InboundApproval, Content: "approve"}))
 			return
 		}
 	}()

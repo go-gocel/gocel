@@ -367,7 +367,7 @@ func (c *conn) replyElicitation(rpc *rpcClient, msg inbound) {
 		c.replyResult(rpc, msg, map[string]any{"action": "cancel"})
 		return
 	}
-	reply, ok := in.Payload.(input.Inbound)
+	reply, ok := input.Unwrap(in)
 	if !ok {
 		c.replyResult(rpc, msg, map[string]any{"action": "cancel"})
 		return

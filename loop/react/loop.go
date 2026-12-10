@@ -159,7 +159,9 @@ func (s *React) runOneStep(
 
 	// Step-boundary safe point: consume steering inputs injected on the
 	// channel. Model/tool calls in flight are never split.
-	applySteering(ctx, runCtx, conv, &cur.produced)
+	if err := applySteering(ctx, runCtx, conv, &cur.produced); err != nil {
+		return ctx, runResult(cur.produced, cur.usage, session.TerminateError, err), true
+	}
 
 	// Apply the window policy, then build the bounded context. Context
 	// returns an isolated copy, so an interceptor rewriting the model call

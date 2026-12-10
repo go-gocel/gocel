@@ -3,6 +3,7 @@ package input
 import (
 	"time"
 
+	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/model"
 )
 
@@ -44,4 +45,27 @@ type Inbound struct {
 	Parts []model.ContentPart `json:"parts,omitempty"`
 	Meta  map[string]any      `json:"meta,omitempty"`
 	At    time.Time           `json:"at"`
+}
+
+// Wrap puts an Inbound into the envelope the channel carries and sets the
+// routing fields the channel reads: the channel routes on its own ReplyTo (a
+// reply fans out to waiting subscribers) and stamps At. It is the only way an
+// injector should build an envelope, so the two levels of ReplyTo can never
+// disagree.
+//
+// Wrap 把一个 Inbound 放进通道承载的信封，并填好通道读取的路由字段：通道按它自己的
+// ReplyTo 路由（应答扇出给等待者）、盖 At。注入方只应用它构造信封，使两级 ReplyTo
+// 永远不会不一致。
+func Wrap(in Inbound) channel.Inbound {
+	return channel.Inbound{ReplyTo: in.ReplyTo, Broadcast: in.Kind != InboundMessage, Payload: in}
+}
+
+// Unwrap takes the Inbound back out of an envelope. False means the injector
+// did not use Wrap: a programming error the caller must surface, never skip.
+//
+// Unwrap 从信封里取回 Inbound。false 表示注入方没有用 Wrap：这是调用方必须显式处理
+// 的编程错误，绝不能跳过。
+func Unwrap(ev channel.Inbound) (Inbound, bool) {
+	in, ok := ev.Payload.(Inbound)
+	return in, ok
 }

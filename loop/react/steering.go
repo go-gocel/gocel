@@ -2,25 +2,36 @@ package react
 
 import (
 	"context"
+	"fmt"
 	inputpkg "github.com/go-gocel/gocel/input"
 	"github.com/go-gocel/gocel/loop/conversation"
 	"github.com/go-gocel/gocel/loop/runctx"
 	"github.com/go-gocel/gocel/model"
 )
 
-func applySteering(ctx context.Context, runCtx runctx.RunContext, conv conversation.Conversation, produced *[]*model.Message) {
+// applySteering consumes the steering inputs queued on the channel at the
+// step boundary. An envelope that does not carry an input.Inbound is a
+// programming error on the injector's side (it did not use input.Wrap): the
+// run ends with that error rather than continuing with an input silently
+// missing.
+//
+// applySteering 在步骤边界消费通道上排队的转向输入。不携带 input.Inbound 的信封是
+// 注入方的编程错误（没有用 input.Wrap）：运行以该错误结束，而不是带着悄悄丢失的
+// 输入继续。
+func applySteering(ctx context.Context, runCtx runctx.RunContext, conv conversation.Conversation, produced *[]*model.Message) error {
 	if runCtx == nil || runCtx.Channel() == nil {
-		return
+		return nil
 	}
 	for _, raw := range runCtx.Channel().Drain() {
-		in, ok := raw.Payload.(inputpkg.Inbound)
+		in, ok := inputpkg.Unwrap(raw)
 		if !ok {
-			continue
+			return fmt.Errorf("steering input %d: envelope carries %T, not input.Inbound (inject with input.Wrap)", raw.At.UnixNano(), raw.Payload)
 		}
 		msg := inboundMessage(in)
 		conv.Append(msg)
 		*produced = append(*produced, msg)
 	}
+	return nil
 }
 
 // inboundMessage builds a user message from one steering input, carrying
