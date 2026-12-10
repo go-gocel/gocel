@@ -2,11 +2,12 @@ package session
 
 import (
 	"errors"
+	"github.com/go-gocel/gocel/model"
 	"time"
 )
 
 // ErrSessionNotFound reports a record the store does not hold.
-var ErrSessionNotFound = errors.New("protocol: session not found")
+var ErrSessionNotFound = errors.New("session: not found")
 
 // SessionRecord is what a store needs to know about a persisted conversation:
 // the key it is filed under and the timestamps a listing orders and ages by.
@@ -29,11 +30,11 @@ type SessionStore[T SessionRecord] interface {
 // checkpoint that explains a trimmed context, and the timestamps a store
 // orders by.
 type SessionContent struct {
-	ID         string      `json:"id"`
-	Messages   []*Message  `json:"messages"`
-	Compaction *Compaction `json:"compaction,omitempty"`
-	CreatedAt  time.Time   `json:"created_at"`
-	UpdatedAt  time.Time   `json:"updated_at"`
+	ID         string           `json:"id"`
+	Messages   []*model.Message `json:"messages"`
+	Compaction *Compaction      `json:"compaction,omitempty"`
+	CreatedAt  time.Time        `json:"created_at"`
+	UpdatedAt  time.Time        `json:"updated_at"`
 }
 
 var _ SessionRecord = SessionContent{}
@@ -52,3 +53,15 @@ func NewSessionContent() *SessionContent {
 // Touch stamps UpdatedAt with the current time.
 func (c *SessionContent) Touch() { c.UpdatedAt = time.Now().UTC() }
 
+// Compaction is a durable checkpoint that stands in for the rounds it
+// replaced: what was summarized, from which round on the messages are kept
+// verbatim, and how large the context was before. It is session state — a
+// session records what was compacted away — and window is what produces it.
+//
+// Compaction 是替代被替换轮次的持久检查点：摘要了什么、从哪一轮起原样保留、压缩前
+// 上下文有多大。它是会话状态——会话记录被压缩掉的东西——由 window 生成。
+type Compaction struct {
+	Summary      string `json:"summary"`
+	FirstKept    int    `json:"first_kept"`
+	TokensBefore int    `json:"tokens_before,omitempty"`
+}

@@ -2,17 +2,15 @@ package session
 
 import (
 	"errors"
+	"github.com/go-gocel/gocel/model"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/go-gocel/gocel/session"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 func TestOpenRejectsEmptyDir(t *testing.T) {
-	if _, err := session.Open[protocol.SessionContent]("  "); err == nil {
+	if _, err := Open[SessionContent]("  "); err == nil {
 		t.Fatal("want error for an empty directory, got nil")
 	}
 }
@@ -22,14 +20,14 @@ func TestOpenRejectsEmptyDir(t *testing.T) {
 //
 // TestSaveLoadRoundTrip 证明对话完整往返：轨迹、检查点与时间戳。
 func TestSaveLoadRoundTrip(t *testing.T) {
-	store := open[protocol.SessionContent](t)
+	store := open[SessionContent](t)
 
-	rec := protocol.NewSessionContent()
-	rec.Messages = []*protocol.Message{
-		protocol.NewUserMessage("hello"),
-		protocol.NewAssistantMessage("hi"),
+	rec := NewSessionContent()
+	rec.Messages = []*model.Message{
+		model.NewUserMessage("hello"),
+		model.NewAssistantMessage("hi"),
 	}
-	rec.Compaction = &protocol.Compaction{Summary: "earlier rounds", FirstKept: 1}
+	rec.Compaction = &Compaction{Summary: "earlier rounds", FirstKept: 1}
 	if err := store.Save(rec); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -53,14 +51,14 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 //
 // TestListIsNewestFirst 验证选择器所依赖的列表顺序。
 func TestListIsNewestFirst(t *testing.T) {
-	store := open[protocol.SessionContent](t)
+	store := open[SessionContent](t)
 
-	older := protocol.NewSessionContent()
+	older := NewSessionContent()
 	older.UpdatedAt = time.Now().Add(-time.Hour)
-	newer := protocol.NewSessionContent()
+	newer := NewSessionContent()
 	newer.UpdatedAt = time.Now()
 
-	for _, rec := range []*protocol.SessionContent{older, newer} {
+	for _, rec := range []*SessionContent{older, newer} {
 		if err := store.Save(rec); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
@@ -79,15 +77,15 @@ func TestListIsNewestFirst(t *testing.T) {
 }
 
 func TestLoadMissingReportsNotFound(t *testing.T) {
-	store := open[protocol.SessionContent](t)
-	if _, err := store.Load("nope"); !errors.Is(err, protocol.ErrSessionNotFound) {
+	store := open[SessionContent](t)
+	if _, err := store.Load("nope"); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("want ErrNotFound, got %v", err)
 	}
 }
 
 func TestDeleteReportsExistence(t *testing.T) {
-	store := open[protocol.SessionContent](t)
-	rec := protocol.NewSessionContent()
+	store := open[SessionContent](t)
+	rec := NewSessionContent()
 	if err := store.Save(rec); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -96,7 +94,7 @@ func TestDeleteReportsExistence(t *testing.T) {
 	if err != nil || !deleted {
 		t.Fatalf("Delete: deleted=%v err=%v", deleted, err)
 	}
-	if _, err := store.Load(rec.ID); !errors.Is(err, protocol.ErrSessionNotFound) {
+	if _, err := store.Load(rec.ID); !errors.Is(err, ErrSessionNotFound) {
 		t.Errorf("Load after delete: want ErrNotFound, got %v", err)
 	}
 	deleted, err = store.Delete(rec.ID)
@@ -113,13 +111,13 @@ func TestDeleteReportsExistence(t *testing.T) {
 // 目录之内、用同一 id 仍能找到，且没有别的东西出现。
 func TestHostileIDStaysInsideTheStore(t *testing.T) {
 	dir := t.TempDir()
-	store, err := session.Open[protocol.SessionContent](dir)
+	store, err := Open[SessionContent](dir)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 
 	for _, bad := range []string{"..", "../evil", "a/b", `a\b`} {
-		rec := protocol.NewSessionContent()
+		rec := NewSessionContent()
 		rec.ID = bad
 		if err := store.Save(rec); err != nil {
 			t.Fatalf("Save(%q): %v", bad, err)
@@ -154,11 +152,11 @@ func TestHostileIDStaysInsideTheStore(t *testing.T) {
 // TestListSkipsUnparseableFile 证明一个损坏文档不会遮蔽 store 其余部分。
 func TestListSkipsUnparseableFile(t *testing.T) {
 	dir := t.TempDir()
-	store, err := session.Open[protocol.SessionContent](dir)
+	store, err := Open[SessionContent](dir)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	rec := protocol.NewSessionContent()
+	rec := NewSessionContent()
 	if err := store.Save(rec); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -176,8 +174,8 @@ func TestListSkipsUnparseableFile(t *testing.T) {
 }
 
 func TestSaveRejectsRecordWithoutID(t *testing.T) {
-	store := open[protocol.SessionContent](t)
-	rec := protocol.NewSessionContent()
+	store := open[SessionContent](t)
+	rec := NewSessionContent()
 	rec.ID = " "
 	if err := store.Save(rec); err == nil {
 		t.Fatal("want error for a record with no id, got nil")
@@ -191,7 +189,7 @@ func TestSaveRejectsRecordWithoutID(t *testing.T) {
 // note 是宿主记录：嵌入规范对话并加一个自有事实。它能编译，是因为 Content 的访问器被
 // 提升——这正是端口之所以窄的全部意义。
 type note struct {
-	protocol.SessionContent
+	SessionContent
 	Owner string `json:"owner"`
 }
 
@@ -202,8 +200,8 @@ type note struct {
 func TestAHostRecordRoundTrips(t *testing.T) {
 	store := open[note](t)
 
-	rec := note{SessionContent: *protocol.NewSessionContent(), Owner: "alice"}
-	rec.Messages = []*protocol.Message{protocol.NewUserMessage("hi")}
+	rec := note{SessionContent: *NewSessionContent(), Owner: "alice"}
+	rec.Messages = []*model.Message{model.NewUserMessage("hi")}
 	if err := store.Save(&rec); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -223,9 +221,9 @@ func TestAHostRecordRoundTrips(t *testing.T) {
 // open builds a store over a fresh directory.
 //
 // open 在一个全新目录上构建 store。
-func open[T protocol.SessionRecord](t *testing.T) *session.Store[T] {
+func open[T SessionRecord](t *testing.T) *Store[T] {
 	t.Helper()
-	store, err := session.Open[T](t.TempDir())
+	store, err := Open[T](t.TempDir())
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}

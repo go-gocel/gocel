@@ -10,21 +10,19 @@ import (
 	"sort"
 	"strings"
 	"sync"
-
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // Store is a directory of session documents. One mutex serializes every
 // read-modify-write, so concurrent connections never corrupt a file.
 //
 // T is the record a host persists; it carries whatever facts that host needs
-// and satisfies protocol.SessionRecord so the store can key and order it.
+// and satisfies SessionRecord so the store can key and order it.
 //
 // Store 是会话文档的目录。单个互斥锁串行化每次读-改-写，使并发连接绝不破坏文件。
 //
-// T 是宿主所持久化的记录；它携带该宿主所需的任何事实，并满足 protocol.SessionRecord，使
+// T 是宿主所持久化的记录；它携带该宿主所需的任何事实，并满足 SessionRecord，使
 // store 能为它定键与排序。
-type Store[T protocol.SessionRecord] struct {
+type Store[T SessionRecord] struct {
 	dir string
 	mu  sync.Mutex
 }
@@ -33,7 +31,7 @@ type Store[T protocol.SessionRecord] struct {
 // configuration error, never a silent default.
 //
 // Open 返回以 dir 为根的 store，必要时创建。空 dir 是配置错误，绝不静默取默认。
-func Open[T protocol.SessionRecord](dir string) (*Store[T], error) {
+func Open[T SessionRecord](dir string) (*Store[T], error) {
 	if strings.TrimSpace(dir) == "" {
 		return nil, errors.New("sessionfs: store directory must not be empty")
 	}
@@ -48,9 +46,9 @@ func Open[T protocol.SessionRecord](dir string) (*Store[T], error) {
 // Dir 返回 store 的根目录。
 func (s *Store[T]) Dir() string { return s.dir }
 
-// Load returns the record filed under id, or protocol.ErrSessionNotFound.
+// Load returns the record filed under id, or ErrSessionNotFound.
 //
-// Load 返回以 id 归档的记录，或 protocol.ErrSessionNotFound。
+// Load 返回以 id 归档的记录，或 ErrSessionNotFound。
 func (s *Store[T]) Load(id string) (*T, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -58,7 +56,7 @@ func (s *Store[T]) Load(id string) (*T, error) {
 	b, err := os.ReadFile(s.path(id))
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, protocol.ErrSessionNotFound
+			return nil, ErrSessionNotFound
 		}
 		return nil, fmt.Errorf("sessionfs: read %s: %w", id, err)
 	}

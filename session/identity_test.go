@@ -1,6 +1,9 @@
 package session
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestSessionID(t *testing.T) {
 	id1 := SessionID()

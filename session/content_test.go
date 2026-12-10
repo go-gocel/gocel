@@ -1,14 +1,13 @@
 package session
 
 import (
+	"github.com/go-gocel/gocel/model"
 	"testing"
 	"time"
-
-	"github.com/go-gocel/gocel/protocol"
 )
 
 func TestNewSessionContentStampsIdentityAndTimes(t *testing.T) {
-	c := protocol.NewSessionContent()
+	c := NewSessionContent()
 	if c.ID == "" {
 		t.Fatal("NewSessionContent: empty id")
 	}
@@ -21,7 +20,7 @@ func TestNewSessionContentStampsIdentityAndTimes(t *testing.T) {
 }
 
 func TestTouchMovesOnlyUpdatedAt(t *testing.T) {
-	c := protocol.NewSessionContent()
+	c := NewSessionContent()
 	created := c.CreatedAt
 	c.UpdatedAt = created.Add(-time.Hour)
 
@@ -36,10 +35,10 @@ func TestTouchMovesOnlyUpdatedAt(t *testing.T) {
 }
 
 func TestSessionContentSatisfiesSessionRecord(t *testing.T) {
-	var rec protocol.SessionRecord = protocol.SessionContent{
+	var rec SessionRecord = SessionContent{
 		ID:         "s1",
-		Messages:   []*protocol.Message{protocol.NewUserMessage("hi")},
-		Compaction: &protocol.Compaction{Summary: "earlier", FirstKept: 1},
+		Messages:   []*model.Message{model.NewUserMessage("hi")},
+		Compaction: &Compaction{Summary: "earlier", FirstKept: 1},
 	}
 	if rec.SessionID() != "s1" {
 		t.Errorf("SessionID: want s1, got %q", rec.SessionID())

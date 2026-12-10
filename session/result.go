@@ -1,6 +1,10 @@
 package session
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/go-gocel/gocel/model"
+)
 
 // TerminateReason explains why an agent execution ended. The engine sets it;
 // consumers use it to distinguish success from budget/cancellation outcomes.
@@ -97,10 +101,10 @@ type Result struct {
 	// 它不是整段会话——会话是由 session 拥有的持久状态，不随每个结果携带。由于
 	// 轨迹已含本轮输入，故绝不可回放进连续会话的 AgentInput.Messages：输入会被再
 	// 追加一次。
-	Messages []*Message
+	Messages []*model.Message
 	// TokenUsage is the total token consumption.
 	// TokenUsage 是总 Token 消耗。
-	TokenUsage *TokenUsage
+	TokenUsage *model.TokenUsage
 	// Reason is the termination reason set by the engine.
 	// Reason 是引擎设置的终止原因。
 	Reason TerminateReason
@@ -127,7 +131,7 @@ func (r *Result) IsFailure() bool {
 // Returns nil if there are no messages.
 //
 // LastMessage 返回对话轨迹的最后一条消息。没有消息时返回 nil。
-func (r *Result) LastMessage() *Message {
+func (r *Result) LastMessage() *model.Message {
 	if r == nil || len(r.Messages) == 0 {
 		return nil
 	}
