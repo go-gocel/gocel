@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/input"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/session"
+	"github.com/go-gocel/gocel/tools"
 	"strings"
 	"time"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // asyncRequestLimit bounds concurrent server-initiated callbacks so a
@@ -123,7 +125,7 @@ func (c *conn) replyResult(rpc *rpcClient, msg inbound, result any) {
 //
 // modelName 从将应答的 sampler 返回服务本次运行的模型，用于 sampling 结果的元数据。
 // 不自报名字的模型返回 "gocel"，而非会误导的空串。
-func modelName(runCtx contract.RunContext) string {
+func modelName(runCtx tools.Run) string {
 	if runCtx != nil {
 		if s := runCtx.Sampler(); s != nil && s.Name() != "" {
 			return s.Name()
@@ -191,12 +193,12 @@ func (c *conn) replySampling(rpc *rpcClient, msg inbound) {
 		c.replyError(rpc, msg, -32603, "gocel: no model runtime for sampling")
 		return
 	}
-	runCtx.Emit(ctx, protocol.StyledOutputFrame(
+	runCtx.Emit(ctx, event.StyledOutputFrame(
 		fmt.Sprintf("mcp %s: sampling request (%d message(s))", c.cfg.Name, len(msgs)),
-		protocol.StyleToolOutput))
-	var opts []protocol.GenOption
+		event.StyleToolOutput))
+	var opts []model.GenOption
 	if req.MaxTokens > 0 {
-		opts = append(opts, protocol.WithMaxTokens(req.MaxTokens))
+		opts = append(opts, model.WithMaxTokens(req.MaxTokens))
 	}
 	out, _, err := sampler.CallModel(ctx, runCtx, msgs, opts...)
 	if err != nil {
@@ -221,10 +223,10 @@ func (c *conn) replySampling(rpc *rpcClient, msg inbound) {
 //
 // samplingMessages 把 MCP sampling 消息转成 gocel 消息，并把可选系统提示前置。
 // 不支持的 role 或非文本内容 fail-closed。
-func samplingMessages(req samplingRequest) ([]*protocol.Message, error) {
-	var msgs []*protocol.Message
+func samplingMessages(req samplingRequest) ([]*model.Message, error) {
+	var msgs []*model.Message
 	if s := strings.TrimSpace(req.SystemPrompt); s != "" {
-		msgs = append(msgs, protocol.NewSystemMessage(s))
+		msgs = append(msgs, model.NewSystemMessage(s))
 	}
 	for _, m := range req.Messages {
 		text, err := samplingText(m.Content)
@@ -233,9 +235,9 @@ func samplingMessages(req samplingRequest) ([]*protocol.Message, error) {
 		}
 		switch m.Role {
 		case "user":
-			msgs = append(msgs, protocol.NewUserMessage(text))
+			msgs = append(msgs, model.NewUserMessage(text))
 		case "assistant":
-			msgs = append(msgs, protocol.NewAssistantMessage(text))
+			msgs = append(msgs, model.NewAssistantMessage(text))
 		default:
 			return nil, fmt.Errorf("unsupported sampling role %q", m.Role)
 		}
@@ -338,15 +340,15 @@ func (c *conn) replyElicitation(rpc *rpcClient, msg inbound) {
 	//
 	// 请求由本地生成的 id 标识并随中断帧携带；人类裁决以 ReplyTo 匹配的输入
 	// 返回。这与 gate 审批所用的无状态关联相同。
-	requestID := protocol.NewInvocationID()
+	requestID := session.NewInvocationID()
 	{
 		meta := map[string]any{"source": "mcp", "server": c.cfg.Name}
 		if len(req.RequestedSchema) > 0 {
 			meta["schema"] = req.RequestedSchema
 		}
-		runCtx.Emit(ctx, &protocol.Frame{
-			Kind:      protocol.FrameMark,
-			Mark:      protocol.MarkInterrupt,
+		runCtx.Emit(ctx, &event.Frame{
+			Kind:      event.FrameMark,
+			Mark:      event.MarkInterrupt,
 			RequestID: requestID,
 			Content:   fmt.Sprintf("mcp %s: %s", c.cfg.Name, req.Message),
 			Meta:      meta,
@@ -365,8 +367,13 @@ func (c *conn) replyElicitation(rpc *rpcClient, msg inbound) {
 		c.replyResult(rpc, msg, map[string]any{"action": "cancel"})
 		return
 	}
+	reply, ok := in.Payload.(input.Inbound)
+	if !ok {
+		c.replyResult(rpc, msg, map[string]any{"action": "cancel"})
+		return
+	}
 	var content map[string]any
-	if err := json.Unmarshal([]byte(strings.TrimSpace(in.Content)), &content); err != nil || content == nil {
+	if err := json.Unmarshal([]byte(strings.TrimSpace(reply.Content)), &content); err != nil || content == nil {
 		// An answer that is not a JSON object cannot satisfy a schema; treat
 		// it as a decline rather than guessing.
 		//

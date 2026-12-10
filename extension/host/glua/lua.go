@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/go-gocel/gocel/tools"
 	"strconv"
 	"sync"
 
 	glua "github.com/yuin/gopher-lua"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/abi"
 	"github.com/go-gocel/gocel/extension/host"
 )
@@ -67,7 +67,7 @@ func (i *Invoker) Close() error { return i.in.close() }
 //
 // Invoke 用解码后的 JSON 参数运行脚本的 `invoke`，并把结果作为字符串返回
 // （非字符串结果会被 JSON 编码）。
-func (i *Invoker) Invoke(ctx context.Context, _ contract.RunContext, argsJSON string) (string, error) {
+func (i *Invoker) Invoke(ctx context.Context, _ tools.Run, argsJSON string) (string, error) {
 	in := i.in
 	in.mu.Lock()
 	defer in.mu.Unlock()
@@ -104,7 +104,7 @@ func (m *Hooks) Close() error { return m.in.close() }
 //
 // OnEvent 用解码为 Lua 表的事件运行脚本的 `on_event`。返回 nil 表示只观测不
 // 改写；返回已编辑的表则写回（写回表见 abi 包）；抛出 Lua error 则阻断操作。
-func (m *Hooks) OnEvent(ctx context.Context, _ contract.RunContext, evt abi.ExtEvent) (abi.ExtEvent, error) {
+func (m *Hooks) OnEvent(ctx context.Context, _ tools.Run, evt abi.ExtEvent) (abi.ExtEvent, error) {
 	in := m.in
 	in.mu.Lock()
 	defer in.mu.Unlock()
@@ -167,12 +167,12 @@ func CompileArtifact(ctx context.Context, src []byte) (host.Artifact, error) {
 }
 
 // Compiler adapts CompileArtifact to the host.CompileFunc signature, so Lua
-// can be registered in a host.Registry under protocol.Host("lua") — the
+// can be registered in a host.Registry under tools.Host("lua") — the
 // single plug-in point the evolve tools consult.
 //
 // Compiler 把 CompileArtifact 适配为 host.CompileFunc 签名，使 Lua 能以
-// protocol.Host("lua") 注册进 host.Registry——evolve 工具唯一的接入点。
-func Compiler(ctx context.Context, _ contract.RunContext, code []byte) (host.Artifact, error) {
+// tools.Host("lua") 注册进 host.Registry——evolve 工具唯一的接入点。
+func Compiler(ctx context.Context, _ tools.Run, code []byte) (host.Artifact, error) {
 	return CompileArtifact(ctx, code)
 }
 

@@ -5,13 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/go-gocel/gocel/tools"
 	"io"
 	"os"
 	"os/exec"
 	"sync"
 	"sync/atomic"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/abi"
 	"github.com/go-gocel/gocel/extension/host"
 )
@@ -85,7 +85,7 @@ var idSeq atomic.Int64
 // Compiler 实现 host.CompileFunc：解码启动描述、启动服务，并返回该描述声明的
 // 位置（工具与/或模块）。声明了未知方法则拒绝——启动描述是契约的一部分，不是
 // 可静默忽略的提示。
-func Compiler(ctx context.Context, _ contract.RunContext, code []byte) (host.Artifact, error) {
+func Compiler(ctx context.Context, _ tools.Run, code []byte) (host.Artifact, error) {
 	var spec launchSpec
 	if err := json.Unmarshal(code, &spec); err != nil {
 		return host.Artifact{}, fmt.Errorf("jsonrpc: decode launch spec: %w", err)
@@ -185,7 +185,7 @@ func (i *invoker) call(ctx context.Context, method string, params any) (json.Raw
 
 // Invoke calls the remote "invoke" method and returns its result string.
 // Invoke 调用远程 "invoke" 方法并返回其结果字符串。
-func (i *invoker) Invoke(ctx context.Context, _ contract.RunContext, argsJSON string) (string, error) {
+func (i *invoker) Invoke(ctx context.Context, _ tools.Run, argsJSON string) (string, error) {
 	raw, err := i.call(ctx, methodInvoke, map[string]string{"args": argsJSON})
 	if err != nil {
 		return "", err
@@ -205,7 +205,7 @@ func (i *invoker) Invoke(ctx context.Context, _ contract.RunContext, argsJSON st
 //
 // OnEvent 调用远程 "on_event" 方法，投递一个生命周期事件。JSON-RPC error
 // （或结果中顶层 "error"）阻断操作；否则返回事件的载荷被写回。
-func (i *invoker) OnEvent(ctx context.Context, _ contract.RunContext, evt abi.ExtEvent) (abi.ExtEvent, error) {
+func (i *invoker) OnEvent(ctx context.Context, _ tools.Run, evt abi.ExtEvent) (abi.ExtEvent, error) {
 	raw, err := i.call(ctx, methodOnEvent, map[string]abi.ExtEvent{"event": evt})
 	if err != nil {
 		return evt, err

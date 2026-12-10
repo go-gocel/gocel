@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/go-gocel/gocel/tools"
 	"sync"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/abi"
 	"github.com/go-gocel/gocel/extension/host"
 	"github.com/tetratelabs/wazero"
@@ -100,7 +100,7 @@ func (i *Invoker) Close() error { return i.in.close() }
 
 // Invoke runs the module's invoke function under the double-buffer ABI.
 // Invoke 按双缓冲 ABI 运行模块的 invoke 函数。
-func (i *Invoker) Invoke(ctx context.Context, _ contract.RunContext, argsJSON string) (string, error) {
+func (i *Invoker) Invoke(ctx context.Context, _ tools.Run, argsJSON string) (string, error) {
 	return i.in.call(ctx, invokeFn, argsJSON)
 }
 
@@ -124,7 +124,7 @@ func (m *Hooks) Close() error { return m.in.close() }
 //
 // OnEvent 把一个生命周期事件投递给模块的 on_event 导出，并返回它回显的事件。
 // 结果中顶层非空的 "error" 阻断操作；否则返回事件的载荷被写回（写回表见 abi 包）。
-func (m *Hooks) OnEvent(ctx context.Context, _ contract.RunContext, evt abi.ExtEvent) (abi.ExtEvent, error) {
+func (m *Hooks) OnEvent(ctx context.Context, _ tools.Run, evt abi.ExtEvent) (abi.ExtEvent, error) {
 	data, err := json.Marshal(evt)
 	if err != nil {
 		return evt, fmt.Errorf("wasm: encode event: %w", err)
@@ -212,11 +212,11 @@ var (
 )
 
 // Compiler adapts CompileArtifact to the host.CompileFunc signature, so wasm
-// can be registered in a host.Registry under protocol.Host("wasm") — the
+// can be registered in a host.Registry under tools.Host("wasm") — the
 // single plug-in point the evolve tools consult.
 //
 // Compiler 把 CompileArtifact 适配为 host.CompileFunc 签名，使 wasm 能以
-// protocol.Host("wasm") 注册进 host.Registry——evolve 工具唯一的接入点。
-func Compiler(ctx context.Context, _ contract.RunContext, code []byte) (host.Artifact, error) {
+// tools.Host("wasm") 注册进 host.Registry——evolve 工具唯一的接入点。
+func Compiler(ctx context.Context, _ tools.Run, code []byte) (host.Artifact, error) {
 	return CompileArtifact(ctx, code)
 }

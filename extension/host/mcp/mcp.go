@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/tools"
 	"strings"
 	"sync"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/abi"
 	"github.com/go-gocel/gocel/extension/host"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // launchSpec is the code blob for this host: how to start the MCP server,
@@ -73,7 +73,7 @@ type launchSpec struct {
 //
 // defaultEffects 是任意 MCP 服务的保守声明：可执行命令并访问网络。启动描述可
 // 收窄或放宽。
-var defaultEffects = []protocol.Effect{protocol.EffectExec, protocol.EffectNetwork}
+var defaultEffects = []admission.Effect{admission.EffectExec, admission.EffectNetwork}
 
 // Compiler implements host.CompileFunc: it starts the server, completes the
 // initialize handshake, reads the tool catalog, and returns one CallableSpec per
@@ -83,7 +83,7 @@ var defaultEffects = []protocol.Effect{protocol.EffectExec, protocol.EffectNetwo
 // Compiler 实现 host.CompileFunc：启动服务、完成 initialize 握手、读取工具
 // 目录，并为每个远程工具返回一个 CallableSpec。声明不出可用工具的服务 fail-closed
 // ——空产物是编程错误，不是合法扩展。
-func Compiler(ctx context.Context, runCtx contract.RunContext, code []byte) (host.Artifact, error) {
+func Compiler(ctx context.Context, runCtx tools.Run, code []byte) (host.Artifact, error) {
 	var spec launchSpec
 	if err := json.Unmarshal(code, &spec); err != nil {
 		return host.Artifact{}, fmt.Errorf("mcp: decode launch spec: %w", err)
@@ -149,7 +149,7 @@ func Compiler(ctx context.Context, runCtx contract.RunContext, code []byte) (hos
 type server struct {
 	conn    *conn
 	name    string
-	effects []protocol.Effect
+	effects []admission.Effect
 
 	mu     sync.Mutex
 	refs   int
@@ -223,7 +223,7 @@ func (s *server) buildTools(remote []remoteCallable) (host.Artifact, error) {
 				Description: rt.Description,
 				Schema:      schema,
 				Effects:     s.effects,
-				Source:      protocol.HostMCP,
+				Source:      tools.HostMCP,
 			},
 			Inv: &toolInvoker{srv: s, remote: rt.Name},
 		})
@@ -289,7 +289,7 @@ type toolInvoker struct {
 // argument blob is a contract violation and fails closed.
 //
 // Invoke 用 JSON 对象参数调用远程工具。非对象参数违反契约，fail-closed。
-func (t *toolInvoker) Invoke(ctx context.Context, runCtx contract.RunContext, argsJSON string) (string, error) {
+func (t *toolInvoker) Invoke(ctx context.Context, runCtx tools.Run, argsJSON string) (string, error) {
 	var args map[string]any
 	if s := strings.TrimSpace(argsJSON); s != "" {
 		if err := json.Unmarshal([]byte(s), &args); err != nil {
@@ -332,7 +332,7 @@ type eventHooks struct {
 //
 // OnEvent 向服务端发送一个生命周期事件。返回空事件表示「已观测，不改写」；
 // 见 abi 包。
-func (e *eventHooks) OnEvent(ctx context.Context, runCtx contract.RunContext, evt abi.ExtEvent) (abi.ExtEvent, error) {
+func (e *eventHooks) OnEvent(ctx context.Context, runCtx tools.Run, evt abi.ExtEvent) (abi.ExtEvent, error) {
 	if err := e.srv.conn.notifyEvent(ctx, runCtx, evt); err != nil {
 		return abi.ExtEvent{}, err
 	}

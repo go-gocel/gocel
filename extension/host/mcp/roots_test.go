@@ -1,10 +1,10 @@
 package mcp
 
 import (
+	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/workspace"
 	"io/fs"
 	"testing"
-
-	"github.com/go-gocel/gocel/contract"
 )
 
 // stubWorkspace is a Workspace that only knows its root.
@@ -12,23 +12,23 @@ import (
 // stubWorkspace 是只知道根的 Workspace。
 type stubWorkspace struct{ root string }
 
-func (w stubWorkspace) Root() string                          { return w.root }
-func (w stubWorkspace) Resolve(p string) (string, error)      { return p, nil }
-func (w stubWorkspace) ExecDir() string                       { return w.root }
-func (w stubWorkspace) Contains(string) bool                  { return true }
-func (w stubWorkspace) Containment() contract.Containment     { return 0 }
-func (w stubWorkspace) ReadFS() fs.FS                         { return nil }
+func (w stubWorkspace) Root() string                       { return w.root }
+func (w stubWorkspace) Resolve(p string) (string, error)   { return p, nil }
+func (w stubWorkspace) ExecDir() string                    { return w.root }
+func (w stubWorkspace) Contains(string) bool               { return true }
+func (w stubWorkspace) Containment() workspace.Containment { return 0 }
+func (w stubWorkspace) ReadFS() fs.FS                      { return nil }
 
 // rootsRunCtx is a RunContext carrying only a workspace.
 //
 // rootsRunCtx 是只携带 workspace 的 RunContext。
 type rootsRunCtx struct {
-	contract.RunContext
-	ws contract.Workspace
+	tools.Run
+	ws workspace.Workspace
 }
 
-func (r *rootsRunCtx) Workspace() contract.Workspace { return r.ws }
-func (*rootsRunCtx) Sampler() contract.Sampler       { return nil }
+func (r *rootsRunCtx) Workspace() workspace.Workspace { return r.ws }
+func (*rootsRunCtx) Sampler() tools.Sampler           { return nil }
 
 // TestRootsFromContext pins every shape that yields no roots: no run, no
 // workspace, a relative root, an empty root. A root the host cannot state as
@@ -47,7 +47,7 @@ func TestRootsFromContext(t *testing.T) {
 		{"empty root", &rootsRunCtx{ws: stubWorkspace{""}}},
 	}
 	for _, c := range cases {
-		var ctx contract.RunContext
+		var ctx tools.Run
 		if c.ctx != nil {
 			ctx = c.ctx
 		}

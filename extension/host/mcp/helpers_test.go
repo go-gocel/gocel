@@ -1,19 +1,42 @@
 package mcp
 
 import (
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/loop"
+	"context"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/workspace"
 )
 
 // Tests build the same mechanisms a session does, through the public
-// contract.Wiring port, so no test reaches into the kernel's internal
+// fake tools.Run; nothing here reaches into the kernel.
 // implementation.
 //
-// 测试经公开的 contract.Wiring 端口构建与会话相同的机制，故没有测试伸入内核的
+// 测试把通道、工作区与 sampler 绑到假的 tools.Run，不伸入内核。
 // 内部实现。
-var wiring contract.Wiring = loop.Assemble{}
+// fakeRun is a tools.Run bound to a channel, a workspace and a sampler: what
+// an MCP host asks of its run.
+//
+// fakeRun 是绑定到通道、工作区与 sampler 的 tools.Run：MCP 宿主向运行索取的全部。
+type fakeRun struct {
+	ch  channel.Channel
+	ws  workspace.Workspace
+	smp tools.Sampler
+}
 
-// newRunContext builds a per-run environment through the public wiring port.
-func newRunContext(spec contract.RunContextSpec) contract.RunContext {
-	return wiring.NewRunContext(spec)
+func (r fakeRun) Invocation() string             { return "inv" }
+func (r fakeRun) RunPath() string                { return "agent" }
+func (r fakeRun) Workspace() workspace.Workspace { return r.ws }
+func (r fakeRun) Emit(_ context.Context, ev *event.Frame) bool {
+	if r.ch == nil {
+		return false
+	}
+	return r.ch.Publish(&channel.Event{Payload: ev})
+}
+func (r fakeRun) Channel() channel.Channel { return r.ch }
+func (r fakeRun) Sampler() tools.Sampler   { return r.smp }
+
+// newRunContext builds the run environment for a test.
+func newRunContext(ch channel.Channel, ws workspace.Workspace, smp tools.Sampler) tools.Run {
+	return fakeRun{ch: ch, ws: ws, smp: smp}
 }

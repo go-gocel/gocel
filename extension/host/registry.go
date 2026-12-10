@@ -3,13 +3,13 @@ package host
 import (
 	"context"
 	"fmt"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/tools"
 	"sort"
 	"strings"
 	"sync"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/abi"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // Artifact is the compiled product of a host: zero or more callable
@@ -90,7 +90,7 @@ type CallableSpec struct {
 // CompileFunc 把宿主的代码块变成 Artifact。宿主拥有「代码」的解释权——
 // wasm 字节、lua 源码、JS 程序、jsonrpc 端点描述——注册表只见到字节进、
 // artifact 出。
-type CompileFunc func(ctx context.Context, runCtx contract.RunContext, code []byte) (Artifact, error)
+type CompileFunc func(ctx context.Context, runCtx tools.Run, code []byte) (Artifact, error)
 
 // HostSpec is everything a host declares about itself when it registers: the
 // tag the caller names it by, the effects it physically provides, and the shape
@@ -115,11 +115,11 @@ type CompileFunc func(ctx context.Context, runCtx contract.RunContext, code []by
 type HostSpec struct {
 	// Tag is the host's name, the value install_extension's source accepts.
 	// Tag 是宿主名，即 install_extension 的 source 接受的值。
-	Tag protocol.Host
+	Tag tools.Host
 	// Provided is the host's physical capability (sandbox), the authoritative
 	// source the kernel admits calls against (D6/E5).
 	// Provided 是宿主的物理能力（沙箱），内核准入所依据的权威来源（D6/E5）。
-	Provided protocol.EffectSet
+	Provided admission.EffectSet
 	// Blob describes what a code blob for this host looks like, in words the
 	// model reads when choosing how to encode an extension.
 	// Blob 用文字描述本宿主的代码块长什么样，供模型在决定如何编码扩展时阅读。
@@ -143,13 +143,13 @@ type hostEntry struct {
 // 安装扩展时唯一的咨询点，也是新宿主唯一的接入点。
 type Registry struct {
 	mu    sync.RWMutex
-	hosts map[protocol.Host]hostEntry
+	hosts map[tools.Host]hostEntry
 }
 
 // NewRegistry returns an empty host registry.
 // NewRegistry 返回空的宿主注册表。
 func NewRegistry() *Registry {
-	return &Registry{hosts: make(map[protocol.Host]hostEntry)}
+	return &Registry{hosts: make(map[tools.Host]hostEntry)}
 }
 
 // Register binds a host's declaration to its compile function. The declaration
@@ -211,7 +211,7 @@ func (r *Registry) Specs() []HostSpec {
 // Compile 解析宿主标签并把代码块编译成 Artifact。未知宿主返回明确错误——
 // 调用方必须已注册该宿主（契约优先）——产物不含任何位置也返回错误：既不可
 // 调用也不观察的扩展是编程错误，不是合法扩展（唯一入口 fail-closed）。
-func (r *Registry) Compile(ctx context.Context, runCtx contract.RunContext, h protocol.Host, code []byte) (Artifact, error) {
+func (r *Registry) Compile(ctx context.Context, runCtx tools.Run, h tools.Host, code []byte) (Artifact, error) {
 	r.mu.RLock()
 	entry, ok := r.hosts[h]
 	r.mu.RUnlock()
@@ -242,7 +242,7 @@ func (r *Registry) Compile(ctx context.Context, runCtx contract.RunContext, h pr
 
 // Has reports whether a host tag is registered.
 // Has 报告某宿主标签是否已注册。
-func (r *Registry) Has(h protocol.Host) bool {
+func (r *Registry) Has(h tools.Host) bool {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	_, ok := r.hosts[h]

@@ -6,6 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/input"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"net"
 	"os"
 	"os/exec"
@@ -15,11 +21,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-gocel/gocel/workspace"
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/abi"
 	"github.com/go-gocel/gocel/extension/host"
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/workspace"
 )
 
 // fakeMCP speaks just enough MCP/JSON-RPC over an in-memory pipe to drive the
@@ -378,7 +382,7 @@ func TestCompilerExpandsCatalog(t *testing.T) {
 	if art.Callables[0].Ext.Schema["type"] != "object" {
 		t.Fatalf("Tools[0].Schema = %v, want the remote input schema", art.Callables[0].Ext.Schema)
 	}
-	if art.Callables[0].Ext.Source != protocol.HostMCP {
+	if art.Callables[0].Ext.Source != tools.HostMCP {
 		t.Fatalf("Tools[0].Source = %q, want mcp", art.Callables[0].Ext.Source)
 	}
 	if art.Callables[1].Ext.Name != "weird_name" {
@@ -397,7 +401,7 @@ func TestCompilerHonorsEffectOverride(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Compiler err = %v", err)
 	}
-	if len(art.Callables[0].Ext.Effects) != 1 || art.Callables[0].Ext.Effects[0] != protocol.EffectRead {
+	if len(art.Callables[0].Ext.Effects) != 1 || art.Callables[0].Ext.Effects[0] != admission.EffectRead {
 		t.Fatalf("Effects = %v, want [read]", art.Callables[0].Ext.Effects)
 	}
 }
@@ -448,22 +452,18 @@ func TestInvokeForwardsProgress(t *testing.T) {
 	}
 	defer func() { _ = art.Callables[0].Inv.(*toolInvoker).Close() }()
 
-	ch := wiring.NewChannel()
-	env := newRunContext(contract.RunContextSpec{
-		SessionID:  "s",
-		Invocation: "inv",
-		RunPath:    "agent",
-		Channel:    ch,
-	})
+	ch := channel.New()
+	env := newRunContext(ch, nil, nil)
 	ctx := context.Background()
 
 	collectCtx, stop := context.WithCancel(context.Background())
-	frameCh := make(chan *protocol.Frame, 64)
+	frameCh := make(chan *event.Frame, 64)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		for fr := range ch.Events(collectCtx) {
-			if fr.Kind == protocol.FrameOutput && fr.Style == protocol.StyleToolOutput {
+		for ev := range ch.Events(collectCtx) {
+			fr, ok := ev.Payload.(*event.Frame)
+			if ok && fr.Kind == event.FrameOutput && fr.Style == event.StyleToolOutput {
 				frameCh <- fr
 			}
 		}
@@ -723,12 +723,7 @@ func TestRootsListServedFromWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := newRunContext(contract.RunContextSpec{
-		SessionID:  "s",
-		Invocation: "inv",
-		RunPath:    "agent",
-		Workspace:  ws,
-	})
+	env := newRunContext(nil, ws, nil)
 	ctx := context.Background()
 
 	art, err := Compiler(ctx, env, []byte(`{"command":"x","roots":true}`))
@@ -809,21 +804,21 @@ func TestRootsListRefusedWithoutOptIn(t *testing.T) {
 type fakeSamplingModel struct {
 	mu    sync.Mutex
 	reply string
-	seen  []*protocol.Message
+	seen  []*model.Message
 }
 
-func (m *fakeSamplingModel) CountTokens(context.Context, []*protocol.Message, ...protocol.GenOption) (int, error) {
+func (m *fakeSamplingModel) CountTokens(context.Context, []*model.Message, ...model.GenOption) (int, error) {
 	return 1, nil
 }
 
-func (m *fakeSamplingModel) Generate(_ context.Context, msgs []*protocol.Message, _ ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error) {
+func (m *fakeSamplingModel) Generate(_ context.Context, msgs []*model.Message, _ ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	m.mu.Lock()
 	m.seen = append(m.seen, msgs...)
 	m.mu.Unlock()
-	return protocol.NewAssistantMessage(m.reply), &protocol.TokenUsage{TotalTokens: 3}, nil
+	return model.NewAssistantMessage(m.reply), &model.TokenUsage{TotalTokens: 3}, nil
 }
 
-func (m *fakeSamplingModel) Stream(context.Context, []*protocol.Message, ...protocol.GenOption) (protocol.StreamReader, error) {
+func (m *fakeSamplingModel) Stream(context.Context, []*model.Message, ...model.GenOption) (model.StreamReader, error) {
 	return nil, errors.New("fakeSamplingModel: Stream not used")
 }
 
@@ -833,16 +828,17 @@ func (m *fakeSamplingModel) Stream(context.Context, []*protocol.Message, ...prot
 //
 // answerElicitation 扮演人类：以给定 JSON 文本应答首个登记的中断，并返回它见到
 // 的帧，使测试能检查其审计载荷。
-func answerElicitation(ch contract.Channel, answer string) <-chan *protocol.Frame {
-	saw := make(chan *protocol.Frame, 1)
+func answerElicitation(ch channel.Channel, answer string) <-chan *event.Frame {
+	saw := make(chan *event.Frame, 1)
 	go func() {
 		for ev := range ch.Events(context.Background()) {
-			if ev.Kind == protocol.FrameMark && ev.Mark == protocol.MarkInterrupt && ev.RequestID != "" {
+			fr, ok := ev.Payload.(*event.Frame)
+			if ok && fr.Kind == event.FrameMark && fr.Mark == event.MarkInterrupt && fr.RequestID != "" {
 				select {
-				case saw <- ev:
+				case saw <- fr:
 				default:
 				}
-				_ = ch.Send(context.Background(), protocol.Inbound{ReplyTo: ev.RequestID, Kind: protocol.InboundApproval, Content: answer})
+				_ = ch.Send(context.Background(), channel.Inbound{ReplyTo: fr.RequestID, Payload: input.Inbound{ReplyTo: fr.RequestID, Kind: input.InboundApproval, Content: answer}})
 				return
 			}
 		}
@@ -861,17 +857,12 @@ func TestSamplingServedByRunModel(t *testing.T) {
 	f.samplingOnList = true
 	useFake(t, f)
 
-	model := &fakeSamplingModel{reply: "sampled text"}
+	m := &fakeSamplingModel{reply: "sampled text"}
 	// A Sampler is a model-call capability; the test model answers through it.
-	sampler := samplerFunc(func(ctx context.Context, _ contract.RunContext, msgs []*protocol.Message, opts ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error) {
-		return model.Generate(ctx, msgs, opts...)
+	sampler := samplerFunc(func(ctx context.Context, _ tools.Run, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
+		return m.Generate(ctx, msgs, opts...)
 	})
-	env := newRunContext(contract.RunContextSpec{
-		SessionID:  "s",
-		Invocation: "inv",
-		RunPath:    "agent",
-		Sampler:    sampler,
-	})
+	env := newRunContext(nil, nil, sampler)
 	ctx := context.Background()
 
 	art, err := Compiler(ctx, env, []byte(`{"command":"x","sampling":true}`))
@@ -910,10 +901,10 @@ func TestSamplingServedByRunModel(t *testing.T) {
 		t.Fatalf("sampling model = %q, want the sampler's model name", payload.Model)
 	}
 
-	model.mu.Lock()
-	seen := append([]*protocol.Message(nil), model.seen...)
-	model.mu.Unlock()
-	if len(seen) != 2 || seen[0].Role != protocol.RoleSystem || seen[0].Content != "be terse" || seen[1].Role != protocol.RoleUser || seen[1].Content != "hello" {
+	m.mu.Lock()
+	seen := append([]*model.Message(nil), m.seen...)
+	m.mu.Unlock()
+	if len(seen) != 2 || seen[0].Role != model.RoleSystem || seen[0].Content != "be terse" || seen[1].Role != model.RoleUser || seen[1].Content != "hello" {
 		t.Fatalf("model saw %+v, want system 'be terse' then user 'hello'", seen)
 	}
 }
@@ -930,13 +921,8 @@ func TestElicitationAsksHumanAndAcceptsJSON(t *testing.T) {
 	f.elicitationOnList = true
 	useFake(t, f)
 
-	ch := wiring.NewChannel()
-	env := newRunContext(contract.RunContextSpec{
-		SessionID:  "s",
-		Invocation: "inv",
-		RunPath:    "agent",
-		Channel:    ch,
-	})
+	ch := channel.New()
+	env := newRunContext(ch, nil, nil)
 	ctx := context.Background()
 
 	saw := answerElicitation(ch, `{"answer":42}`)
@@ -1143,13 +1129,8 @@ func TestElicitationDeclinesNonJSONAnswer(t *testing.T) {
 	f.elicitationOnList = true
 	useFake(t, f)
 
-	ch := wiring.NewChannel()
-	env := newRunContext(contract.RunContextSpec{
-		SessionID:  "s",
-		Invocation: "inv",
-		RunPath:    "agent",
-		Channel:    ch,
-	})
+	ch := channel.New()
+	env := newRunContext(ch, nil, nil)
 	ctx := context.Background()
 	answerElicitation(ch, "yes")
 
@@ -1188,11 +1169,7 @@ func TestElicitationWithoutChannelErrors(t *testing.T) {
 	f.elicitationOnList = true
 	useFake(t, f)
 
-	env := newRunContext(contract.RunContextSpec{
-		SessionID:  "s",
-		Invocation: "inv",
-		RunPath:    "agent",
-	})
+	env := newRunContext(nil, nil, nil)
 	ctx := context.Background()
 
 	art, err := Compiler(ctx, env, []byte(`{"command":"x","elicitation":true}`))
@@ -1255,22 +1232,18 @@ func TestInvokeForwardsServerMessage(t *testing.T) {
 	}
 	defer func() { _ = art.Callables[0].Inv.(*toolInvoker).Close() }()
 
-	ch := wiring.NewChannel()
-	env := newRunContext(contract.RunContextSpec{
-		SessionID:  "s",
-		Invocation: "inv",
-		RunPath:    "agent",
-		Channel:    ch,
-	})
+	ch := channel.New()
+	env := newRunContext(ch, nil, nil)
 	ctx := context.Background()
 
 	collectCtx, stop := context.WithCancel(context.Background())
-	frameCh := make(chan *protocol.Frame, 64)
+	frameCh := make(chan *event.Frame, 64)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		for fr := range ch.Events(collectCtx) {
-			if fr.Kind == protocol.FrameOutput && fr.Style == protocol.StyleToolOutput {
+		for ev := range ch.Events(collectCtx) {
+			fr, ok := ev.Payload.(*event.Frame)
+			if ok && fr.Kind == event.FrameOutput && fr.Style == event.StyleToolOutput {
 				frameCh <- fr
 			}
 		}
@@ -1450,11 +1423,11 @@ func processAlive(pid int) bool {
 	return data[i+2] != 'Z'
 }
 
-// samplerFunc adapts a plain function to contract.Sampler.
-type samplerFunc func(context.Context, contract.RunContext, []*protocol.Message, ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error)
+// samplerFunc adapts a plain function to tools.Sampler.
+type samplerFunc func(context.Context, tools.Run, []*model.Message, ...model.GenOption) (*model.Message, *model.TokenUsage, error)
 
 func (samplerFunc) Name() string { return "test" }
 
-func (f samplerFunc) CallModel(ctx context.Context, runCtx contract.RunContext, msgs []*protocol.Message, opts ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error) {
+func (f samplerFunc) CallModel(ctx context.Context, runCtx tools.Run, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	return f(ctx, runCtx, msgs, opts...)
 }

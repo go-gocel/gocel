@@ -2,10 +2,9 @@ package host
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/tools"
 	"testing"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // TestRegisterRejectsInvalidInput reports invalid registrations as an error.
@@ -18,16 +17,16 @@ import (
 // 来自调用方，故必须校验并返回，而非 panic。同级的 Compile 对未知宿主已返回
 // 错误；同一注册表对非法输入两种答复，会让调用方意外。
 func TestRegisterRejectsInvalidInput(t *testing.T) {
-	valid := func(context.Context, contract.RunContext, []byte) (Artifact, error) { return Artifact{}, nil }
+	valid := func(context.Context, tools.Run, []byte) (Artifact, error) { return Artifact{}, nil }
 	cases := []struct {
 		name string
 		spec HostSpec
 		fn   CompileFunc
 	}{
-		{name: "empty host", spec: HostSpec{Tag: "", Provided: protocol.AllEffects(), Blob: "test blob"}, fn: valid},
-		{name: "nil compile func", spec: HostSpec{Tag: protocol.Host("h"), Provided: protocol.AllEffects(), Blob: "test blob"}, fn: nil},
-		{name: "empty blob description", spec: HostSpec{Tag: protocol.Host("h"), Provided: protocol.AllEffects(), Blob: ""}, fn: valid},
-		{name: "blank blob description", spec: HostSpec{Tag: protocol.Host("h"), Provided: protocol.AllEffects(), Blob: "   "}, fn: valid},
+		{name: "empty host", spec: HostSpec{Tag: "", Provided: admission.AllEffects(), Blob: "test blob"}, fn: valid},
+		{name: "nil compile func", spec: HostSpec{Tag: tools.Host("h"), Provided: admission.AllEffects(), Blob: "test blob"}, fn: nil},
+		{name: "empty blob description", spec: HostSpec{Tag: tools.Host("h"), Provided: admission.AllEffects(), Blob: ""}, fn: valid},
+		{name: "blank blob description", spec: HostSpec{Tag: tools.Host("h"), Provided: admission.AllEffects(), Blob: "   "}, fn: valid},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -50,16 +49,16 @@ func TestRegisterRejectsInvalidInput(t *testing.T) {
 // 后者覆盖语义。
 func TestRegisterAcceptsValidInput(t *testing.T) {
 	r := NewRegistry()
-	first := func(context.Context, contract.RunContext, []byte) (Artifact, error) { return Artifact{}, nil }
-	second := func(context.Context, contract.RunContext, []byte) (Artifact, error) { return Artifact{}, nil }
+	first := func(context.Context, tools.Run, []byte) (Artifact, error) { return Artifact{}, nil }
+	second := func(context.Context, tools.Run, []byte) (Artifact, error) { return Artifact{}, nil }
 
-	if err := r.Register(HostSpec{Tag: protocol.Host("h"), Provided: protocol.AllEffects(), Blob: "first blob"}, first); err != nil {
+	if err := r.Register(HostSpec{Tag: tools.Host("h"), Provided: admission.AllEffects(), Blob: "first blob"}, first); err != nil {
 		t.Fatalf("first register: %v", err)
 	}
-	if err := r.Register(HostSpec{Tag: protocol.Host("h"), Provided: protocol.AllEffects(), Blob: "second blob"}, second); err != nil {
+	if err := r.Register(HostSpec{Tag: tools.Host("h"), Provided: admission.AllEffects(), Blob: "second blob"}, second); err != nil {
 		t.Fatalf("replace register: %v", err)
 	}
-	if !r.Has(protocol.Host("h")) {
+	if !r.Has(tools.Host("h")) {
 		t.Fatal("host h not registered")
 	}
 	// Replacement replaces the whole declaration, not only the compiler: a

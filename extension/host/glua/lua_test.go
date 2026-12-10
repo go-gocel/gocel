@@ -3,12 +3,13 @@ package glua
 import (
 	"context"
 	"encoding/json"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/tools"
 	"strings"
 	"testing"
 
 	"github.com/go-gocel/gocel/extension/abi"
 	"github.com/go-gocel/gocel/extension/host"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 func TestCompileToolOnly(t *testing.T) {
@@ -177,9 +178,9 @@ func TestCompilerPlugsIntoHostRegistry(t *testing.T) {
 	//
 	// 加一个宿主的全部成本，是注册一个 HostSpec 与一个 CompileFunc。
 	reg := host.NewRegistry()
-	reg.Register(host.HostSpec{Tag: protocol.Host("lua"), Provided: protocol.AllEffects(), Blob: "test blob"}, Compiler)
+	reg.Register(host.HostSpec{Tag: tools.Host("lua"), Provided: admission.AllEffects(), Blob: "test blob"}, Compiler)
 
-	art, err := reg.Compile(context.Background(), nil, protocol.Host("lua"), []byte(`function invoke(args) return "hi" end`))
+	art, err := reg.Compile(context.Background(), nil, tools.Host("lua"), []byte(`function invoke(args) return "hi" end`))
 	if err != nil {
 		t.Fatalf("Registry.Compile err = %v", err)
 	}

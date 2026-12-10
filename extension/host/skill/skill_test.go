@@ -3,16 +3,17 @@ package skill
 import (
 	"context"
 	"encoding/json"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/tools"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/go-gocel/gocel/workspace"
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/abi"
-	"github.com/go-gocel/gocel/loop"
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/workspace"
 )
 
 func writeSkill(t *testing.T, root, dirName, name, desc, body string) {
@@ -61,10 +62,10 @@ func TestCompilerExpandsSkills(t *testing.T) {
 	if art.Callables[1].Ext.Description != "Generate PDF reports" {
 		t.Fatalf("description = %q", art.Callables[1].Ext.Description)
 	}
-	if art.Callables[0].Ext.Source != protocol.HostSkill {
+	if art.Callables[0].Ext.Source != tools.HostSkill {
 		t.Fatalf("source = %q, want skill", art.Callables[0].Ext.Source)
 	}
-	if len(art.Callables[0].Ext.Effects) != 1 || art.Callables[0].Ext.Effects[0] != protocol.EffectRead {
+	if len(art.Callables[0].Ext.Effects) != 1 || art.Callables[0].Ext.Effects[0] != admission.EffectRead {
 		t.Fatalf("effects = %v, want [read]", art.Callables[0].Ext.Effects)
 	}
 }
@@ -138,22 +139,22 @@ func TestCompilerSkipsDuplicateNames(t *testing.T) {
 
 var _ abi.ExtInvoker = (*invoker)(nil)
 
-// runCtxWithWorkspace returns a RunContext whose contract.Workspace is rooted at root.
+// runCtxWithWorkspace returns a RunContext whose workspace.Workspace is rooted at root.
 // The compiler needs it to resolve relative skill roots, because a relative path
 // is meaningless without the workspace it is relative to.
 //
-// runCtxWithWorkspace 返回 contract.Workspace 以 root 为根的 RunContext。编译器需要它来
+// runCtxWithWorkspace 返回 workspace.Workspace 以 root 为根的 RunContext。编译器需要它来
 // 解析相对技能根目录：没有所相对的 workspace，相对路径没有意义。
-func runCtxWithWorkspace(t *testing.T, root string) contract.RunContext {
+func runCtxWithWorkspace(t *testing.T, root string) tools.Run {
 	t.Helper()
 	ws, err := workspace.Open(root,
-		
-		workspace.WithContainment(contract.ContainRoot),
+
+		workspace.WithContainment(workspace.ContainRoot),
 	)
 	if err != nil {
 		t.Fatalf("open workspace: %v", err)
 	}
-	return loop.Assemble{}.NewRunContext(contract.RunContextSpec{Workspace: ws})
+	return newRunContext(nil, ws, nil)
 }
 
 // TestCompilerResolvesRootsAgainstWorkspace pins that a relative skill root is
@@ -208,4 +209,19 @@ func TestCompilerRejectsRelativeRootWithoutWorkspace(t *testing.T) {
 	if !strings.Contains(err.Error(), "workspace") {
 		t.Fatalf("err = %v, want it to name the missing workspace", err)
 	}
+}
+
+// fakeRun is a tools.Run bound to a workspace only.
+// fakeRun 是只绑定工作区的 tools.Run。
+type fakeRun struct{ ws workspace.Workspace }
+
+func (r fakeRun) Invocation() string                      { return "inv" }
+func (r fakeRun) RunPath() string                         { return "agent" }
+func (r fakeRun) Workspace() workspace.Workspace          { return r.ws }
+func (r fakeRun) Emit(context.Context, *event.Frame) bool { return false }
+func (r fakeRun) Channel() channel.Channel                { return nil }
+func (r fakeRun) Sampler() tools.Sampler                  { return nil }
+
+func newRunContext(ch channel.Channel, ws workspace.Workspace, smp tools.Sampler) tools.Run {
+	return fakeRun{ws: ws}
 }

@@ -3,29 +3,29 @@ package host
 import (
 	"context"
 	"errors"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/tools"
 	"testing"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/abi"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 type fakeInvoker struct{ tag string }
 
-func (f *fakeInvoker) Invoke(context.Context, contract.RunContext, string) (string, error) {
+func (f *fakeInvoker) Invoke(context.Context, tools.Run, string) (string, error) {
 	return f.tag, nil
 }
 
 func TestRegistryCompileDispatchesByHost(t *testing.T) {
 	r := NewRegistry()
-	r.Register(HostSpec{Tag: protocol.Host("lua"), Provided: protocol.AllEffects(), Blob: "test blob"}, func(_ context.Context, _ contract.RunContext, code []byte) (Artifact, error) {
+	r.Register(HostSpec{Tag: tools.Host("lua"), Provided: admission.AllEffects(), Blob: "test blob"}, func(_ context.Context, _ tools.Run, code []byte) (Artifact, error) {
 		return Artifact{Callables: []CallableSpec{{Inv: &fakeInvoker{tag: "lua:" + string(code)}}}}, nil
 	})
-	r.Register(HostSpec{Tag: protocol.Host("js"), Provided: protocol.AllEffects(), Blob: "test blob"}, func(_ context.Context, _ contract.RunContext, code []byte) (Artifact, error) {
+	r.Register(HostSpec{Tag: tools.Host("js"), Provided: admission.AllEffects(), Blob: "test blob"}, func(_ context.Context, _ tools.Run, code []byte) (Artifact, error) {
 		return Artifact{Callables: []CallableSpec{{Inv: &fakeInvoker{tag: "js:" + string(code)}}}}, nil
 	})
 
-	art, err := r.Compile(context.Background(), nil, protocol.Host("lua"), []byte("x"))
+	art, err := r.Compile(context.Background(), nil, tools.Host("lua"), []byte("x"))
 	if err != nil {
 		t.Fatalf("Compile err = %v", err)
 	}
@@ -37,15 +37,15 @@ func TestRegistryCompileDispatchesByHost(t *testing.T) {
 
 func TestRegistryStampsProvidedOnEveryCallable(t *testing.T) {
 	r := NewRegistry()
-	provided := protocol.NewEffectSet(protocol.EffectRead)
-	r.Register(HostSpec{Tag: protocol.Host("sandbox"), Provided: provided, Blob: "test blob"}, func(context.Context, contract.RunContext, []byte) (Artifact, error) {
+	provided := admission.NewEffectSet(admission.EffectRead)
+	r.Register(HostSpec{Tag: tools.Host("sandbox"), Provided: provided, Blob: "test blob"}, func(context.Context, tools.Run, []byte) (Artifact, error) {
 		return Artifact{Callables: []CallableSpec{
 			{Ext: abi.ExtCallable{Name: "a"}, Inv: &fakeInvoker{tag: "a"}},
 			{Ext: abi.ExtCallable{Name: "b"}, Inv: &fakeInvoker{tag: "b"}},
 		}}, nil
 	})
 
-	art, err := r.Compile(context.Background(), nil, protocol.Host("sandbox"), nil)
+	art, err := r.Compile(context.Background(), nil, tools.Host("sandbox"), nil)
 	if err != nil {
 		t.Fatalf("Compile err = %v", err)
 	}
@@ -58,7 +58,7 @@ func TestRegistryStampsProvidedOnEveryCallable(t *testing.T) {
 
 func TestRegistryCompileUnknownHost(t *testing.T) {
 	r := NewRegistry()
-	_, err := r.Compile(context.Background(), nil, protocol.Host("nope"), nil)
+	_, err := r.Compile(context.Background(), nil, tools.Host("nope"), nil)
 	if err == nil {
 		t.Fatal("Compile must fail for an unregistered host")
 	}
@@ -66,14 +66,14 @@ func TestRegistryCompileUnknownHost(t *testing.T) {
 
 func TestRegistryRegisterOverwrites(t *testing.T) {
 	r := NewRegistry()
-	r.Register(HostSpec{Tag: protocol.Host("h"), Provided: protocol.AllEffects(), Blob: "test blob"}, func(context.Context, contract.RunContext, []byte) (Artifact, error) {
+	r.Register(HostSpec{Tag: tools.Host("h"), Provided: admission.AllEffects(), Blob: "test blob"}, func(context.Context, tools.Run, []byte) (Artifact, error) {
 		return Artifact{Callables: []CallableSpec{{Inv: &fakeInvoker{tag: "v1"}}}}, nil
 	})
-	r.Register(HostSpec{Tag: protocol.Host("h"), Provided: protocol.AllEffects(), Blob: "test blob"}, func(context.Context, contract.RunContext, []byte) (Artifact, error) {
+	r.Register(HostSpec{Tag: tools.Host("h"), Provided: admission.AllEffects(), Blob: "test blob"}, func(context.Context, tools.Run, []byte) (Artifact, error) {
 		return Artifact{Callables: []CallableSpec{{Inv: &fakeInvoker{tag: "v2"}}}}, nil
 	})
 
-	art, err := r.Compile(context.Background(), nil, protocol.Host("h"), nil)
+	art, err := r.Compile(context.Background(), nil, tools.Host("h"), nil)
 	if err != nil {
 		t.Fatalf("Compile err = %v", err)
 	}
@@ -85,13 +85,13 @@ func TestRegistryRegisterOverwrites(t *testing.T) {
 
 func TestRegistryHas(t *testing.T) {
 	r := NewRegistry()
-	if r.Has(protocol.Host("wasm")) {
+	if r.Has(tools.Host("wasm")) {
 		t.Fatal("Has must be false before Register")
 	}
-	r.Register(HostSpec{Tag: protocol.Host("wasm"), Provided: protocol.AllEffects(), Blob: "test blob"}, func(context.Context, contract.RunContext, []byte) (Artifact, error) {
+	r.Register(HostSpec{Tag: tools.Host("wasm"), Provided: admission.AllEffects(), Blob: "test blob"}, func(context.Context, tools.Run, []byte) (Artifact, error) {
 		return Artifact{Callables: []CallableSpec{{Inv: &fakeInvoker{}}}}, nil
 	})
-	if !r.Has(protocol.Host("wasm")) {
+	if !r.Has(tools.Host("wasm")) {
 		t.Fatal("Has must be true after Register")
 	}
 }
@@ -99,10 +99,10 @@ func TestRegistryHas(t *testing.T) {
 func TestRegistryCompilePropagatesError(t *testing.T) {
 	r := NewRegistry()
 	boom := errors.New("compile boom")
-	r.Register(HostSpec{Tag: protocol.Host("h"), Provided: protocol.AllEffects(), Blob: "test blob"}, func(context.Context, contract.RunContext, []byte) (Artifact, error) {
+	r.Register(HostSpec{Tag: tools.Host("h"), Provided: admission.AllEffects(), Blob: "test blob"}, func(context.Context, tools.Run, []byte) (Artifact, error) {
 		return Artifact{}, boom
 	})
-	_, err := r.Compile(context.Background(), nil, protocol.Host("h"), nil)
+	_, err := r.Compile(context.Background(), nil, tools.Host("h"), nil)
 	if !errors.Is(err, boom) {
 		t.Fatalf("Compile err = %v, want boom", err)
 	}
@@ -115,10 +115,10 @@ func TestRegistryCompilePropagatesError(t *testing.T) {
 // fail-closed。
 func TestRegistryCompileRejectsEmptyArtifact(t *testing.T) {
 	r := NewRegistry()
-	r.Register(HostSpec{Tag: protocol.Host("h"), Provided: protocol.AllEffects(), Blob: "test blob"}, func(context.Context, contract.RunContext, []byte) (Artifact, error) {
+	r.Register(HostSpec{Tag: tools.Host("h"), Provided: admission.AllEffects(), Blob: "test blob"}, func(context.Context, tools.Run, []byte) (Artifact, error) {
 		return Artifact{}, nil
 	})
-	_, err := r.Compile(context.Background(), nil, protocol.Host("h"), nil)
+	_, err := r.Compile(context.Background(), nil, tools.Host("h"), nil)
 	if err == nil {
 		t.Fatal("Compile must reject an artifact with no tool or interceptor position")
 	}
@@ -128,13 +128,13 @@ func TestRegistryCompileRejectsEmptyArtifact(t *testing.T) {
 // into many tool positions (the MCP / skill shape).
 func TestRegistryCompileMultiToolArtifact(t *testing.T) {
 	r := NewRegistry()
-	r.Register(HostSpec{Tag: protocol.Host("catalog"), Provided: protocol.AllEffects(), Blob: "test blob"}, func(context.Context, contract.RunContext, []byte) (Artifact, error) {
+	r.Register(HostSpec{Tag: tools.Host("catalog"), Provided: admission.AllEffects(), Blob: "test blob"}, func(context.Context, tools.Run, []byte) (Artifact, error) {
 		return Artifact{Callables: []CallableSpec{
 			{Ext: abi.ExtCallable{Name: "a"}, Inv: &fakeInvoker{tag: "a"}},
 			{Ext: abi.ExtCallable{Name: "b"}, Inv: &fakeInvoker{tag: "b"}},
 		}}, nil
 	})
-	art, err := r.Compile(context.Background(), nil, protocol.Host("catalog"), nil)
+	art, err := r.Compile(context.Background(), nil, tools.Host("catalog"), nil)
 	if err != nil {
 		t.Fatalf("Compile err = %v", err)
 	}
@@ -147,10 +147,10 @@ func TestRegistryCompileMultiToolArtifact(t *testing.T) {
 // executable half fails closed at the single entry point.
 func TestRegistryCompileRejectsNilInvoker(t *testing.T) {
 	r := NewRegistry()
-	r.Register(HostSpec{Tag: protocol.Host("broken"), Provided: protocol.AllEffects(), Blob: "test blob"}, func(context.Context, contract.RunContext, []byte) (Artifact, error) {
+	r.Register(HostSpec{Tag: tools.Host("broken"), Provided: admission.AllEffects(), Blob: "test blob"}, func(context.Context, tools.Run, []byte) (Artifact, error) {
 		return Artifact{Callables: []CallableSpec{{Ext: abi.ExtCallable{Name: "a"}}}}, nil
 	})
-	if _, err := r.Compile(context.Background(), nil, protocol.Host("broken"), nil); err == nil {
+	if _, err := r.Compile(context.Background(), nil, tools.Host("broken"), nil); err == nil {
 		t.Fatal("a tool with no invoker must be rejected")
 	}
 }

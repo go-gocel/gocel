@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/tools"
 	"io"
 	"net/url"
 	"os"
@@ -13,9 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/abi"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // progressTokenSeq supplies unique progress tokens per call. Tokens are
@@ -130,8 +130,8 @@ type conn struct {
 	// ensureLive 跨 initialize RPC 持有 mu（该响应须由读循环投递）。共用 mu
 	// 会死锁。
 	runMu   sync.Mutex
-	runView contract.RunContext
-	sampler contract.Sampler
+	runView tools.Run
+	sampler tools.Sampler
 
 	// roots is the most recent roots snapshot the session exposed, guarded by
 	// runMu (it is captured from the same run contexts as runCtx). It is
@@ -356,7 +356,7 @@ func (c *conn) notifyCatalogChanged() {
 
 // callTool invokes a remote tool and flattens its text content into a string.
 // callTool 调用远程工具并把文本内容展平为字符串。
-func (c *conn) callTool(ctx context.Context, runCtx contract.RunContext, name string, args map[string]any) (string, error) {
+func (c *conn) callTool(ctx context.Context, runCtx tools.Run, name string, args map[string]any) (string, error) {
 	c.setRunContext(runCtx)
 	rpc, err := c.ensureLive(ctx)
 	if err != nil {
@@ -379,7 +379,7 @@ func (c *conn) callTool(ctx context.Context, runCtx contract.RunContext, name st
 	if runCtx != nil {
 		h = func(pn progressNotification) {
 			msg := fmt.Sprintf("mcp %s/%s: progress %.0f%%", c.cfg.Name, name, pn.Progress*100)
-			runCtx.Emit(ctx, protocol.StyledOutputFrame(msg, protocol.StyleToolOutput))
+			runCtx.Emit(ctx, event.StyledOutputFrame(msg, event.StyleToolOutput))
 		}
 	}
 
@@ -425,7 +425,7 @@ const eventMethod = "notifications/gocel/event"
 // notifyEvent 把一个生命周期事件以 JSON-RPC 通知投递给服务端。它是即发即忘：
 // 服务端无法通过通知改写或阻断，故 MCP 模块是观察者。写失败仍返回错误，使死
 // 连接绝不被静默。
-func (c *conn) notifyEvent(ctx context.Context, runCtx contract.RunContext, evt abi.ExtEvent) error {
+func (c *conn) notifyEvent(ctx context.Context, runCtx tools.Run, evt abi.ExtEvent) error {
 	c.setRunContext(runCtx)
 	rpc, err := c.ensureLive(ctx)
 	if err != nil {
@@ -459,7 +459,7 @@ func (c *conn) Close() error {
 // setRunContext 记录用于归属服务端主动流量（日志通知）的运行上下文，并在连接
 // 选择 roots 时派生当前文件系统根。后写者胜；实践中同一连接上的所有调用都
 // 属于同一次运行。
-func (c *conn) setRunContext(runCtx contract.RunContext) {
+func (c *conn) setRunContext(runCtx tools.Run) {
 	if runCtx == nil {
 		return
 	}
@@ -496,7 +496,7 @@ func (c *conn) rootsSnapshot() []mcpRoot {
 // rootsFromContext 从运行的运行时事实派生客户端根：工作区根与工作目录——
 // 告知服务端可寻址的权威位置。非绝对路径被丢弃：file URI 需要绝对路径，
 // 相对根会是谎言。
-func rootsFromContext(runCtx contract.RunContext) []mcpRoot {
+func rootsFromContext(runCtx tools.Run) []mcpRoot {
 	if runCtx == nil {
 		return nil
 	}
@@ -531,7 +531,7 @@ func fileURI(path string) string {
 // none was seen.
 //
 // runContext 返回已记录的运行视图与配套采样器；未见过时为 nil。
-func (c *conn) runContext() (contract.RunContext, contract.Sampler) {
+func (c *conn) runContext() (tools.Run, tools.Sampler) {
 	c.runMu.Lock()
 	defer c.runMu.Unlock()
 	return c.runView, c.sampler
@@ -550,7 +550,7 @@ func (c *conn) handleServerMessage(lg serverLog) {
 	if runCtx == nil {
 		return
 	}
-	runCtx.Emit(context.Background(), protocol.StyledOutputFrame(formatServerLog(c.cfg.Name, lg), protocol.StyleToolOutput))
+	runCtx.Emit(context.Background(), event.StyledOutputFrame(formatServerLog(c.cfg.Name, lg), event.StyleToolOutput))
 }
 
 // formatServerLog renders one server log line for the run's event stream.

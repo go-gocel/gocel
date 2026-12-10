@@ -1,6 +1,8 @@
 package host
 
-import "strings"
+import (
+	"strings"
+)
 
 // SanitizeName maps an arbitrary tool name onto the LLM function-name
 // character set [a-zA-Z0-9_-], replacing any other rune with '_'. It is the
