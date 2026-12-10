@@ -13,7 +13,7 @@
 // May depend on: ext/callable, ext/abi, ext/host, ext/lifecycle, ext/set,
 // protocol, runtime.
 //
-// Must not: import internal/*; hold session state of its own; bypass set.Set
+// Must not: import loop/*; hold session state of its own; bypass set.Set
 // to make a callable or interceptor visible.
 //
 // Status: implemented. Moved here from ext/native/evolve; it is no longer a
@@ -32,7 +32,7 @@
 // 允许依赖：ext/callable、ext/abi、ext/host、ext/lifecycle、ext/set、protocol、
 // runtime。
 //
-// 禁止：import internal/*；自持会话状态；绕过 set.Set 使可调用或拦截器可见。
+// 禁止：import loop/*；自持会话状态；绕过 set.Set 使可调用或拦截器可见。
 //
 // 状态：已实现。已自 ext/native/evolve 迁入；它不再是 ext/native 下的业务工具，
 // 而是扩展子树中的元能力。
