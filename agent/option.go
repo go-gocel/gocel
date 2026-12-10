@@ -1,8 +1,11 @@
 package agent
 
 import (
-	"github.com/go-gocel/gocel/contract"
+	"github.com/go-gocel/gocel/admission"
+	extcontract "github.com/go-gocel/gocel/extension/contract"
+	"github.com/go-gocel/gocel/input"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/workspace"
 )
 
 type Option func(*agentConfig)
@@ -19,17 +22,17 @@ func WithModel(m model.ChatModel) Option {
 
 // With installs extensions. When none are given, the general toolset is
 // installed by default.
-func With(exts ...contract.Extension) Option {
+func With(exts ...extcontract.Extension) Option {
 	return func(c *agentConfig) { c.extensions = append(c.extensions, exts...) }
 }
 
 // WithWorkspace sets the filesystem sandbox.
-func WithWorkspace(w contract.Workspace) Option {
+func WithWorkspace(w workspace.Workspace) Option {
 	return func(c *agentConfig) { c.workspace = w }
 }
 
 // WithPolicy sets the effect-permission policy.
-func WithPolicy(p contract.Policy) Option {
+func WithPolicy(p admission.Policy) Option {
 	return func(c *agentConfig) { c.policy = p }
 }
 
@@ -58,7 +61,6 @@ func WithEnvironment(f func() map[string]any) Option {
 }
 
 // WithInputResolver supplies the human-in-the-loop strategy.
-func WithInputResolver(r contract.InputResolver) Option {
+func WithInputResolver(r input.InputResolver) Option {
 	return func(c *agentConfig) { c.inputResolver = r }
 }
-

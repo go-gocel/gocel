@@ -3,12 +3,14 @@ package agent
 import (
 	"context"
 	"errors"
+	"github.com/go-gocel/gocel/admission"
+	extcontract "github.com/go-gocel/gocel/extension/contract"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"sync"
 	"testing"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/loop"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // recordingModel is a ChatModel fake that records the messages each Generate
@@ -16,34 +18,34 @@ import (
 // that answers without requesting tools, so a run ends after a single step.
 type recordingModel struct {
 	mu    sync.Mutex
-	calls [][]*protocol.Message
+	calls [][]*model.Message
 }
 
 func (m *recordingModel) Name() string { return "recording" }
 
-func (m *recordingModel) CountTokens(_ context.Context, _ []*protocol.Message, _ ...protocol.GenOption) (int, error) {
+func (m *recordingModel) CountTokens(_ context.Context, _ []*model.Message, _ ...model.GenOption) (int, error) {
 	return 0, nil
 }
 
-func (m *recordingModel) Generate(_ context.Context, msgs []*protocol.Message, _ ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error) {
+func (m *recordingModel) Generate(_ context.Context, msgs []*model.Message, _ ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	m.mu.Lock()
-	m.calls = append(m.calls, append([]*protocol.Message(nil), msgs...))
+	m.calls = append(m.calls, append([]*model.Message(nil), msgs...))
 	m.mu.Unlock()
-	return protocol.NewAssistantMessage("done"), nil, nil
+	return model.NewAssistantMessage("done"), nil, nil
 }
 
-func (m *recordingModel) Stream(_ context.Context, _ []*protocol.Message, _ ...protocol.GenOption) (protocol.StreamReader, error) {
+func (m *recordingModel) Stream(_ context.Context, _ []*model.Message, _ ...model.GenOption) (model.StreamReader, error) {
 	return nil, errors.New("recordingModel: Stream not expected")
 }
 
-func (m *recordingModel) snapshot() [][]*protocol.Message {
+func (m *recordingModel) snapshot() [][]*model.Message {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return append([][]*protocol.Message(nil), m.calls...)
+	return append([][]*model.Message(nil), m.calls...)
 }
 
 // firstCall returns the messages of the model's first Generate call.
-func (m *recordingModel) firstCall(t *testing.T) []*protocol.Message {
+func (m *recordingModel) firstCall(t *testing.T) []*model.Message {
 	t.Helper()
 	calls := m.snapshot()
 	if len(calls) == 0 {
@@ -52,7 +54,7 @@ func (m *recordingModel) firstCall(t *testing.T) []*protocol.Message {
 	return calls[0]
 }
 
-func mustAgent(t *testing.T, m protocol.ChatModel, opts ...Option) *Agent {
+func mustAgent(t *testing.T, m model.ChatModel, opts ...Option) *Agent {
 	t.Helper()
 	a, err := New(append([]Option{WithModel(m)}, opts...)...)
 	if err != nil {
@@ -80,28 +82,28 @@ func TestAgentCallable_DoesNotClearSystemPrompt(t *testing.T) {
 		t.Fatal("model received no messages")
 	}
 	first := msgs[0]
-	if first.Role != protocol.RoleSystem {
-		t.Fatalf("first message role = %q, want %q; system prompt was cleared", first.Role, protocol.RoleSystem)
+	if first.Role != model.RoleSystem {
+		t.Fatalf("first message role = %q, want %q; system prompt was cleared", first.Role, model.RoleSystem)
 	}
 	if first.Content != "child-charter" {
 		t.Fatalf("first message content = %q, want %q", first.Content, "child-charter")
 	}
 }
 
-// releaseRecordingExtension is a minimal contract.Extension that records how
+// releaseRecordingExtension is a minimal extcontract.Extension that records how
 // many times its Release method is invoked. It is used to assert the Agent's
 // Close teardown releases installed extensions exactly once.
 type releaseRecordingExtension struct {
 	name  string
-	tools []contract.Callable
+	tools []tools.Callable
 
 	mu       sync.Mutex
 	released int
 }
 
-func (e *releaseRecordingExtension) Name() string                   { return e.name }
-func (e *releaseRecordingExtension) Callables() []contract.Callable { return e.tools }
-func (e *releaseRecordingExtension) RegisterHooks(contract.Registrar) func() {
+func (e *releaseRecordingExtension) Name() string                { return e.name }
+func (e *releaseRecordingExtension) Callables() []tools.Callable { return e.tools }
+func (e *releaseRecordingExtension) RegisterHooks(extcontract.Registrar) func() {
 	return nil
 }
 func (e *releaseRecordingExtension) Release() error {
@@ -117,15 +119,15 @@ func (e *releaseRecordingExtension) releaseCount() int {
 	return e.released
 }
 
-// nameCallable is a minimal contract.Callable exposing only a fixed name. It
+// nameCallable is a minimal tools.Callable exposing only a fixed name. It
 // is used to build extensions whose callable names collide.
 type nameCallable struct{ name string }
 
-func (c nameCallable) Name() string            { return c.name }
-func (c nameCallable) Description() string     { return "" }
-func (c nameCallable) Schema() map[string]any  { return nil }
-func (c nameCallable) Meta() protocol.ToolMeta { return protocol.ToolMeta{} }
-func (c nameCallable) Run(context.Context, contract.RunContext, string) (string, error) {
+func (c nameCallable) Name() string           { return c.name }
+func (c nameCallable) Description() string    { return "" }
+func (c nameCallable) Schema() map[string]any { return nil }
+func (c nameCallable) Meta() tools.ToolMeta   { return tools.ToolMeta{} }
+func (c nameCallable) Run(context.Context, tools.Run, string) (string, error) {
 	return "", nil
 }
 
@@ -133,7 +135,7 @@ func (c nameCallable) Run(context.Context, contract.RunContext, string) (string,
 // installed extension once. The pre-refactor New never called ext.Release at
 // all; Close is the seam that finally runs the set's teardown.
 func TestAgentCloseReleasesExtensions(t *testing.T) {
-	ext := &releaseRecordingExtension{name: "rec", tools: []contract.Callable{nameCallable{name: "rec-tool"}}}
+	ext := &releaseRecordingExtension{name: "rec", tools: []tools.Callable{nameCallable{name: "rec-tool"}}}
 	a, err := New(WithModel(&recordingModel{}), With(ext))
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -150,8 +152,8 @@ func TestAgentCloseReleasesExtensions(t *testing.T) {
 // whose callable names collide makes New return an error. This is the pre-
 // existing behaviour preserved by delegating installation to ext.Set.
 func TestAgentNewRejectsCallableNameConflict(t *testing.T) {
-	mk := func(name string) contract.Extension {
-		return contract.NewExtension(name, []contract.Callable{nameCallable{name: "dup"}}, nil)
+	mk := func(name string) extcontract.Extension {
+		return extcontract.NewExtension(name, []tools.Callable{nameCallable{name: "dup"}}, nil)
 	}
 	_, err := New(WithModel(&recordingModel{}), With(mk("one"), mk("two")))
 	if err == nil {
@@ -182,14 +184,14 @@ func TestAgentCallable_DoesNotShareHistoryBetweenCalls(t *testing.T) {
 	}
 	second := calls[1]
 	for _, msg := range second {
-		if msg.Role == protocol.RoleUser && msg.Content == "first" {
+		if msg.Role == model.RoleUser && msg.Content == "first" {
 			t.Fatalf("second call inherited first call's user message; conversation was shared")
 		}
 	}
 	// The second call must still carry its own user message.
 	var sawSecond bool
 	for _, msg := range second {
-		if msg.Role == protocol.RoleUser && msg.Content == "second" {
+		if msg.Role == model.RoleUser && msg.Content == "second" {
 			sawSecond = true
 		}
 	}
@@ -211,8 +213,8 @@ func TestAgentDefaultPolicyAllowsAll(t *testing.T) {
 	a := mustAgent(t, &recordingModel{})
 	runCtx := a.newRunContext(loop.Assemble{})
 	p := runCtx.Policy()
-	for _, e := range []protocol.Effect{protocol.EffectRead, protocol.EffectWrite, protocol.EffectExec} {
-		if d := p.Decide(protocol.Request{Effect: e, Resource: protocol.NoResource{}}); d.Kind != protocol.Allow {
+	for _, e := range []admission.Effect{admission.EffectRead, admission.EffectWrite, admission.EffectExec} {
+		if d := p.Decide(admission.Request{Effect: e, Resource: admission.NoResource{}}); d.Kind != admission.Allow {
 			t.Fatalf("default agent must admit %s: %+v", e, d)
 		}
 	}
@@ -220,13 +222,13 @@ func TestAgentDefaultPolicyAllowsAll(t *testing.T) {
 
 // TestAgentDerivesSamplerFromModel pins that an agent built with only
 // WithModel exposes a working Sampler on its run context. Before, the host
-// had to implement contract.Sampler itself and pass WithSampler — a second
+// had to implement tools.Sampler itself and pass WithSampler — a second
 // copy of the model it had already supplied — or the MCP sampling request
 // was refused. The one model the agent holds is the one in-run collaborators
 // call.
 //
 // TestAgentDerivesSamplerFromModel 固定：只以 WithModel 构建的 agent 在其运行上下文
-// 上暴露可用的 Sampler。此前宿主必须自己实现 contract.Sampler 并传 WithSampler——
+// 上暴露可用的 Sampler。此前宿主必须自己实现 tools.Sampler 并传 WithSampler——
 // 一份已经给出的模型的副本——否则 MCP sampling 请求被拒。agent 持有的唯一模型
 // 就是运行内协作者调用的那个。
 func TestAgentDerivesSamplerFromModel(t *testing.T) {
@@ -237,7 +239,7 @@ func TestAgentDerivesSamplerFromModel(t *testing.T) {
 	if s == nil {
 		t.Fatal("Sampler() = nil for an agent built with only WithModel")
 	}
-	out, _, err := s.CallModel(context.Background(), runCtx, []*protocol.Message{protocol.NewUserMessage("q")})
+	out, _, err := s.CallModel(context.Background(), runCtx, []*model.Message{model.NewUserMessage("q")})
 	if err != nil {
 		t.Fatalf("CallModel: %v", err)
 	}

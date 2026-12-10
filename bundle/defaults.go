@@ -1,9 +1,9 @@
 package bundle
 
 import (
+	"github.com/go-gocel/gocel/tools"
 	"time"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/tools/native/edit"
 	"github.com/go-gocel/gocel/tools/native/find"
 	"github.com/go-gocel/gocel/tools/native/grep"
@@ -26,8 +26,8 @@ const DefaultShellTimeout = 60 * time.Second
 //
 // General 返回通用工具集：read、write、edit、grep、find，以及一个带
 // DefaultShellTimeout 的 shell terminal。顺序稳定，故调用方可据此展示或对比工具清单。
-func DefaultTools() []contract.Callable {
-	var tools []contract.Callable
+func DefaultTools() []tools.Callable {
+	var tools []tools.Callable
 	tools = append(tools, read.Tools()...)
 	tools = append(tools, write.Tools()...)
 	tools = append(tools, edit.Tools()...)

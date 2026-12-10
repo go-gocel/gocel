@@ -11,6 +11,7 @@ import (
 	"github.com/go-gocel/gocel/loop/registry"
 	"github.com/go-gocel/gocel/loop/runctx"
 	"github.com/go-gocel/gocel/loop/state"
+	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
 )
 
@@ -103,4 +104,23 @@ func (Assemble) NewRunContext(spec RunContextSpec) runctx.RunContext {
 		spec.SessionID, spec.Invocation, spec.RunPath,
 		spec.Workspace, spec.State, spec.Channel, spec.Environment, opts...,
 	)
+}
+
+// NewSampler builds the Sampler a run hands to its in-run collaborators (an
+// external host answering a sampling request): the agent's one model, called
+// through the same interceptor chain as every other model call. The registrar
+// must be the collection this assembler's NewHooks produced; a foreign one
+// cannot supply the ordered snapshot the executor reads, so this fails loudly
+// rather than silently skipping interceptors.
+//
+// NewSampler 构建运行交给运行内协作者（应答 sampling 请求的外部宿主）的 Sampler：
+// agent 唯一的模型，经与其他模型调用相同的拦截器链调用。注册器必须是本组装器的
+// NewHooks 产出的集合；外来注册器无法提供执行器读取的有序快照，故此处显式失败，
+// 而不静默跳过拦截器。
+func (Assemble) NewSampler(m model.ChatModel, r extcontract.Registrar) tools.Sampler {
+	h, ok := r.(hooks.HookRegistry)
+	if !ok {
+		panic("loop: Assemble.NewSampler: registrar must be the collection returned by NewHooks")
+	}
+	return exec.NewSampler(m, h)
 }

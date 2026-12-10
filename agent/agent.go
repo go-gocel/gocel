@@ -1,11 +1,18 @@
 package agent
 
 import (
-	"github.com/go-gocel/gocel/extension/contract"
 	"context"
 	"errors"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/bundle"
+	"github.com/go-gocel/gocel/channel"
+	extcontract "github.com/go-gocel/gocel/extension/contract"
+	"github.com/go-gocel/gocel/input"
+	react "github.com/go-gocel/gocel/loop/react"
+	"github.com/go-gocel/gocel/loop/state"
+	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/workspace"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/set"
 	"github.com/go-gocel/gocel/loop"
 	"github.com/go-gocel/gocel/model"
@@ -13,36 +20,35 @@ import (
 
 type Agent struct {
 	name  string
-	model protocol.ChatModel
+	model model.ChatModel
 
-	kernel   contract.Kernel
-	registry contract.Registry
-	hooks    contract.Registrar
-	state    contract.StateManager
-	channel  contract.Channel
+	kernel   react.Kernel
+	registry tools.Registry
+	hooks    extcontract.Registrar
+	state    state.StateManager
+	channel  channel.Channel
 
 	exts *set.Set
 
-	workspace     contract.Workspace
-	policy        contract.Policy
+	workspace     workspace.Workspace
+	policy        admission.Policy
 	systemPrompt  string
 	maxSteps      int
 	environment   func() map[string]any
-	inputResolver contract.InputResolver
+	inputResolver input.InputResolver
 }
 
 type agentConfig struct {
 	name          string
-	model         protocol.ChatModel
-	workspace     contract.Workspace
-	extensions    []contract.Extension
-	policy        contract.Policy
+	model         model.ChatModel
+	workspace     workspace.Workspace
+	extensions    []extcontract.Extension
+	policy        admission.Policy
 	systemPrompt  string
 	maxSteps      int
 	environment   func() map[string]any
-	inputResolver contract.InputResolver
+	inputResolver input.InputResolver
 }
-
 
 func New(opts ...Option) (*Agent, error) {
 	cfg := agentConfig{name: "gocel", maxSteps: 0}
@@ -53,8 +59,8 @@ func New(opts ...Option) (*Agent, error) {
 		return nil, errors.New("gocel: model is required")
 	}
 	if len(cfg.extensions) == 0 {
-		cfg.extensions = []contract.Extension{
-			contract.NewExtension("builtin", DefaultTools(), nil),
+		cfg.extensions = []extcontract.Extension{
+			extcontract.NewExtension("builtin", bundle.DefaultTools(), nil),
 		}
 	}
 

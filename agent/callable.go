@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	extcontract "github.com/go-gocel/gocel/extension/contract"
+	react "github.com/go-gocel/gocel/loop/react"
+	"github.com/go-gocel/gocel/model"
 	"strings"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/tools"
 )
 
@@ -20,23 +22,23 @@ const agentToolDocumentation = "Run this agent on a task and return its final an
 
 var errEmptyAgentMessage = errors.New("gocel: agent tool: empty message")
 
-// Extension returns the agent as a contract.Extension — a native extension
+// Extension returns the agent as a extcontract.Extension — a native extension
 // whose one callable is this agent. It is the top-level export: a host
 // installs one Extension and the model gains the agent as a tool.
-func (a *Agent) Extension() contract.Extension {
-	return contract.NewExtension(a.name, a.Callables(), nil)
+func (a *Agent) Extension() extcontract.Extension {
+	return extcontract.NewExtension(a.name, a.Callables(), nil)
 }
 
 // Callables returns the agent's callable position: one callable that runs a
 // single turn and returns the agent's final answer as text.
-func (a *Agent) Callables() []contract.Callable {
-	return []contract.Callable{&agentCallable{agent: a}}
+func (a *Agent) Callables() []tools.Callable {
+	return []tools.Callable{&agentCallable{agent: a}}
 }
 
 // agentCallable is the Callable view of an Agent.
 type agentCallable struct{ agent *Agent }
 
-var _ contract.Callable = (*agentCallable)(nil)
+var _ tools.Callable = (*agentCallable)(nil)
 
 func (c *agentCallable) Name() string        { return c.agent.name }
 func (c *agentCallable) Description() string { return agentToolDocumentation }
@@ -52,20 +54,20 @@ func (c *agentCallable) Schema() map[string]any {
 		"required": []any{"message"},
 	}
 }
-func (c *agentCallable) Meta() protocol.ToolMeta {
-	return protocol.ToolMeta{
-		Kind:   protocol.ToolKindAgent,
-		Source: protocol.HostGo,
+func (c *agentCallable) Meta() tools.ToolMeta {
+	return tools.ToolMeta{
+		Kind:   tools.ToolKindAgent,
+		Source: tools.HostGo,
 	}
 }
 
-func (c *agentCallable) Run(ctx context.Context, _ contract.RunContext, argsJSON string) (string, error) {
+func (c *agentCallable) Run(ctx context.Context, _ tools.Run, argsJSON string) (string, error) {
 	message, err := decodeAgentArgs(argsJSON)
 	if err != nil {
 		return "", err
 	}
-	res, err := c.agent.RunTurn(ctx, c.agent.NewConversation(), protocol.AgentInput{
-		Messages: []*protocol.Message{protocol.NewUserMessage(message)},
+	res, err := c.agent.RunTurn(ctx, c.agent.NewConversation(), react.AgentInput{
+		Messages: []*model.Message{model.NewUserMessage(message)},
 	})
 	if err != nil {
 		return "", err

@@ -2,6 +2,8 @@ package bundle
 
 import (
 	"fmt"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/tools"
 
 	"github.com/go-gocel/gocel/extension/host"
 	"github.com/go-gocel/gocel/extension/host/glua"
@@ -9,7 +11,6 @@ import (
 	"github.com/go-gocel/gocel/extension/host/mcp"
 	"github.com/go-gocel/gocel/extension/host/skill"
 	"github.com/go-gocel/gocel/extension/host/wasm"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // Registry returns a host registry holding every bundled host.
@@ -29,11 +30,11 @@ func BundledHosts() *host.Registry {
 	// wasm/lua 是真沙箱（无 WASI/OpenLibs）→ 无；jsonrpc 子进程与 mcp 管道不设沙箱，
 	// 故提供全部效应（“全权”），靠 granted 策略来约束——声明显小于此会误拒它们自身的
 	// 保守效应默认（如 MCP 的 exec+network）；skill 只读自己的目录 → read。
-	mustRegister(hosts, protocol.HostWasm, 0, wasmBlob, wasm.Compiler)
-	mustRegister(hosts, protocol.HostLua, 0, luaBlob, glua.Compiler)
-	mustRegister(hosts, protocol.HostJSONRPC, protocol.AllEffects(), jsonrpcBlob, jsonrpc.Compiler)
-	mustRegister(hosts, protocol.HostMCP, protocol.AllEffects(), mcpBlob, mcp.Compiler)
-	mustRegister(hosts, protocol.HostSkill, protocol.NewEffectSet(protocol.EffectRead), skillBlob, skill.Compiler)
+	mustRegister(hosts, tools.HostWasm, 0, wasmBlob, wasm.Compiler)
+	mustRegister(hosts, tools.HostLua, 0, luaBlob, glua.Compiler)
+	mustRegister(hosts, tools.HostJSONRPC, admission.AllEffects(), jsonrpcBlob, jsonrpc.Compiler)
+	mustRegister(hosts, tools.HostMCP, admission.AllEffects(), mcpBlob, mcp.Compiler)
+	mustRegister(hosts, tools.HostSkill, admission.NewEffectSet(admission.EffectRead), skillBlob, skill.Compiler)
 	return hosts
 }
 
@@ -88,7 +89,7 @@ const (
 //
 // mustRegister 注册一个随附宿主。标签与编译器都是包级常量，故被拒绝意味着内部
 // 不变量被破坏，而非调用方输入。
-func mustRegister(hosts *host.Registry, h protocol.Host, provided protocol.EffectSet, blob string, fn host.CompileFunc) {
+func mustRegister(hosts *host.Registry, h tools.Host, provided admission.EffectSet, blob string, fn host.CompileFunc) {
 	if err := hosts.Register(host.HostSpec{Tag: h, Provided: provided, Blob: blob}, fn); err != nil {
 		panic(fmt.Sprintf("bundled: register %q: %v", h, err))
 	}

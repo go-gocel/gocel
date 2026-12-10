@@ -2,11 +2,11 @@ package bundle_test
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/tools"
 	"strings"
 	"testing"
 
 	"github.com/go-gocel/gocel/bundle"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // TestBundledHostsHoldsEveryHost pins the catalogue: dropping one host from
@@ -15,13 +15,13 @@ import (
 // TestBundledHostsHoldsEveryHost 钉住目录：从捆绑中漏掉一个宿主会让它悄悄变成
 // "no compiler registered"。
 func TestBundledHostsHoldsEveryHost(t *testing.T) {
-	hosts := BundledHosts()
-	for _, h := range []protocol.Host{
-		protocol.HostWasm,
-		protocol.HostLua,
-		protocol.HostJSONRPC,
-		protocol.HostMCP,
-		protocol.HostSkill,
+	hosts := bundle.BundledHosts()
+	for _, h := range []tools.Host{
+		tools.HostWasm,
+		tools.HostLua,
+		tools.HostJSONRPC,
+		tools.HostMCP,
+		tools.HostSkill,
 	} {
 		// An unknown host is the only "no compiler" signal the registry
 		// exposes; a malformed blob failing later still proves registration.
@@ -39,8 +39,8 @@ func TestBundledHostsHoldsEveryHost(t *testing.T) {
 //
 // TestRegistryIsFreshPerCall 防止共享注册表在调用方之间泄漏注册。
 func TestRegistryIsFreshPerCall(t *testing.T) {
-	first := BundledHosts()
-	second := BundledHosts()
+	first := bundle.BundledHosts()
+	second := bundle.BundledHosts()
 	if first == second {
 		t.Fatal("Registry must return a new registry on each call")
 	}
@@ -55,7 +55,7 @@ func TestRegistryIsFreshPerCall(t *testing.T) {
 // 描述，故模型总能学到如何编码它。它遍历注册表而非点名五个宿主，故忘记写描述的
 // 第六个宿主会在此失败。
 func TestEveryBundledHostDescribesItsBlob(t *testing.T) {
-	specs := BundledHosts().Specs()
+	specs := bundle.BundledHosts().Specs()
 	if len(specs) == 0 {
 		t.Fatal("bundled registry has no hosts")
 	}
