@@ -2,25 +2,25 @@ package channel
 
 import (
 	"context"
-	"errors"
-	contract "github.com/go-gocel/gocel/contract"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/go-gocel/gocel/protocol"
 )
 
-func tokenFrm(text string) *protocol.Frame { return protocol.TokenFrame(text) }
+// droppable builds an advisory event: a slow subscriber may lose it.
+func droppable(payload string) *Event { return &Event{Droppable: true, Payload: payload} }
 
-// collect gathers frames from a fresh iterator until ctx ends or n seen.
-func collect(t *testing.T, ch contract.Channel, n int) []*protocol.Frame {
+// marker builds a semantic-boundary event: it must never be evicted.
+func marker(payload string) *Event { return &Event{Payload: payload} }
+
+// collect gathers events from a fresh iterator until ctx ends or n seen.
+func collect(t *testing.T, ch Channel, n int) []*Event {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	var out []*protocol.Frame
-	for fr := range ch.Events(ctx) {
-		out = append(out, fr)
+	var out []*Event
+	for ev := range ch.Events(ctx) {
+		out = append(out, ev)
 		if len(out) >= n {
 			break
 		}
@@ -32,7 +32,7 @@ func TestPublishAssignsMonotonicSeq(t *testing.T) {
 	ch := New()
 	defer ch.Close()
 	for i := 0; i < 5; i++ {
-		if !ch.Publish(tokenFrm("x")) {
+		if !ch.Publish(droppable("x")) {
 			t.Fatal("publish rejected")
 		}
 	}
@@ -51,24 +51,24 @@ func TestPublishAssignsMonotonicSeq(t *testing.T) {
 func TestLateSubscriberReplayThenLive(t *testing.T) {
 	ch := New(WithRingSize(8))
 	defer ch.Close()
-	ch.Publish(protocol.ToolCallFrame("a", "{}", "id1"))
-	ch.Publish(tokenFrm("hi"))
+	ch.Publish(marker("tool_call"))
+	ch.Publish(droppable("hi"))
 
 	// 10 more events push the ring to its bound (8): replay is a suffix.
 	for i := 0; i < 10; i++ {
-		ch.Publish(tokenFrm("t"))
+		ch.Publish(droppable("t"))
 	}
 	go func() {
 		time.Sleep(20 * time.Millisecond)
-		ch.Publish(protocol.StateFrame())
+		ch.Publish(marker("state"))
 	}()
 
 	evs := collect(t, ch, 9) // 8 replayed + 1 live
 	if len(evs) != 9 {
 		t.Fatalf("got %d events", len(evs))
 	}
-	if evs[8].Kind != protocol.FrameMark || evs[8].Mark != protocol.MarkState {
-		t.Fatal("live tail missing")
+	if evs[8].Payload != "state" {
+		t.Fatalf("live tail missing, got %v", evs[8].Payload)
 	}
 	for i := 1; i < 9; i++ {
 		if evs[i].Seq <= evs[i-1].Seq {
@@ -77,23 +77,21 @@ func TestLateSubscriberReplayThenLive(t *testing.T) {
 	}
 }
 
-// Under pressure the channel evicts droppable classes first; marker frames
-// survive, and the gap is detectable via Seq.
+// Under pressure the channel evicts droppable events first; non-droppable
+// boundaries survive, and the gap is detectable via Seq.
 func TestEvictionPrefersDroppables(t *testing.T) {
 	ch := New(WithRingSize(64))
 	defer ch.Close()
-	// Subscriber with a tiny bound via direct internal delivery simulation:
-	// keep the consumer not reading, then flood.
-	done := make(chan []*protocol.Frame, 1)
+	done := make(chan []*Event, 1)
 	go func() {
 		// Consume a fixed batch after the flood so eviction happens in the
 		// subscriber buffer.
-		var out []*protocol.Frame
+		var out []*Event
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		for fr := range ch.Events(ctx) {
-			out = append(out, fr)
-			if fr.Kind == protocol.FrameMark && fr.Mark == protocol.MarkNotice {
+		for ev := range ch.Events(ctx) {
+			out = append(out, ev)
+			if ev.Payload == "notice" {
 				break
 			}
 		}
@@ -102,15 +100,15 @@ func TestEvictionPrefersDroppables(t *testing.T) {
 	time.Sleep(30 * time.Millisecond) // let the subscriber register
 
 	for i := 0; i < 2000; i++ {
-		ch.Publish(tokenFrm("token"))
+		ch.Publish(droppable("token"))
 	}
-	ch.Publish(protocol.NoticeFrame(&protocol.Notice{Kind: "k", ID: "j1", Status: "done"}))
+	ch.Publish(marker("notice"))
 
 	select {
 	case evs := <-done:
 		sawNotice := false
 		for _, ev := range evs {
-			if ev.Kind == protocol.FrameMark && ev.Mark == protocol.MarkNotice {
+			if ev.Payload == "notice" {
 				sawNotice = true
 			}
 		}
@@ -127,14 +125,14 @@ func TestSendSteeringIsLossless(t *testing.T) {
 	defer ch.Close()
 	ctx := context.Background()
 	for i := 0; i < 2; i++ {
-		if err := ch.Send(ctx, protocol.Inbound{Content: "s"}); err != nil {
+		if err := ch.Send(ctx, Inbound{Payload: "s"}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// Queue full: a third send must block, not drop — bounded by ctx.
 	tctx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
 	defer cancel()
-	if err := ch.Send(tctx, protocol.Inbound{Content: "blocked"}); !errors.Is(err, context.DeadlineExceeded) {
+	if err := ch.Send(tctx, Inbound{Payload: "blocked"}); err != context.DeadlineExceeded {
 		t.Fatalf("want deadline, got %v", err)
 	}
 	got := ch.Drain()
@@ -150,15 +148,15 @@ func TestAwaitReplyMatchesReplyTo(t *testing.T) {
 	// A verdict with the matching ReplyTo resolves AwaitReply.
 	go func() {
 		time.Sleep(10 * time.Millisecond)
-		_ = ch.Send(context.Background(), protocol.Inbound{
-			ReplyTo: "r1", Kind: protocol.InboundApproval, Content: "approve",
+		_ = ch.Send(context.Background(), Inbound{
+			ReplyTo: "r1", Broadcast: true, Payload: "approve",
 		})
 	}()
 	in, err := ch.AwaitReply(context.Background(), "r1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if in.Content != "approve" || in.Kind != protocol.InboundApproval {
+	if in.Payload != "approve" {
 		t.Fatalf("bad reply %+v", in)
 	}
 }
@@ -170,13 +168,13 @@ func TestAwaitReplyIgnoresOtherReplies(t *testing.T) {
 	// A verdict for another request must not resolve this waiter.
 	go func() {
 		time.Sleep(10 * time.Millisecond)
-		_ = ch.Send(context.Background(), protocol.Inbound{
-			ReplyTo: "other", Kind: protocol.InboundApproval, Content: "reject",
+		_ = ch.Send(context.Background(), Inbound{
+			ReplyTo: "other", Broadcast: true, Payload: "reject",
 		})
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	if _, err := ch.AwaitReply(ctx, "r1"); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := ch.AwaitReply(ctx, "r1"); err != context.DeadlineExceeded {
 		t.Fatalf("unmatched reply resolved waiter: %v", err)
 	}
 }
@@ -186,34 +184,34 @@ func TestAwaitReplyTimeout(t *testing.T) {
 	defer ch.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 	defer cancel()
-	if _, err := ch.AwaitReply(ctx, "r1"); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := ch.AwaitReply(ctx, "r1"); err != context.DeadlineExceeded {
 		t.Fatalf("await timeout: %v", err)
 	}
 }
 
 func TestCloseTerminatesIteratorsAndWaiters(t *testing.T) {
 	ch := New()
-	ch.Publish(tokenFrm("last"))
+	ch.Publish(droppable("last"))
 	// Snapshot includes the buffered event for a not-yet-started iterator.
 	go func() {
 		time.Sleep(20 * time.Millisecond)
 		_ = ch.Close()
 	}()
 	ctx := context.Background()
-	var seen []*protocol.Frame
-	for fr := range ch.Events(ctx) {
-		seen = append(seen, fr)
+	var seen []*Event
+	for ev := range ch.Events(ctx) {
+		seen = append(seen, ev)
 	}
 	if len(seen) != 1 {
 		t.Fatalf("iterator should drain then end, saw %d", len(seen))
 	}
-	if _, err := ch.AwaitReply(context.Background(), "r3"); !errors.Is(err, contract.ErrChannelClosed) {
+	if _, err := ch.AwaitReply(context.Background(), "r3"); err != ErrChannelClosed {
 		t.Fatalf("await after close: %v", err)
 	}
-	if ch.Publish(tokenFrm("after")) {
+	if ch.Publish(droppable("after")) {
 		t.Fatal("publish after close must report false")
 	}
-	if err := ch.Send(context.Background(), protocol.Inbound{}); !errors.Is(err, contract.ErrChannelClosed) {
+	if err := ch.Send(context.Background(), Inbound{}); err != ErrChannelClosed {
 		t.Fatalf("send after close: %v", err)
 	}
 	if err := ch.Close(); err != nil {
@@ -230,7 +228,7 @@ func TestConcurrentPublishers(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for i := 0; i < 200; i++ {
-				ch.Publish(tokenFrm("c"))
+				ch.Publish(droppable("c"))
 			}
 		}()
 	}

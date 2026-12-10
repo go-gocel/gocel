@@ -2,12 +2,9 @@ package channel
 
 import (
 	"context"
-	contract "github.com/go-gocel/gocel/contract"
 	"iter"
 	"sync"
 	"time"
-
-	"github.com/go-gocel/gocel/protocol"
 )
 
 const (
@@ -15,24 +12,10 @@ const (
 	defaultInputQueue = 64   // lossless steering queue
 )
 
-// ChannelOption configures a Channel.
-// ChannelOption 配置通道。
-type ChannelOption func(*Channel)
-
-// WithRingSize bounds the replay ring and each subscriber buffer.
-// WithRingSize 限定回放环与各订阅者缓冲的上界。
-func WithRingSize(n int) ChannelOption { return func(c *Channel) { c.ringSize = n } }
-
-// WithInputQueue bounds the lossless steering-input queue.
-// WithInputQueue 限定无损转向输入队列的容量。
-func WithInputQueue(n int) ChannelOption {
-	return func(c *Channel) { c.steer = make(chan protocol.Inbound, n) }
-}
-
 // subscriber is one output consumer of the channel.
 type subscriber struct {
 	mu      sync.Mutex
-	buf     []*protocol.Frame
+	buf     []*Event
 	wake    chan struct{}
 	dropped uint64
 }
@@ -40,42 +23,45 @@ type subscriber struct {
 // inputSub is one control-input consumer of the channel.
 type inputSub struct {
 	mu   sync.Mutex
-	buf  []protocol.Inbound
+	buf  []Inbound
 	wake chan struct{}
 }
 
-// Channel implements Channel.
-// Channel 实现 Channel。
-type Channel struct {
+// pipe is the Channel implementation: one pipe carrying both directions, an
+// output stream that fans out and may drop, an input stream that never does.
+//
+// pipe 是 Channel 的实现：一根承载两个方向的管道——可扇出、可丢弃的输出流，
+// 与永不丢弃的输入流。
+type pipe struct {
 	mu       sync.Mutex
 	closed   bool
 	seq      uint64
-	ring     []*protocol.Frame
+	ring     []*Event
 	ringSize int
 	subs     map[*subscriber]struct{}
 
-	steer chan protocol.Inbound
+	steer chan Inbound
 
 	inMu   sync.Mutex
 	inSub  map[*inputSub]struct{}
-	inRing []protocol.Inbound
+	inRing []Inbound
 
 	closeCh   chan struct{}
 	closeOnce sync.Once
 }
 
-var _ contract.Channel = (*Channel)(nil)
+var _ Channel = (*pipe)(nil)
 
-// NewMemory builds an empty channel.
-// NewMemory 构建空通道。
-func New(opts ...ChannelOption) *Channel {
-	c := &Channel{
+// New builds an empty channel.
+// New 构建空通道。
+func New(opts ...ChannelOption) Channel {
+	c := &pipe{
 		ringSize: defaultRingSize,
 		subs:     make(map[*subscriber]struct{}),
 		inSub:    make(map[*inputSub]struct{}),
 		closeCh:  make(chan struct{}),
 	}
-	c.steer = make(chan protocol.Inbound, defaultInputQueue)
+	c.steer = make(chan Inbound, defaultInputQueue)
 	for _, opt := range opts {
 		opt(c)
 	}
@@ -89,7 +75,7 @@ func New(opts ...ChannelOption) *Channel {
 // closed.
 //
 // Publish 盖 Seq、写入回放环、向全部订阅者非阻塞扇出。关闭后返回 false。
-func (c *Channel) Publish(ev *protocol.Frame) bool {
+func (c *pipe) Publish(ev *Event) bool {
 	if ev == nil {
 		return false
 	}
@@ -112,8 +98,8 @@ func (c *Channel) Publish(ev *protocol.Frame) bool {
 }
 
 // deliver appends one event to a subscriber, evicting under pressure
-// (droppable classes first, then oldest).
-func deliver(sub *subscriber, ev *protocol.Frame, bound int) {
+// (droppable events first, then oldest).
+func deliver(sub *subscriber, ev *Event, bound int) {
 	sub.mu.Lock()
 	defer sub.mu.Unlock()
 	if len(sub.buf) >= bound {
@@ -129,19 +115,19 @@ func deliver(sub *subscriber, ev *protocol.Frame, bound int) {
 	}
 }
 
-// evictDroppable removes the oldest renderable output frame from the
-// subscriber buffer, reporting whether anything was removed. Marker frames
-// are never dropped: they are semantic boundaries a slow consumer must still
-// observe to keep its UI structurally coherent. This predicate is the single
-// source of truth for "stream vs terminal" — no type enumeration, just
-// FrameKind.
+// evictDroppable removes the oldest droppable event from the subscriber
+// buffer, reporting whether anything was removed. Non-droppable events are
+// never evicted: they are semantic boundaries a slow consumer must still
+// observe to keep its UI structurally coherent. Droppability is declared by
+// the publisher on Event.Droppable — the channel holds no vocabulary for
+// "stream vs terminal" and does not enumerate event types.
 //
-// evictDroppable 从订阅者缓冲区移除最旧的可渲染产出帧，返回是否移除。标记帧
-// 永不丢弃：它们是语义边界，慢消费者仍须观察到以保持 UI 结构一致。此谓词是
-// 「流 vs 终态」的单一来源——不枚举类型，只判 FrameKind。
+// evictDroppable 从订阅者缓冲区移除最旧的可丢弃事件，返回是否移除。非可丢弃事件
+// 永不淘汰：它们是语义边界，慢消费者仍须观察到以保持 UI 结构一致。可丢弃性由
+// 发布方在 Event.Droppable 上声明——通道不持有「流 vs 终态」词汇，也不枚举事件类型。
 func evictDroppable(sub *subscriber) bool {
 	for i, e := range sub.buf {
-		if e.Kind == protocol.FrameOutput {
+		if e.Droppable {
 			sub.buf = append(sub.buf[:i], sub.buf[i+1:]...)
 			return true
 		}
@@ -151,7 +137,7 @@ func evictDroppable(sub *subscriber) bool {
 
 // Seq returns the last published sequence number.
 // Seq 返回最近已发布序号。
-func (c *Channel) Seq() uint64 {
+func (c *pipe) Seq() uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.seq
@@ -162,8 +148,8 @@ func (c *Channel) Seq() uint64 {
 //
 // Events 返回接收端点：先回放环内存量，再接实时；ctx 取消或 Close 后
 // （排空存量）终止。
-func (c *Channel) Events(ctx context.Context) iter.Seq[*protocol.Frame] {
-	return func(yield func(*protocol.Frame) bool) {
+func (c *pipe) Events(ctx context.Context) iter.Seq[*Event] {
+	return func(yield func(*Event) bool) {
 		sub := c.addSubscriber()
 		defer c.removeSubscriber(sub)
 		for {
@@ -199,7 +185,7 @@ func (c *Channel) Events(ctx context.Context) iter.Seq[*protocol.Frame] {
 
 // drainRemaining yields any buffered events before the iterator ends so a
 // canceled or closed context still delivers the terminal tail it raced with.
-func drainRemaining(sub *subscriber, yield func(*protocol.Frame) bool) {
+func drainRemaining(sub *subscriber, yield func(*Event) bool) {
 	sub.mu.Lock()
 	buf := sub.buf
 	sub.buf = nil
@@ -212,7 +198,7 @@ func drainRemaining(sub *subscriber, yield func(*protocol.Frame) bool) {
 }
 
 // addSubscriber registers a consumer and seeds it with the ring replay.
-func (c *Channel) addSubscriber() *subscriber {
+func (c *pipe) addSubscriber() *subscriber {
 	sub := &subscriber{wake: make(chan struct{}, 1)}
 	c.mu.Lock()
 	if !c.closed {
@@ -223,7 +209,7 @@ func (c *Channel) addSubscriber() *subscriber {
 	return sub
 }
 
-func (c *Channel) removeSubscriber(sub *subscriber) {
+func (c *pipe) removeSubscriber(sub *subscriber) {
 	c.mu.Lock()
 	delete(c.subs, sub)
 	c.mu.Unlock()
@@ -241,34 +227,32 @@ func drainSignal(ch chan struct{}) {
 
 // ── Input side ─────────────────────────────────────────────────────────
 
-// Send injects one message (lossless). Control inputs (non-message kinds)
-// fan out immediately to Inbound subscribers; message inputs go to the
-// steering queue and block while it is full. ReplyTo is a correlation field
-// carried through unchanged — it does not route; subscribers match on it.
+// Send injects one input (lossless). Control inputs (Broadcast, or any input
+// carrying ReplyTo) fan out immediately to Inbound subscribers; steering
+// inputs go to the queue and block while it is full. ReplyTo is a correlation
+// field carried through unchanged — it does not route; subscribers match on it.
 //
-// Send 注入消息（无损）。控制输入（非 message 类）即刻扇出到 Inbound 订阅者；
-// message 输入进转向队列、满时阻塞。ReplyTo 是透传的关联字段——不参与路由，
-// 由订阅者自行匹配。
-func (c *Channel) Send(ctx context.Context, in protocol.Inbound) error {
+// Send 注入一条输入（无损）。控制输入（Broadcast，或任何带 ReplyTo 的输入）即刻
+// 扇出到 Inbound 订阅者；转向输入进队列、满时阻塞。ReplyTo 是透传的关联字段——
+// 不参与路由，由订阅者自行匹配。
+func (c *pipe) Send(ctx context.Context, in Inbound) error {
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
-		return contract.ErrChannelClosed
+		return ErrChannelClosed
 	}
 	c.mu.Unlock()
 
-	if in.Kind == "" {
-		in.Kind = protocol.InboundMessage
-	}
 	if in.At.IsZero() {
 		in.At = time.Now()
 	}
 	// A non-empty ReplyTo marks a verdict answering a specific raised request,
-	// so it is a control input even when Kind is left blank: it fans out
+	// so it is a control input even when Broadcast is left false: it fans out
 	// immediately to Inbound subscribers (the waiter matches on ReplyTo).
-	// Other control kinds (abort, approval) fan out too; message inputs stay
-	// on the lossless steering queue for step-boundary consumption.
-	if in.ReplyTo != "" || in.Kind != protocol.InboundMessage {
+	//
+	// 非空 ReplyTo 标记一条回答具体请求的裁决，故即使 Broadcast 为假也属控制输入：
+	// 即刻扇出到 Inbound 订阅者（等待方按 ReplyTo 匹配）。
+	if in.ReplyTo != "" || in.Broadcast {
 		c.fanOutInbound(in)
 		return nil
 	}
@@ -278,14 +262,14 @@ func (c *Channel) Send(ctx context.Context, in protocol.Inbound) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-c.closeCh:
-		return contract.ErrChannelClosed
+		return ErrChannelClosed
 	}
 }
 
 // Drain pulls every queued steering input without blocking.
 // Drain 非阻塞拉取全部排队转向输入。
-func (c *Channel) Drain() []protocol.Inbound {
-	var out []protocol.Inbound
+func (c *pipe) Drain() []Inbound {
+	var out []Inbound
 	for {
 		select {
 		case in := <-c.steer:
@@ -297,11 +281,11 @@ func (c *Channel) Drain() []protocol.Inbound {
 }
 
 // Inbound returns the control-input receive endpoint: a live subscription
-// receiving every non-message input as it is sent.
+// receiving every control input as it is sent.
 //
-// Inbound 返回控制输入接收端点：实时接收每条非 message 输入的订阅。
-func (c *Channel) Inbound(ctx context.Context) iter.Seq[protocol.Inbound] {
-	return func(yield func(protocol.Inbound) bool) {
+// Inbound 返回控制输入接收端点：实时接收每条控制输入的订阅。
+func (c *pipe) Inbound(ctx context.Context) iter.Seq[Inbound] {
+	return func(yield func(Inbound) bool) {
 		sub := c.addInputSub()
 		defer c.removeInputSub(sub)
 		for {
@@ -360,7 +344,7 @@ func (c *Channel) Inbound(ctx context.Context) iter.Seq[protocol.Inbound] {
 // 不会因运行的监听者尚未订阅而丢失。回放环在整个订阅者代内保留（见
 // addInputSub/removeInputSub），使 HITL AwaitReply 与 abort watcher 都能看到
 // 待决裁决。对各订阅者非阻塞：abort 的权威记录是其对运行结果的影响。
-func (c *Channel) fanOutInbound(in protocol.Inbound) {
+func (c *pipe) fanOutInbound(in Inbound) {
 	c.inMu.Lock()
 	if c.closed {
 		c.inMu.Unlock()
@@ -386,7 +370,7 @@ func (c *Channel) fanOutInbound(in protocol.Inbound) {
 	}
 }
 
-func (c *Channel) addInputSub() *inputSub {
+func (c *pipe) addInputSub() *inputSub {
 	sub := &inputSub{wake: make(chan struct{}, 1)}
 	c.inMu.Lock()
 	if !c.closed {
@@ -410,7 +394,7 @@ func (c *Channel) addInputSub() *inputSub {
 	return sub
 }
 
-func (c *Channel) removeInputSub(sub *inputSub) {
+func (c *pipe) removeInputSub(sub *inputSub) {
 	c.inMu.Lock()
 	delete(c.inSub, sub)
 	// A control-input generation ends when its last subscriber leaves: only
@@ -433,7 +417,7 @@ func (c *Channel) removeInputSub(sub *inputSub) {
 //
 // AwaitReply 订阅控制输入，返回第一条 ReplyTo 匹配 requestID 的输入。无状态：
 // 不持有挂起登记表，匹配纯粹基于 ReplyTo 关联字段。ctx 结束或通道关闭时返回错误。
-func (c *Channel) AwaitReply(ctx context.Context, requestID string) (protocol.Inbound, error) {
+func (c *pipe) AwaitReply(ctx context.Context, requestID string) (Inbound, error) {
 	for in := range c.Inbound(ctx) {
 		if in.ReplyTo == requestID {
 			return in, nil
@@ -442,9 +426,9 @@ func (c *Channel) AwaitReply(ctx context.Context, requestID string) (protocol.In
 	// Iteration ended: distinguish cancellation from closure for the caller.
 	select {
 	case <-c.closeCh:
-		return protocol.Inbound{}, contract.ErrChannelClosed
+		return Inbound{}, ErrChannelClosed
 	case <-ctx.Done():
-		return protocol.Inbound{}, ctx.Err()
+		return Inbound{}, ctx.Err()
 	}
 }
 
@@ -452,12 +436,10 @@ func (c *Channel) AwaitReply(ctx context.Context, requestID string) (protocol.In
 // ErrChannelClosed. Idempotent.
 //
 // Close 终止通道：迭代器排空后结束，等待者以 ErrChannelClosed 醒来。幂等。
-func (c *Channel) Close() error {
+func (c *pipe) Close() error {
 	c.mu.Lock()
 	c.closed = true
 	c.mu.Unlock()
 	c.closeOnce.Do(func() { close(c.closeCh) })
 	return nil
 }
-
-// ── Endpoint composition ───────────────────────────────────────────────

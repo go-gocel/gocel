@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/go-gocel/gocel/internal/channel"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // One control-input generation has several subscribers — the run's abort
@@ -30,9 +29,9 @@ func TestControlInput_ReplaysToEverySubscriberOfGeneration(t *testing.T) {
 		got := make(chan bool, 1)
 		go func() {
 			in, err := ch.AwaitReply(context.Background(), "r1")
-			got <- err == nil && in.Content == "yes"
+			got <- err == nil && in.Payload == "yes"
 		}()
-		if err := ch.Send(context.Background(), protocol.Inbound{ReplyTo: "r1", Content: "yes"}); err != nil {
+		if err := ch.Send(context.Background(), channel.Inbound{ReplyTo: "r1", Payload: "yes"}); err != nil {
 			t.Fatalf("iter %d: send: %v", i, err)
 		}
 
@@ -58,7 +57,7 @@ func TestControlInput_DoesNotLeakAcrossGenerations(t *testing.T) {
 	ch := channel.New()
 
 	ctx1, cancel1 := context.WithCancel(context.Background())
-	seen := make(chan protocol.Inbound, 4)
+	seen := make(chan channel.Inbound, 4)
 	done1 := make(chan struct{})
 	go func() {
 		defer close(done1)
@@ -66,8 +65,8 @@ func TestControlInput_DoesNotLeakAcrossGenerations(t *testing.T) {
 			seen <- in
 		}
 	}()
-	if err := ch.Send(context.Background(), protocol.Inbound{
-		Kind: protocol.InboundAbort, Content: "old abort",
+	if err := ch.Send(context.Background(), channel.Inbound{
+		Broadcast: true, Payload: "old abort",
 	}); err != nil {
 		t.Fatalf("send: %v", err)
 	}
@@ -81,7 +80,7 @@ func TestControlInput_DoesNotLeakAcrossGenerations(t *testing.T) {
 
 	ctx2, cancel2 := context.WithCancel(context.Background())
 	defer cancel2()
-	next := make(chan protocol.Inbound, 1)
+	next := make(chan channel.Inbound, 1)
 	go func() {
 		for in := range ch.Inbound(ctx2) {
 			next <- in
