@@ -2,8 +2,7 @@ package conversation
 
 import (
 	"context"
-
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/model"
 )
 
 // Conversation is the L1 port that owns the live conversation state the Kernel
@@ -38,10 +37,10 @@ type Conversation interface {
 	//
 	// Context 返回发给模型的消息列表，已由实现方的上下文窗口策略限定。调用方
 	// 视其为只读。
-	Context(ctx context.Context) []*protocol.Message
+	Context(ctx context.Context) []*model.Message
 
 	// Append commits messages produced during the run.
 	//
 	// Append 提交运行期间产出的消息。
-	Append(msgs ...*protocol.Message)
+	Append(msgs ...*model.Message)
 }

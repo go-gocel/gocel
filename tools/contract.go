@@ -2,24 +2,25 @@ package tools
 
 import (
 	"context"
-
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/session"
 )
 
 // Callable is the model-callable payload the runtime executes — the concrete
 // type an Extension exposes at its callable position. Its Run receives the
-// per-turn RunContext explicitly — the single source of Workspace/State/Channel/
-// Environment. There is no socket and no ambient process state.
+// per-turn Run explicitly — the capability's view of the run (see Run). There is
+// no socket and no ambient process state.
 //
 // Callable 是 runtime 执行的可调用负载——扩展在其 callable 位置暴露的具体
-// 类型。其 Run 显式接收 per-turn RunContext——Workspace/State/Channel/Environment 的单一
-// 来源。没有插座，也没有 ambient 进程状态。
+// 类型。其 Run 显式接收 per-turn Run——能力视角的运行（见 Run）。没有插座，也没有
+// ambient 进程状态。
 type Callable interface {
 	Name() string
 	Description() string
 	Schema() map[string]any
-	Meta() protocol.ToolMeta
-	Run(ctx context.Context, env RunContext, argsJSON string) (string, error)
+	Meta() ToolMeta
+	Run(ctx context.Context, env Run, argsJSON string) (string, error)
 }
 
 // ResultCallable is an optional Callable capability that attaches multimodal
@@ -28,7 +29,7 @@ type Callable interface {
 // ResultCallable 是 Callable 的可选能力：在文本结果之外附加多模态内容片段。
 type ResultCallable interface {
 	Callable
-	RunResult(ctx context.Context, env RunContext, argsJSON string) (string, []protocol.ContentPart, error)
+	RunResult(ctx context.Context, env Run, argsJSON string) (string, []model.ContentPart, error)
 }
 
 // RegistryReader is the read-only face of the callable set. It is what
@@ -70,18 +71,18 @@ type Registry interface {
 	Apply(ctx context.Context, upsert []Callable, remove []string) error
 }
 
-var conservativeFallback = []protocol.Effect{protocol.EffectWrite, protocol.EffectExec}
+var conservativeFallback = []admission.Effect{admission.EffectWrite, admission.EffectExec}
 
 // EffectiveEffects returns the callable's declared effects, or the
 // conservative default when none are declared.
 //
 // EffectiveEffects 返回可调用声明的副作用；未声明时返回保守默认。
-func EffectiveEffects(c Callable) []protocol.Effect {
+func EffectiveEffects(c Callable) []admission.Effect {
 	effects := c.Meta().Effects
 	if len(effects) == 0 {
-		return append([]protocol.Effect(nil), conservativeFallback...)
+		return append([]admission.Effect(nil), conservativeFallback...)
 	}
-	return append([]protocol.Effect(nil), effects...)
+	return append([]admission.Effect(nil), effects...)
 }
 
 // ProvidedEffects returns the effects the callable's origin physically
@@ -93,30 +94,29 @@ func EffectiveEffects(c Callable) []protocol.Effect {
 // ProvidedEffects 返回可调用来源物理提供的副作用。沙箱问题只存在于外部宿主边界：
 // 进程内可调用（函数、内置、agent）没有该边界，报告全集；外部可调用报告宿主在
 // 注册时声明的集合（零值 = 什么都不提供，fail-closed）。
-func ProvidedEffects(c Callable) protocol.EffectSet {
-	if c.Meta().Kind == protocol.ToolKindExternal {
+func ProvidedEffects(c Callable) admission.EffectSet {
+	if c.Meta().Kind == ToolKindExternal {
 		return c.Meta().Provided
 	}
-	return protocol.AllEffects()
+	return admission.AllEffects()
 }
 
 // FromInfo converts a Callable to its ToolInfo representation.
 //
 // FromInfo 将 Callable 转换为 ToolInfo 表示。
-func FromInfo(c Callable) *protocol.ToolInfo {
-	return &protocol.ToolInfo{
+func FromInfo(c Callable) *model.ToolInfo {
+	return &model.ToolInfo{
 		Name:        c.Name(),
 		Description: c.Description(),
 		Parameters:  c.Schema(),
-		Kind:        c.Meta().Kind,
 	}
 }
 
 // FromCallables converts a slice of Callables to a ToolInfo slice.
 //
 // FromCallables 将可调用切片转换为 ToolInfo 切片。
-func FromCallables(callables []Callable) []*protocol.ToolInfo {
-	infos := make([]*protocol.ToolInfo, len(callables))
+func FromCallables(callables []Callable) []*model.ToolInfo {
+	infos := make([]*model.ToolInfo, len(callables))
 	for i, c := range callables {
 		infos[i] = FromInfo(c)
 	}
@@ -126,7 +126,7 @@ func FromCallables(callables []Callable) []*protocol.ToolInfo {
 // NormalizeToolCall normalizes a tool call's ID, type, and arguments.
 //
 // NormalizeToolCall 标准化工具调用的 ID、类型和参数。
-func NormalizeToolCall(tc *protocol.Call) {
+func NormalizeToolCall(tc *model.Call) {
 	if tc == nil {
 		return
 	}
@@ -134,7 +134,7 @@ func NormalizeToolCall(tc *protocol.Call) {
 		tc.Type = "function"
 	}
 	if tc.ID == "" {
-		tc.ID = "call_" + protocol.SessionID()
+		tc.ID = "call_" + session.SessionID()
 	}
 	if tc.Function.Arguments == "" {
 		tc.Function.Arguments = "{}"
@@ -155,5 +155,5 @@ type ResourceResolver interface {
 	// ResolveResource returns the resource of effect for this call, or nil
 	// when the effect has no addressable target.
 	// ResolveResource 返回本次调用中 effect 所落的资源；作用无可寻址目标时返回 nil。
-	ResolveResource(ctx context.Context, env RunContext, effect protocol.Effect, argsJSON string) (protocol.Resource, error)
+	ResolveResource(ctx context.Context, env Run, effect admission.Effect, argsJSON string) (admission.Resource, error)
 }

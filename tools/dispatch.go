@@ -3,8 +3,8 @@ package tools
 import (
 	"context"
 	"fmt"
-
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/model"
 )
 
 // CallKind names what a Call invokes. Model generation and capability
@@ -39,8 +39,8 @@ type Call struct {
 
 	// Model payload.
 	// 模型载荷。
-	Messages  []*protocol.Message
-	Opts      []protocol.GenOption
+	Messages  []*model.Message
+	Opts      []model.GenOption
 	Streaming bool
 
 	// Tool payload.
@@ -48,7 +48,7 @@ type Call struct {
 	Name    string
 	Args    string
 	ID      string
-	Effects []protocol.Effect
+	Effects []admission.Effect
 
 	// Identity, stamped by the runner.
 	// 身份，由运行器盖上。
@@ -63,12 +63,12 @@ type Call struct {
 // CallResult 是一次 Call 的产出。模型 Call 产出 Message（+Usage，流式时为
 // Reader）；工具 Call 产出 Content（+Parts）。
 type CallResult struct {
-	Message *protocol.Message
-	Usage   *protocol.TokenUsage
-	Reader  protocol.StreamReader
+	Message *model.Message
+	Usage   *model.TokenUsage
+	Reader  model.StreamReader
 
 	Content string
-	Parts   []protocol.ContentPart
+	Parts   []model.ContentPart
 }
 
 // Next invokes the rest of the interceptor chain, or the terminal call when
@@ -87,7 +87,7 @@ type Next func(ctx context.Context, call *Call) (*CallResult, error)
 // Interceptor 是唯一的扩展回调机制：包裹一次 Call，可在 next 前改写 Call、在
 // next 后改写 CallResult，也可不调用 next 直接返回错误以中止。纯观察即透传
 // 拦截器；事件观察走事件流。
-type Interceptor func(ctx context.Context, runCtx RunContext, call *Call, next Next) (*CallResult, error)
+type Interceptor func(ctx context.Context, runCtx Run, call *Call, next Next) (*CallResult, error)
 
 // DispatchCall composes interceptors around a terminal in onion order: the
 // first interceptor is outermost, so it sees the Call first and the result
@@ -97,7 +97,7 @@ type Interceptor func(ctx context.Context, runCtx RunContext, call *Call, next N
 // DispatchCall 按洋葱顺序把拦截器组合到终点的周围：第一个拦截器居最外层，
 // 最先看到 Call、最后看到结果。nil 拦截器跳过。panic 的拦截器被拦截并作为错误
 // 上抛，绝不使宿主崩溃（C3）。
-func DispatchCall(runCtx RunContext, interceptors []Interceptor, terminal Next) Next {
+func DispatchCall(runCtx Run, interceptors []Interceptor, terminal Next) Next {
 	return func(ctx context.Context, call *Call) (*CallResult, error) {
 		next := terminal
 		for i := len(interceptors) - 1; i >= 0; i-- {

@@ -2,13 +2,11 @@ package conversation
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/model"
 	"sync"
-
-	contract "github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 )
 
-// Memory is the in-memory contract.Conversation: the session's live message
+// Memory is the in-memory Conversation: the session's live message
 // history, appended by the loop and read as the bounded model context. It
 // applies no context-window policy — Compact is a no-op, so Context returns
 // every committed message.
@@ -16,7 +14,7 @@ import (
 // It is concurrency-safe: the loop appends while a host may read the history
 // for display.
 //
-// Memory 是内存版 contract.Conversation：会话的活消息历史，由循环追加、作为
+// Memory 是内存版 Conversation：会话的活消息历史，由循环追加、作为
 // 有界模型上下文读取。它不应用上下文窗口策略——Compact 为空操作，故 Context
 // 返回全部已提交消息。
 //
@@ -24,10 +22,10 @@ import (
 type Memory struct {
 	mu           sync.RWMutex
 	systemPrompt string
-	msgs         []*protocol.Message
+	msgs         []*model.Message
 }
 
-var _ contract.Conversation = (*Memory)(nil)
+var _ Conversation = (*Memory)(nil)
 
 // New builds an empty in-memory conversation.
 // New 构建空的会话内存实现。
@@ -54,16 +52,16 @@ func (*Memory) Compact(context.Context) {}
 //
 // Context 返回已提交消息的副本（设了系统提示词时置于首位），使调用方（或改写
 // 模型调用的拦截器）无法经所得切片变更持久历史。
-func (c *Memory) Context(context.Context) []*protocol.Message {
+func (c *Memory) Context(context.Context) []*model.Message {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	if c.systemPrompt == "" {
-		out := make([]*protocol.Message, len(c.msgs))
+		out := make([]*model.Message, len(c.msgs))
 		copy(out, c.msgs)
 		return out
 	}
-	out := make([]*protocol.Message, 0, len(c.msgs)+1)
-	out = append(out, protocol.NewSystemMessage(c.systemPrompt))
+	out := make([]*model.Message, 0, len(c.msgs)+1)
+	out = append(out, model.NewSystemMessage(c.systemPrompt))
 	out = append(out, c.msgs...)
 	return out
 }
@@ -76,7 +74,7 @@ func (c *Memory) Context(context.Context) []*protocol.Message {
 // Append 把产出的消息提交进历史。系统消息与空 assistant 消息被丢弃——与 Window
 // 一致：系统宪章经 SetSystemPrompt 流入，无 content 或 tool call 的 assistant 不是
 // 有意义的轮次。
-func (c *Memory) Append(msgs ...*protocol.Message) {
+func (c *Memory) Append(msgs ...*model.Message) {
 	if len(msgs) == 0 {
 		return
 	}
@@ -86,10 +84,10 @@ func (c *Memory) Append(msgs ...*protocol.Message) {
 		if m == nil {
 			continue
 		}
-		if m.Role == protocol.RoleSystem {
+		if m.Role == model.RoleSystem {
 			continue
 		}
-		if m.Role == protocol.RoleAssistant &&
+		if m.Role == model.RoleAssistant &&
 			m.Content == "" && len(m.ToolCalls) == 0 && len(m.ContentParts) == 0 {
 			continue
 		}

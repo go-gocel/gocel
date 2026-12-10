@@ -1,6 +1,8 @@
 package tools
 
-import "errors"
+import (
+	"errors"
+)
 
 // ErrStopRun is the sentinel every StopError carries, so an interceptor can be
 // detected with errors.Is(err, ErrStopRun) as well as errors.As.
@@ -28,9 +30,9 @@ var ErrStopRun = errors.New("runtime: run stopped")
 // StopError 只是让意图诚实——有意停止表现为停止而非崩溃——并保留迄今产出的轨迹。
 type StopError struct {
 	// Reason is the human-readable cause carried to the run result. Empty
-	// falls back to protocol.DefaultAbortReason.
+	// falls back to session.DefaultAbortReason when the loop writes the result.
 	//
-	// Reason 是传给运行结果的可读原因。为空时回落到 protocol.DefaultAbortReason。
+	// Reason 是传给运行结果的可读原因。为空时回落到 session.DefaultAbortReason。
 	Reason string
 }
 

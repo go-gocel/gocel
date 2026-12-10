@@ -1,7 +1,6 @@
 package state
 
 import (
-	contract "github.com/go-gocel/gocel/contract"
 	"sync"
 )
 
@@ -23,17 +22,17 @@ type State struct {
 
 type stateWatcher struct {
 	keys []string
-	fn   contract.StateChangeFn
+	fn   StateChangeFn
 }
 
 type pendingCall struct {
-	fn      contract.StateChangeFn
-	changes []contract.StateChange
+	fn      StateChangeFn
+	changes []StateChange
 }
 
 // New creates a default StateManager.
 // New 创建默认 StateManager。
-func NewStateManager() contract.StateManager {
+func NewStateManager() StateManager {
 	return &State{data: make(map[string]any)}
 }
 
@@ -53,7 +52,7 @@ func (s *State) Set(key string, value any) {
 	s.mu.Lock()
 	old := s.data[key]
 	s.data[key] = value
-	pending := s.collectLocked([]contract.StateChange{{Key: key, OldValue: old, NewValue: value}})
+	pending := s.collectLocked([]StateChange{{Key: key, OldValue: old, NewValue: value}})
 	s.mu.Unlock()
 	for _, p := range pending {
 		p.fn(p.changes)
@@ -69,7 +68,7 @@ func (s *State) Delete(key string) {
 	if ok {
 		delete(s.data, key)
 	}
-	pending := s.collectLocked([]contract.StateChange{{Key: key, OldValue: old, NewValue: nil}})
+	pending := s.collectLocked([]StateChange{{Key: key, OldValue: old, NewValue: nil}})
 	s.mu.Unlock()
 	if ok {
 		for _, p := range pending {
@@ -115,7 +114,7 @@ func (s *State) Clear() {
 // stop observing.
 // Watch 注册 fn 监听指定键的变更（nil 或空键列表监听所有键），并返回
 // 用于停止监听的取消函数。
-func (s *State) Watch(keys []string, fn contract.StateChangeFn) (cancel func()) {
+func (s *State) Watch(keys []string, fn StateChangeFn) (cancel func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	w := &stateWatcher{keys: keys, fn: fn}
@@ -135,7 +134,7 @@ func (s *State) Watch(keys []string, fn contract.StateChangeFn) (cancel func()) 
 // collectLocked gathers matching watcher callbacks. Must hold s.mu; the
 // returned callbacks must run AFTER the lock is released (re-entrant
 // mutations from watchers would otherwise deadlock).
-func (s *State) collectLocked(changes []contract.StateChange) []pendingCall {
+func (s *State) collectLocked(changes []StateChange) []pendingCall {
 	if len(s.watchers) == 0 {
 		return nil
 	}

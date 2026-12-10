@@ -1,5 +1,7 @@
 package tools
 
+import "github.com/go-gocel/gocel/admission"
+
 // ToolKind classifies tools by how they are implemented and invoked — the
 // single axis the kernel cares about. It is orthogonal to Host (where a tool
 // comes from): a Host of any language (wasm/lua/js/rpc/…) all surface as
@@ -88,7 +90,7 @@ type ToolMeta struct {
 	//
 	// Effects 声明本工具的副作用类别。权限系统按每个已声明的作用各裁判一个
 	// Request；空切片表示“未声明”，按保守档处理。
-	Effects []Effect
+	Effects []admission.Effect
 	// Provided is the effect set the originating host physically provides
 	// (sandbox capability), declared once at host registration. It is
 	// meaningful only for external tools (Kind == ToolKindExternal);
@@ -100,7 +102,7 @@ type ToolMeta struct {
 	// 仅对外部工具（Kind == ToolKindExternal）有意义；进程内工具没有宿主边界，由
 	// runtime.ProvidedEffects 报告全集。外部工具的零值表示宿主什么都不提供
 	// （fail-closed），而非“全部”。
-	Provided EffectSet
+	Provided admission.EffectSet
 	// TimeoutMs declares the tool's cooperative execution budget in
 	// milliseconds; 0 = no declared budget.
 	//

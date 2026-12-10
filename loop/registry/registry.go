@@ -4,10 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/go-gocel/gocel/tools"
 	"sort"
 	"sync"
-
-	contract "github.com/go-gocel/gocel/contract"
 )
 
 // Registry is the default in-memory tool registry.
@@ -15,17 +14,17 @@ import (
 // Registry 是默认的工具内存注册表。
 type Registry struct {
 	mu           sync.RWMutex
-	tools        map[string]contract.Callable
-	cache        []contract.Callable
+	tools        map[string]tools.Callable
+	cache        []tools.Callable
 	cached       bool
 	schemaTokens int // cached JSON token cost; 0 means not computed
 }
 
 // NewRegistry creates a registry from the given tools.
 // NewRegistry 由给定工具创建注册表。
-func NewRegistry(tools []contract.Callable) *Registry {
-	r := &Registry{tools: make(map[string]contract.Callable, len(tools))}
-	for _, t := range tools {
+func NewRegistry(callables []tools.Callable) *Registry {
+	r := &Registry{tools: make(map[string]tools.Callable, len(callables))}
+	for _, t := range callables {
 		r.tools[t.Name()] = t
 	}
 	return r
@@ -33,7 +32,7 @@ func NewRegistry(tools []contract.Callable) *Registry {
 
 // Add registers a tool under its name, failing if the name is taken.
 // Add 以工具名注册，名称已存在时报错。
-func (r *Registry) Add(_ context.Context, tool contract.Callable) error {
+func (r *Registry) Add(_ context.Context, tool tools.Callable) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if _, ok := r.tools[tool.Name()]; ok {
@@ -52,7 +51,7 @@ func (r *Registry) Add(_ context.Context, tool contract.Callable) error {
 //
 // Apply 在单个临界区内 upsert 全部工具并移除全部名字：读者只能看到旧集合或
 // 新集合，绝不会看到混合。它是会话原子（重）装扩展的集合替换原语。
-func (r *Registry) Apply(_ context.Context, upsert []contract.Callable, remove []string) error {
+func (r *Registry) Apply(_ context.Context, upsert []tools.Callable, remove []string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, t := range upsert {
@@ -85,10 +84,10 @@ func (r *Registry) Remove(_ context.Context, name string) error {
 
 // List returns all registered tools (sorted by name), cached and copied.
 // List 返回全部已注册工具（按名排序），带缓存并复制返回。
-func (r *Registry) List(_ context.Context) []contract.Callable {
+func (r *Registry) List(_ context.Context) []tools.Callable {
 	r.mu.RLock()
 	if r.cached {
-		out := make([]contract.Callable, len(r.cache))
+		out := make([]tools.Callable, len(r.cache))
 		copy(out, r.cache)
 		r.mu.RUnlock()
 		return out
@@ -98,25 +97,25 @@ func (r *Registry) List(_ context.Context) []contract.Callable {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.cached {
-		out := make([]contract.Callable, len(r.cache))
+		out := make([]tools.Callable, len(r.cache))
 		copy(out, r.cache)
 		return out
 	}
-	result := make([]contract.Callable, 0, len(r.tools))
+	result := make([]tools.Callable, 0, len(r.tools))
 	for _, t := range r.tools {
 		result = append(result, t)
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Name() < result[j].Name() })
 	r.cache = result
 	r.cached = true
-	out := make([]contract.Callable, len(result))
+	out := make([]tools.Callable, len(result))
 	copy(out, result)
 	return out
 }
 
 // Get returns the tool under name, or nil when absent.
 // Get 返回 name 下的工具，缺失时返回 nil。
-func (r *Registry) Get(_ context.Context, name string) contract.Callable {
+func (r *Registry) Get(_ context.Context, name string) tools.Callable {
 	r.mu.RLock()
 	t := r.tools[name]
 	r.mu.RUnlock()

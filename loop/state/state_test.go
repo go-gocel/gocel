@@ -1,7 +1,6 @@
 package state
 
 import (
-	contract "github.com/go-gocel/gocel/contract"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -11,9 +10,9 @@ import (
 // state from inside its callback must not deadlock — callbacks run OUTSIDE
 // the store's lock.
 func TestState_WatcherReentrancy(t *testing.T) {
-	s := New()
+	s := NewStateManager()
 	var fired atomic.Int32
-	s.Watch([]string{"a"}, func(changes []contract.StateChange) {
+	s.Watch([]string{"a"}, func(changes []StateChange) {
 		fired.Add(1)
 		s.Set("b", "from-watcher") // re-entrant write
 	})
@@ -38,9 +37,9 @@ func TestState_WatcherReentrancy(t *testing.T) {
 // TestState_EmptyKeysWatchAll (B4): an EMPTY non-nil key list
 // means "watch everything", exactly like nil.
 func TestState_EmptyKeysWatchAll(t *testing.T) {
-	s := New()
+	s := NewStateManager()
 	var fired atomic.Int32
-	s.Watch([]string{}, func(changes []contract.StateChange) {
+	s.Watch([]string{}, func(changes []StateChange) {
 		fired.Add(int32(len(changes)))
 	})
 	s.Set("any-key", 1)
