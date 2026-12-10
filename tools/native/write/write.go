@@ -3,24 +3,24 @@ package write
 import (
 	"context"
 	"fmt"
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/tools"
 	"os"
 	"path/filepath"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/tools/callable"
-	"github.com/go-gocel/gocel/workspace/pathspec"
 	"github.com/go-gocel/gocel/tools/utils"
+	"github.com/go-gocel/gocel/workspace/pathspec"
 )
 
 // Tools returns the write tool.
 // Tools 返回 write 工具。
-func Tools() []contract.Callable {
-	return []contract.Callable{callable.MustFromFunc(call,
+func Tools() []tools.Callable {
+	return []tools.Callable{callable.MustFromFunc(call,
 		callable.WithName("write"),
 		callable.WithDescription("Write content to a file, creating parent directories if needed. Use this for full-file writes; prefer edit for surgical changes. Pass expect_version from a read to reject overwriting a file changed since that read."),
-		callable.WithEffect(protocol.EffectWrite, callable.PathFromArg("path")),
-		callable.WithSource(protocol.HostGo),
+		callable.WithEffect(admission.EffectWrite, callable.PathFromArg("path")),
+		callable.WithSource(tools.HostGo),
 	)}
 }
 
@@ -38,7 +38,7 @@ type writeArgs struct {
 // and create-if-absent options.
 //
 // call 把内容写入文件，并遵循版本校验、备份与 create_if_absent 选项。
-func call(ctx context.Context, env contract.RunContext, args writeArgs) (string, error) {
+func call(ctx context.Context, env tools.Run, args writeArgs) (string, error) {
 	select {
 	case <-ctx.Done():
 		return "", ctx.Err()
@@ -121,10 +121,4 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	return utils.WriteFileAtomic(dst, data, utils.FilePerm(src, utils.DefaultPerm()))
-}
-
-// Ext returns the write capability as a native extension under its bare name.
-// Ext 将 write 能力作为原生扩展以裸名返回。
-func Ext() contract.Extension {
-	return contract.NewExtension("write", Tools(), nil)
 }

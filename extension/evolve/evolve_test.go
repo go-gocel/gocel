@@ -13,6 +13,7 @@ import (
 	"github.com/go-gocel/gocel/extension/lifecycle"
 	extset "github.com/go-gocel/gocel/extension/set"
 	"github.com/go-gocel/gocel/loop"
+	extcontract "github.com/go-gocel/gocel/extension/contract"
 	"github.com/go-gocel/gocel/tools/native/read"
 	"github.com/go-gocel/gocel/protocol"
 )
@@ -472,7 +473,7 @@ func TestInstallDescriptionDoesNotClaimExclusiveConfig(t *testing.T) {
 // 其本质无关的原因对本列表不可见。
 func TestListCountsNativeExtensions(t *testing.T) {
 	p, set := newProvider(t, false)
-	if err := set.Install(context.Background(), read.Ext()); err != nil {
+	if err := set.Install(context.Background(), extcontract.NewExtension("read", read.Tools(), nil)); err != nil {
 		t.Fatalf("install read extension: %v", err)
 	}
 	out, err := p.list(context.Background(), nil, struct{}{})

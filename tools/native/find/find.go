@@ -3,15 +3,15 @@ package find
 import (
 	"context"
 	"fmt"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/tools"
 	"path/filepath"
 	"sort"
 	"strings"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/tools/callable"
-	"github.com/go-gocel/gocel/workspace/pathspec"
-	"github.com/go-gocel/gocel/protocol"
 	"github.com/go-gocel/gocel/tools/utils"
+	"github.com/go-gocel/gocel/workspace/pathspec"
 )
 
 // defaultLimit bounds the result set so a broad pattern cannot flood the
@@ -23,19 +23,13 @@ const defaultLimit = 100
 
 // Tools returns the find tool.
 // Tools 返回 find 工具。
-func Tools() []contract.Callable {
-	return []contract.Callable{callable.MustFromFunc((&findTool{}).call,
+func Tools() []tools.Callable {
+	return []tools.Callable{callable.MustFromFunc((&findTool{}).call,
 		callable.WithName("find"),
 		callable.WithDescription("Find files by glob pattern relative to a directory. Use \"**\" to recurse across directories (e.g. \"**/*.go\", \"src/**/*.ts\"). Results are newest-first by modification time; .gitignore is respected by default. Use limit to cap the result count."),
-		callable.WithEffects(protocol.EffectRead),
-		callable.WithSource(protocol.HostGo),
+		callable.WithEffects(admission.EffectRead),
+		callable.WithSource(tools.HostGo),
 	)}
-}
-
-// Ext returns the find capability as a native extension under its bare name.
-// Ext 将 find 能力作为原生扩展以裸名返回。
-func Ext() contract.Extension {
-	return contract.NewExtension("find", Tools(), nil)
 }
 
 // findTool carries the search implementation; the tool surface itself is
@@ -58,7 +52,7 @@ type findArgs struct {
 // call normalizes the args, runs the search, and renders the result.
 //
 // call 归一化入参，执行搜索，并渲染结果。
-func (t *findTool) call(ctx context.Context, env contract.RunContext, args findArgs) (string, error) {
+func (t *findTool) call(ctx context.Context, env tools.Run, args findArgs) (string, error) {
 	opts, err := normalizeArgs(&args)
 	if err != nil {
 		return "", err

@@ -3,16 +3,16 @@ package find
 import (
 	"context"
 	"encoding/json"
+	"github.com/go-gocel/gocel/tools"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/tools/utils"
 )
 
-func newFindTool(t *testing.T) contract.Callable {
+func newFindTool(t *testing.T) tools.Callable {
 	t.Helper()
 	return Tools()[0]
 }

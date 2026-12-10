@@ -3,13 +3,13 @@ package find
 import (
 	"context"
 	"fmt"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/tools"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 	"github.com/go-gocel/gocel/tools/utils"
 )
 
@@ -53,7 +53,7 @@ type searchState struct {
 	//
 	// 流式进度：裸调用时 env 为 nil，时间戳用于限速。访问是单协程的（遍历
 	// 非并发），故无需互斥锁。
-	env      contract.RunContext
+	env      tools.Run
 	visited  int
 	lastEmit time.Time
 }
@@ -63,7 +63,7 @@ type searchState struct {
 //
 // runSearch 遍历 root，返回相对路径匹配 pattern 的每个文件。root 不存在
 // 时返回诚实的空结果，而不是错误。
-func runSearch(ctx context.Context, env contract.RunContext, opts *findOptions) ([]fileMatch, error) {
+func runSearch(ctx context.Context, env tools.Run, opts *findOptions) ([]fileMatch, error) {
 	info, err := os.Stat(opts.root)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -169,7 +169,7 @@ func (s *searchState) emitProgress(ctx context.Context, path string) {
 	}
 	s.lastEmit = now
 	msg := fmt.Sprintf("find: walked %d entries, %d matches (last: %s)", s.visited, len(s.matches), path)
-	s.env.Emit(ctx, protocol.StyledOutputFrame(msg, protocol.StyleToolOutput))
+	s.env.Emit(ctx, event.StyledOutputFrame(msg, event.StyleToolOutput))
 }
 
 // relSlash returns full relative to root using forward slashes, the form the

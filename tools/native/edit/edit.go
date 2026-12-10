@@ -3,25 +3,25 @@ package edit
 import (
 	"context"
 	"fmt"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/tools"
 	"os"
 	"sort"
 	"strings"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/tools/callable"
-	"github.com/go-gocel/gocel/workspace/pathspec"
-	"github.com/go-gocel/gocel/protocol"
 	"github.com/go-gocel/gocel/tools/utils"
+	"github.com/go-gocel/gocel/workspace/pathspec"
 )
 
 // Tools returns the edit tool.
 // Tools 返回 edit 工具。
-func Tools() []contract.Callable {
-	return []contract.Callable{callable.MustFromFunc(call,
+func Tools() []tools.Callable {
+	return []tools.Callable{callable.MustFromFunc(call,
 		callable.WithName("edit"),
 		callable.WithDescription("Edit a file by replacing exact strings. Pass edits[] to apply several disjoint replacements in one call; each is matched against the original file, must be unique, and must not overlap another edit. Or pass old_string/new_string (optionally replace_all) for one replacement. Get old_string from read with raw=true; pass expect_version from that read to reject edits of files changed since (stale version)."),
-		callable.WithEffect(protocol.EffectWrite, callable.PathFromArg("path")),
-		callable.WithSource(protocol.HostGo),
+		callable.WithEffect(admission.EffectWrite, callable.PathFromArg("path")),
+		callable.WithSource(tools.HostGo),
 	)}
 }
 
@@ -62,7 +62,7 @@ type editOp struct {
 // non-overlap, and version guards.
 //
 // call 应用请求的替换，并遵循唯一性、不重叠与版本守卫。
-func call(ctx context.Context, env contract.RunContext, args editArgs) (string, error) {
+func call(ctx context.Context, env tools.Run, args editArgs) (string, error) {
 	select {
 	case <-ctx.Done():
 		return "", ctx.Err()
@@ -270,10 +270,4 @@ func locate(content string, op editOp) (int, int, string, string) {
 	}
 	repl := strings.ReplaceAll(strings.ReplaceAll(op.NewString, "\r\n", "\n"), "\n", "\r\n")
 	return idx, strings.Count(content, crlf), crlf, repl
-}
-
-// Ext returns the edit capability as a native extension under its bare name.
-// Ext 将 edit 能力作为原生扩展以裸名返回。
-func Ext() contract.Extension {
-	return contract.NewExtension("edit", Tools(), nil)
 }

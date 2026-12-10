@@ -2,14 +2,15 @@ package shell
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/tools"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // requireSh skips the test when the resolved default shell is not POSIX
@@ -27,7 +28,7 @@ func requireSh(t *testing.T) {
 	}
 }
 
-func runTerminal(t *testing.T, env contract.RunContext, command string) (string, error) {
+func runTerminal(t *testing.T, env tools.Run, command string) (string, error) {
 	t.Helper()
 	args := terminalArgs{Command: command}
 	return Terminal(context.Background(), env, args)
@@ -55,25 +56,21 @@ func TestTerminalWithoutSinkIsUnchanged(t *testing.T) {
 // streamCtx builds a ctx whose runtime is a channel-backed Executor, so the
 // terminal tool's live output streams onto the channel via tool-output frames.
 // It returns the ctx and the channel consumers read those frames from.
-func streamCtx(t *testing.T) (contract.RunContext, contract.Channel) {
+func streamCtx(t *testing.T) (tools.Run, channel.Channel) {
 	t.Helper()
-	ch := wiring.NewChannel()
-	env := newRunContext(contract.RunContextSpec{
-		SessionID:  "s",
-		Invocation: "inv",
-		RunPath:    "terminal",
-		Channel:    ch,
-	})
+	ch := channel.New()
+	env := newRunContext(nil, ch)
 	return env, ch
 }
 
 // collectStreamFrames drains live tool-output frames published on ch until
 // ctx is canceled, returning their contents in order.
-func collectStreamFrames(ctx context.Context, ch contract.Channel) []string {
+func collectStreamFrames(ctx context.Context, ch channel.Channel) []string {
 	var chunks []string
 	for fr := range ch.Events(ctx) {
-		if fr.Kind == protocol.FrameOutput && fr.Style == protocol.StyleToolOutput {
-			chunks = append(chunks, fr.Content)
+		f, ok := fr.Payload.(*event.Frame)
+		if ok && f.Kind == event.FrameOutput && f.Style == event.StyleToolOutput {
+			chunks = append(chunks, f.Content)
 		}
 	}
 	return chunks
@@ -397,9 +394,8 @@ func TestTerminalTruncationSpillsFullOutput(t *testing.T) {
 // {write, exec} 回退。
 func TestTerminalDeclaresExecEffect(t *testing.T) {
 	tool := Tools()[0]
-	effects := contract.EffectiveEffects(tool)
-	if len(effects) != 1 || effects[0] != protocol.EffectExec {
+	effects := tools.EffectiveEffects(tool)
+	if len(effects) != 1 || effects[0] != admission.EffectExec {
 		t.Fatalf("effects = %v, want [exec]", effects)
 	}
 }
-

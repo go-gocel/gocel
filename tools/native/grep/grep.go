@@ -3,24 +3,24 @@ package grep
 import (
 	"context"
 	"fmt"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/tools"
 	"os"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/tools/callable"
 	"github.com/go-gocel/gocel/workspace/pathspec"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // Tools returns the grep tool.
 // Tools 返回 grep 工具。
-func Tools() []contract.Callable {
-	return []contract.Callable{callable.MustFromFunc((&grepTool{}).call,
+func Tools() []tools.Callable {
+	return []tools.Callable{callable.MustFromFunc((&grepTool{}).call,
 		callable.WithName("grep"),
 		callable.WithDescription("Search file contents recursively, grep-style. Regex by default (literal for plain text). "+
 			"Supports invert/word/whole-line matching, only-matching output, counts, file lists, context lines, "+
 			"multiple patterns, byte offsets, case control, glob/type filters, and .gitignore."),
-		callable.WithEffects(protocol.EffectRead),
-		callable.WithSource(protocol.HostGo),
+		callable.WithEffects(admission.EffectRead),
+		callable.WithSource(tools.HostGo),
 	)}
 }
 
@@ -76,7 +76,7 @@ type grepArgs struct {
 
 // call executes a grep search with the given args and returns matching lines.
 // call 根据给定的参数执行 grep 搜索并返回匹配行。
-func (t *grepTool) call(ctx context.Context, env contract.RunContext, args grepArgs) (string, error) {
+func (t *grepTool) call(ctx context.Context, env tools.Run, args grepArgs) (string, error) {
 	o, err := parseGrepArgs(&args)
 	if err != nil {
 		return "", err
@@ -98,10 +98,4 @@ func (t *grepTool) call(ctx context.Context, env contract.RunContext, args grepA
 		return t.grepSingleFile(ctx, o, target)
 	}
 	return t.grepDirectory(ctx, env, o, target)
-}
-
-// Ext returns the grep capability as a native extension under its bare name.
-// Ext 将 grep 能力作为原生扩展以裸名返回。
-func Ext() contract.Extension {
-	return contract.NewExtension("grep", Tools(), nil)
 }

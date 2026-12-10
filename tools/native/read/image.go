@@ -3,10 +3,10 @@ package read
 import (
 	"encoding/base64"
 	"fmt"
+	"github.com/go-gocel/gocel/model"
 	"net/http"
 	"os"
 
-	"github.com/go-gocel/gocel/protocol"
 	"github.com/go-gocel/gocel/tools/utils"
 )
 
@@ -72,7 +72,7 @@ func imageMIME(path string) string {
 // text half the model sees alongside it.
 //
 // readImage 把图片内联为多模态内容片段，并返回与它一同发送给模型的文本部分。
-func readImage(path, mime string) (string, []protocol.ContentPart, error) {
+func readImage(path, mime string) (string, []model.ContentPart, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return "", nil, fmt.Errorf("read: %w", err)
@@ -96,8 +96,8 @@ func readImage(path, mime string) (string, []protocol.ContentPart, error) {
 	}
 	text := utils.FormatResult(
 		fmt.Sprintf("read %s (image %s, %d bytes, attached)", path, mime, len(data)), meta)
-	parts := []protocol.ContentPart{
-		protocol.NewImageDataPart(base64.StdEncoding.EncodeToString(data), mime, ""),
+	parts := []model.ContentPart{
+		model.NewImageDataPart(base64.StdEncoding.EncodeToString(data), mime, ""),
 	}
 	return text, parts, nil
 }

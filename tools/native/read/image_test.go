@@ -3,13 +3,12 @@ package read
 import (
 	"context"
 	"encoding/base64"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // pixelPNG is a valid 1x1 PNG; the tool sniffs content, not the extension, so
@@ -34,9 +33,9 @@ func TestRead_ImageAttachesContentPart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tool, ok := newReadTool().(contract.ResultCallable)
+	tool, ok := newReadTool().(tools.ResultCallable)
 	if !ok {
-		t.Fatal("read must implement contract.ResultCallable to carry image parts")
+		t.Fatal("read must implement tools.ResultCallable to carry image parts")
 	}
 	out, parts, err := tool.RunResult(context.Background(), nil, makeArgs(map[string]any{"path": path}))
 	if err != nil {
@@ -45,7 +44,7 @@ func TestRead_ImageAttachesContentPart(t *testing.T) {
 	if len(parts) != 1 {
 		t.Fatalf("parts = %d, want 1 image part", len(parts))
 	}
-	if parts[0].Type != protocol.ContentTypeImageData || parts[0].ImageData == nil {
+	if parts[0].Type != model.ContentTypeImageData || parts[0].ImageData == nil {
 		t.Fatalf("part = %+v, want image_data", parts[0])
 	}
 	if parts[0].ImageData.MIMEType != "image/png" {
@@ -69,7 +68,7 @@ func TestRead_TextHasNoParts(t *testing.T) {
 	if err := os.WriteFile(path, []byte("hello\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tool := newReadTool().(contract.ResultCallable)
+	tool := newReadTool().(tools.ResultCallable)
 	out, parts, err := tool.RunResult(context.Background(), nil, makeArgs(map[string]any{"path": path}))
 	if err != nil {
 		t.Fatal(err)
@@ -191,7 +190,7 @@ func TestRead_UnsupportedImageStaysBinaryError(t *testing.T) {
 	if err := os.WriteFile(path, tiff, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tool := newReadTool().(contract.ResultCallable)
+	tool := newReadTool().(tools.ResultCallable)
 	out, parts, err := tool.RunResult(context.Background(), nil, makeArgs(map[string]any{"path": path}))
 	if err == nil {
 		t.Fatalf("RunResult = %s/%v, want a binary-file error", out, parts)

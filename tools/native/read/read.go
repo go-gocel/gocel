@@ -4,21 +4,22 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/tools/callable"
 	"github.com/go-gocel/gocel/workspace/pathspec"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // Tools returns the read tool.
 // Tools 返回 read 工具。
-func Tools() []contract.Callable {
-	return []contract.Callable{readCallable{Callable: callable.MustFromFunc((&readFileTool{}).call,
+func Tools() []tools.Callable {
+	return []tools.Callable{readCallable{Callable: callable.MustFromFunc((&readFileTool{}).call,
 		callable.WithName("read"),
 		callable.WithDescription("Read file contents. Set raw=true to get the exact text (no line-number gutter) for edit's old_string. Use symbol to read a specific function/type/method body. Use offset/limit for line ranges. Large files default to a skeleton; display reads are capped at 2000 lines/50KB with a continuation offset. Images (jpg, png, gif, webp, bmp) are attached as image content parts."),
-		callable.WithEffects(protocol.EffectRead),
-		callable.WithSource(protocol.HostGo),
+		callable.WithEffects(admission.EffectRead),
+		callable.WithSource(tools.HostGo),
 	)}}
 }
 
@@ -28,24 +29,24 @@ func Tools() []contract.Callable {
 type readFileTool struct{}
 
 // readCallable adds the optional multimodal capability to the standard tool:
-// an image path is inlined as a protocol.ContentPart so the model receives the
+// an image path is inlined as a model.ContentPart so the model receives the
 // pixels, while text files keep the one text implementation below. Everything
 // else (name, description, schema, meta) is delegated to the standard Func.
 //
 // Reference: pi's built-in read returns image attachments for
 // jpg/png/gif/webp/bmp (core/tools/read.js). gocel exposes the same behaviour
-// through the kernel's optional contract.ResultCallable capability instead of
+// through the kernel's optional tools.ResultCallable capability instead of
 // changing the Callable contract.
 //
 // readCallable 为标准工具补上可选的多模态能力：图片路径作为
-// protocol.ContentPart 内联，使模型收到像素；文本文件仍走下方唯一的文本实现。
+// model.ContentPart 内联，使模型收到像素；文本文件仍走下方唯一的文本实现。
 // 其余（名称、描述、schema、meta）委托给标准 Func。
 //
 // 参考：pi 的内置 read 对 jpg/png/gif/webp/bmp 返回图片附件
-// （core/tools/read.js）。gocel 经内核可选能力 contract.ResultCallable 暴露同一
+// （core/tools/read.js）。gocel 经内核可选能力 tools.ResultCallable 暴露同一
 // 行为，而不改 Callable 契约。
 type readCallable struct {
-	contract.Callable
+	tools.Callable
 }
 
 // Run delegates to RunResult so a direct caller (not the executor's
@@ -54,7 +55,7 @@ type readCallable struct {
 //
 // Run 委托给 RunResult，使直接调用方（非执行器的 ResultCallable 路径）与模型
 // 得到同一答案：图片读取成功并附带附件说明，而不是按二进制文件失败。
-func (c readCallable) Run(ctx context.Context, env contract.RunContext, argsJSON string) (string, error) {
+func (c readCallable) Run(ctx context.Context, env tools.Run, argsJSON string) (string, error) {
 	out, _, err := c.RunResult(ctx, env, argsJSON)
 	return out, err
 }
@@ -65,7 +66,7 @@ func (c readCallable) Run(ctx context.Context, env contract.RunContext, argsJSON
 //
 // RunResult 在路径为图片时返回文本结果与图片片段。图片分支在此只读一次文件；
 // 其他路径委托给标准 Run，保持文本实现唯一。
-func (c readCallable) RunResult(ctx context.Context, env contract.RunContext, argsJSON string) (string, []protocol.ContentPart, error) {
+func (c readCallable) RunResult(ctx context.Context, env tools.Run, argsJSON string) (string, []model.ContentPart, error) {
 	var args readArgs
 	if err := json.Unmarshal([]byte(argsJSON), &args); err == nil && args.Path != "" {
 		p, err := pathspec.Resolve(env, args.Path)
@@ -93,7 +94,7 @@ type readArgs struct {
 
 // call reads the file described by the given args and returns its contents.
 // call 根据给定的参数读取文件并返回其内容。
-func (t *readFileTool) call(ctx context.Context, env contract.RunContext, args readArgs) (string, error) {
+func (t *readFileTool) call(ctx context.Context, env tools.Run, args readArgs) (string, error) {
 	if args.Path == "" {
 		return "", fmt.Errorf("read: path is required")
 	}
@@ -157,10 +158,4 @@ func (t *readFileTool) readRaw(args readArgs, lines []string, raw string, totalL
 		content = joinLines(lines, raw, start, end)
 	}
 	return formatReadResult(args.Path, content, totalLines, start, end, false, true, false, 0), nil
-}
-
-// Ext returns the read capability as a native extension under its bare name.
-// Ext 将 read 能力作为原生扩展以裸名返回。
-func Ext() contract.Extension {
-	return contract.NewExtension("read", Tools(), nil)
 }

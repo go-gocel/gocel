@@ -3,7 +3,7 @@ package grep
 import (
 	"context"
 	"encoding/json"
-	"github.com/go-gocel/gocel/contract"
+	"github.com/go-gocel/gocel/tools"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +13,7 @@ import (
 )
 
 // newGrepTool resolves the standard-API tool instance.
-func newGrepTool() contract.Callable { return Tools()[0] }
+func newGrepTool() tools.Callable { return Tools()[0] }
 
 func makeArgs(m map[string]any) string {
 	data, _ := json.Marshal(m)

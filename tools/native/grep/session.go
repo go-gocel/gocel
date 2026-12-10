@@ -3,6 +3,8 @@ package grep
 import (
 	"context"
 	"fmt"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/tools"
 	"os"
 	"path/filepath"
 	"sort"
@@ -10,8 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 	"github.com/go-gocel/gocel/tools/utils"
 )
 
@@ -45,7 +45,7 @@ type grepSession struct {
 	//
 	// env 是用于发布建议性进度帧的显式运行上下文；裸调用时为 nil，此时搜索
 	// 静默收集，返回值仍是权威。
-	env contract.RunContext
+	env tools.Run
 
 	// progress throttle: progress frames are advisory UI deltas only, so they
 	// are rate-limited to avoid flooding the channel on huge trees.
@@ -207,7 +207,7 @@ func (s *grepSession) emitProgress(ctx context.Context, path string) {
 	s.throttleMu.Unlock()
 
 	msg := fmt.Sprintf("grep: searched %d files, %d matches (last: %s)", files, matches, path)
-	s.env.Emit(ctx, protocol.StyledOutputFrame(msg, protocol.StyleToolOutput))
+	s.env.Emit(ctx, event.StyledOutputFrame(msg, event.StyleToolOutput))
 }
 
 // claim reports whether the global cap still leaves room for another file.
@@ -314,7 +314,7 @@ func trimFileMatches(fm fileMatches, limit int) (fileMatches, int, bool) {
 // grepDirectory walks a directory tree with worker-goroutine fan-out.
 //
 // grepDirectory 以工作协程扇出遍历目录树。
-func (t *grepTool) grepDirectory(ctx context.Context, env contract.RunContext, o *grepOptions, root string) (string, error) {
+func (t *grepTool) grepDirectory(ctx context.Context, env tools.Run, o *grepOptions, root string) (string, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	workers := utils.IOWorkers()

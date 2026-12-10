@@ -5,6 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/tools"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,9 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/tools/callable"
-	"github.com/go-gocel/gocel/protocol"
 
 	"github.com/go-gocel/gocel/tools/utils"
 )
@@ -124,7 +125,7 @@ func WithShell(name string, args ...string) Option {
 // 者一样收敛到通道。
 type progressPublisher struct {
 	ctx context.Context
-	env contract.RunContext
+	env tools.Run
 }
 
 // emit publishes one throttled chunk as a tool-output frame. The full combined
@@ -137,7 +138,7 @@ func (p *progressPublisher) emit(chunk string) {
 	if p.env == nil || chunk == "" {
 		return
 	}
-	p.env.Emit(p.ctx, protocol.StyledOutputFrame(chunk, protocol.StyleToolOutput))
+	p.env.Emit(p.ctx, event.StyledOutputFrame(chunk, event.StyleToolOutput))
 }
 
 func truncate(s string, maxLen int) string {
@@ -374,7 +375,7 @@ func resolveTimeout(declared string, cfg *config) (time.Duration, error) {
 	return d, nil
 }
 
-func terminalWithConfig(ctx context.Context, env contract.RunContext, args terminalArgs, cfg *config) (string, error) {
+func terminalWithConfig(ctx context.Context, env tools.Run, args terminalArgs, cfg *config) (string, error) {
 
 	wd := "."
 	if env != nil && env.Workspace() != nil {
@@ -415,34 +416,24 @@ func terminalWithConfig(ctx context.Context, env contract.RunContext, args termi
 // and tests; Tools exposes the option-based variant.
 // Terminal 以默认超时策略（DefaultTimeout / MaxTimeout）执行 shell 命令。
 // 保留为普通函数供直接调用方和测试使用；Tools 暴露基于选项的变体。
-func Terminal(ctx context.Context, env contract.RunContext, args terminalArgs) (string, error) {
+func Terminal(ctx context.Context, env tools.Run, args terminalArgs) (string, error) {
 	return terminalWithConfig(ctx, env, args, defaultConfig())
 }
 
 // Tools returns all shell tools (currently the parameterized terminal).
 // Tools 返回全部 shell 工具（当前为参数化 terminal）。
-func Tools(opts ...Option) []contract.Callable {
+func Tools(opts ...Option) []tools.Callable {
 	cfg := defaultConfig()
 	for _, o := range opts {
 		o(cfg)
 	}
-	return []contract.Callable{terminalTool(cfg)}
+	return []tools.Callable{terminalTool(cfg)}
 }
 
-// Ext returns the shell capability as a native extension under its bare name.
-// The extension is named after its package; the callable it exposes is named
-// "terminal".
-//
-// Ext 将 shell 能力作为原生扩展以裸名返回。扩展以包命名；它暴露的可调用
-// 名为 "terminal"。
-func Ext(opts ...Option) contract.Extension {
-	return contract.NewExtension("shell", Tools(opts...), nil)
-}
-
-func terminalTool(cfg *config) contract.Callable {
+func terminalTool(cfg *config) tools.Callable {
 	dialect := shellDialect(resolveShell(cfg))
 	return callable.MustFromFunc(
-		func(ctx context.Context, env contract.RunContext, args terminalArgs) (string, error) {
+		func(ctx context.Context, env tools.Run, args terminalArgs) (string, error) {
 			return terminalWithConfig(ctx, env, args, cfg)
 		},
 		callable.WithName("terminal"),
@@ -453,6 +444,6 @@ func terminalTool(cfg *config) contract.Callable {
 		//
 		// Exec 是诚实的声明：该工具运行程序。不声明时内核回退到保守的
 		// {write, exec}，会让纯命令工具看起来也会改文件。
-		callable.WithEffects(protocol.EffectExec),
+		callable.WithEffects(admission.EffectExec),
 	)
 }

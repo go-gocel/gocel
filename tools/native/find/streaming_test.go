@@ -3,11 +3,10 @@ package find
 import (
 	"context"
 	"encoding/json"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/event"
 	"path/filepath"
 	"testing"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // TestFind_StreamsProgressFrames asserts that a directory walk bound to an
@@ -22,26 +21,22 @@ func TestFind_StreamsProgressFrames(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "sub", "b.go"), "package b\n")
 	writeFile(t, filepath.Join(dir, "c.txt"), "not go\n")
 
-	ch := wiring.NewChannel()
-	env := newRunContext(contract.RunContextSpec{
-		SessionID:  "s",
-		Invocation: "inv",
-		RunPath:    "search",
-		Channel:    ch,
-	})
+	ch := channel.New()
+	env := newRunContext(nil, ch)
 	ctx := context.Background()
 
 	// Collect advisory frames concurrently with the walk; the iterator blocks
 	// until ctx cancels or the channel closes, so cancel once the search is
 	// done and read whatever arrived.
 	collectCtx, stopCollect := context.WithCancel(context.Background())
-	frameCh := make(chan *protocol.Frame, 64)
+	frameCh := make(chan *event.Frame, 64)
 	collectDone := make(chan struct{})
 	go func() {
 		defer close(collectDone)
 		for f := range ch.Events(collectCtx) {
-			if f.Kind == protocol.FrameOutput && f.Style == protocol.StyleToolOutput {
-				frameCh <- f
+			fr, ok := f.Payload.(*event.Frame)
+			if ok && fr.Kind == event.FrameOutput && fr.Style == event.StyleToolOutput {
+				frameCh <- fr
 			}
 		}
 	}()
@@ -59,7 +54,7 @@ func TestFind_StreamsProgressFrames(t *testing.T) {
 	<-collectDone
 	close(frameCh)
 
-	var frames []*protocol.Frame
+	var frames []*event.Frame
 	for f := range frameCh {
 		frames = append(frames, f)
 	}

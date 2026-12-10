@@ -3,14 +3,16 @@ package write
 import (
 	"context"
 	"encoding/json"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/workspace"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 	"github.com/go-gocel/gocel/tools/utils"
 )
 
@@ -23,32 +25,20 @@ func makeArgs(m map[string]any) string {
 // capRunContext is a minimal RunContext whose Workspace() returns the given
 // non-nil workspace; every other method reports a neutral value.
 type capRunContext struct {
-	ws contract.Workspace
+	ws workspace.Workspace
 }
 
-func (c *capRunContext) Invocation() string            { return "inv" }
-func (c *capRunContext) SessionID() string             { return "sess" }
-func (c *capRunContext) RunPath() string               { return "agent" }
-func (c *capRunContext) Workspace() contract.Workspace { return c.ws }
-func (c *capRunContext) State() contract.StateManager  { return nil }
-func (c *capRunContext) Channel() contract.Channel     { return nil }
-func (c *capRunContext) Environment() map[string]any { return nil }
-func (c *capRunContext) Policy() contract.Policy       { return contract.AllowAll{} }
-func (c *capRunContext) Sampler() contract.Sampler     { return nil }
-func (c *capRunContext) Phase() contract.Phase         { return contract.PhaseRunning }
-func (c *capRunContext) SetPhase(contract.Phase)       {}
-func (c *capRunContext) RequestInput(context.Context, protocol.PendingInput) (protocol.Inbound, error) {
-	return protocol.Inbound{}, contract.ErrInputUnavailable
-}
-func (c *capRunContext) Pending() (protocol.PendingInput, bool) {
-	return protocol.PendingInput{}, false
-}
-func (c *capRunContext) Emit(_ context.Context, ev *protocol.Frame) bool { return true }
+func (c *capRunContext) Invocation() string                           { return "inv" }
+func (c *capRunContext) RunPath() string                              { return "agent" }
+func (c *capRunContext) Workspace() workspace.Workspace               { return c.ws }
+func (c *capRunContext) Channel() channel.Channel                     { return nil }
+func (c *capRunContext) Sampler() tools.Sampler                       { return nil }
+func (c *capRunContext) Emit(_ context.Context, ev *event.Frame) bool { return true }
 
-var _ contract.RunContext = (*capRunContext)(nil)
+var _ tools.Run = (*capRunContext)(nil)
 
 // newWriteTool resolves the standard-API tool instance.
-func newWriteTool() contract.Callable { return Tools()[0] }
+func newWriteTool() tools.Callable { return Tools()[0] }
 
 func TestToolName(t *testing.T) {
 	tools := Tools()
