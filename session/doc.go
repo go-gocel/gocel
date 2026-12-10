@@ -1,4 +1,4 @@
-// Package sessionfs is the filesystem implementation of protocol.SessionStore: one JSON
+package session
 // document per record in one directory, written atomically so a crash never
 // leaves a half-written conversation.
 //

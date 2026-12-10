@@ -1,4 +1,4 @@
-// Package model is the L3 implementation layer for protocol.ChatModel: it turns
+package model
 // an LLM provider's wire protocol into the canonical message types the kernel
 // speaks. The kernel never sees HTTP; a host never sees a wire format.
 //
