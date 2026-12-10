@@ -2,15 +2,14 @@ package abi
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/tools"
 	"testing"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 type invokerFunc func(context.Context, string) (string, error)
 
-func (f invokerFunc) Invoke(ctx context.Context, _ contract.RunContext, argsJSON string) (string, error) {
+func (f invokerFunc) Invoke(ctx context.Context, _ tools.Run, argsJSON string) (string, error) {
 	return f(ctx, argsJSON)
 }
 
@@ -45,7 +44,7 @@ func TestParseEffectsUsesCanonicalVocabulary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseEffects: %v", err)
 	}
-	want := []protocol.Effect{protocol.EffectEvolve, protocol.EffectRead, protocol.EffectUserData}
+	want := []admission.Effect{admission.EffectEvolve, admission.EffectRead, admission.EffectUserData}
 	if len(got) != len(want) {
 		t.Fatalf("ParseEffects = %v, want %v", got, want)
 	}

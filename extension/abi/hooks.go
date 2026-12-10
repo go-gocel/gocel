@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/event"
+	extcontract "github.com/go-gocel/gocel/extension/contract"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"io"
 	"sort"
 	"sync/atomic"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // Event type constants. These are the cross-language vocabulary: a string
@@ -93,7 +95,7 @@ type ExtEvent struct {
 //
 // 返回 Type 与收到的不一致时视为非改写，忽略。
 type ExtHooks interface {
-	OnEvent(ctx context.Context, runCtx contract.RunContext, evt ExtEvent) (ExtEvent, error)
+	OnEvent(ctx context.Context, runCtx tools.Run, evt ExtEvent) (ExtEvent, error)
 }
 
 // HooksAdapter registers an external module's event bridge on a registrar and
@@ -105,7 +107,7 @@ type ExtHooks interface {
 // 闭包。它是 lifecycle 折入扩展 RegisterHooks 的模块位置适配器（ext 保持无框架
 // 依赖）。
 type HooksAdapter interface {
-	RegisterHooks(rt contract.Registrar) func()
+	RegisterHooks(rt extcontract.Registrar) func()
 }
 
 // AdaptHooks folds an ExtHooks into a HooksAdapter, registering ONE
@@ -128,11 +130,11 @@ type extHooksAdapter struct {
 	m ExtHooks
 }
 
-func (b *extHooksAdapter) RegisterHooks(rt contract.Registrar) func() {
+func (b *extHooksAdapter) RegisterHooks(rt extcontract.Registrar) func() {
 	if b.m == nil {
 		return nil
 	}
-	reg, detach := contract.Capture(rt)
+	reg, detach := extcontract.Capture(rt)
 	reg.OnInterceptor(b.intercept)
 	stopObserve := b.observeFrames(rt)
 	return func() {
@@ -144,20 +146,20 @@ func (b *extHooksAdapter) RegisterHooks(rt contract.Registrar) func() {
 // observeFrames subscribes to the lifecycle frame stream and forwards the
 // observation events to OnEvent. It is the observation path: a module observes
 // agent/step lifecycle on the event stream, not through a callback. A registrar
-// that is not a contract.FrameSource (isolated runtimes, tests) yields a no-op;
+// that is not a extcontract.FrameSource (isolated runtimes, tests) yields a no-op;
 // the module still gets the interceptor. Replay before the subscription watermark
 // is skipped, so a module observes from install onward.
 //
 // observeFrames 订阅生命周期帧流并把观测事件转发给 OnEvent。这是观测路径：
-// 模块在事件流上观测 agent/step 生命周期，而非经回调。非 contract.FrameSource 的
+// 模块在事件流上观测 agent/step 生命周期，而非经回调。非 extcontract.FrameSource 的
 // 注册器（隔离运行时、测试）得到空操作；模块仍有拦截器。订阅水位之前的回放被
 // 跳过，故模块从安装起观测。
-func (b *extHooksAdapter) observeFrames(rt contract.Registrar) func() {
-	src, ok := rt.(contract.FrameSource)
+func (b *extHooksAdapter) observeFrames(rt extcontract.Registrar) func() {
+	src, ok := rt.(extcontract.FrameSource)
 	if !ok {
 		return func() {}
 	}
-	ch := src.Channel()
+	ch := src
 	if ch == nil {
 		return func() {}
 	}
@@ -181,7 +183,11 @@ func (b *extHooksAdapter) observeFrames(rt contract.Registrar) func() {
 			if f == nil || f.Seq <= watermark {
 				continue
 			}
-			b.dispatchFrame(ctx, f)
+			fr, ok := f.Payload.(*event.Frame)
+			if !ok {
+				continue
+			}
+			b.dispatchFrame(ctx, fr)
 		}
 	}()
 	return func() {
@@ -196,12 +202,12 @@ func (b *extHooksAdapter) observeFrames(rt contract.Registrar) func() {
 //
 // lifecycleEvent 把观察帧标记映射到其 ExtEvent 类型；其余标记不是模块观测
 // 事件。decision 走同一流：守卫/审批裁决是纯观察。
-var lifecycleEvent = map[protocol.MarkKind]string{
-	protocol.MarkAgentStart: EventAgentStart,
-	protocol.MarkAgentEnd:   EventAgentEnd,
-	protocol.MarkStepStart:  EventStepStart,
-	protocol.MarkStepEnd:    EventStepEnd,
-	protocol.MarkDecision:   EventDecision,
+var lifecycleEvent = map[event.MarkKind]string{
+	event.MarkAgentStart: EventAgentStart,
+	event.MarkAgentEnd:   EventAgentEnd,
+	event.MarkStepStart:  EventStepStart,
+	event.MarkStepEnd:    EventStepEnd,
+	event.MarkDecision:   EventDecision,
 }
 
 // dispatchFrame turns a lifecycle frame into an ExtEvent and delivers it to
@@ -212,7 +218,7 @@ var lifecycleEvent = map[protocol.MarkKind]string{
 // dispatchFrame 把生命周期帧转为 ExtEvent 并投递给 OnEvent。观测是建议性的：返回
 // 的改写或错误无法影响运行（阻断走拦截器），故丢弃返回值。runCtx 为 nil——帧观测
 // 是会话级而非调用级。
-func (b *extHooksAdapter) dispatchFrame(ctx context.Context, f *protocol.Frame) {
+func (b *extHooksAdapter) dispatchFrame(ctx context.Context, f *event.Frame) {
 	name, ok := lifecycleEvent[f.Mark]
 	if !ok {
 		return
@@ -244,7 +250,7 @@ func (b *extHooksAdapter) dispatchFrame(ctx context.Context, f *protocol.Frame) 
 // （流式则包装以在 EOF 观测）；工具调用执行前派发 tool_call，执行后派发
 // tool_result。纯观察生命周期事件（agent_start/agent_end/step_start/step_end）
 // 经 observeFrames 走帧流，不经本缝。
-func (b *extHooksAdapter) intercept(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
+func (b *extHooksAdapter) intercept(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
 	if call == nil {
 		return next(ctx, call)
 	}
@@ -256,7 +262,7 @@ func (b *extHooksAdapter) intercept(ctx context.Context, runCtx contract.RunCont
 		return nil, err
 	}
 	if res == nil {
-		res = &contract.CallResult{}
+		res = &tools.CallResult{}
 	}
 	if err := b.afterCall(ctx, runCtx, call, res); err != nil {
 		return nil, err
@@ -269,11 +275,11 @@ func (b *extHooksAdapter) intercept(ctx context.Context, runCtx contract.RunCont
 //
 // beforeCall 按 Call 的种类派发调用前改写（model_call / tool_call），并把可写
 // 字段应用到 Call。
-func (b *extHooksAdapter) beforeCall(ctx context.Context, runCtx contract.RunContext, call *contract.Call) error {
+func (b *extHooksAdapter) beforeCall(ctx context.Context, runCtx tools.Run, call *tools.Call) error {
 	switch call.Kind {
-	case contract.CallKindTool:
+	case tools.CallKindTool:
 		return b.toolCallEvent(ctx, runCtx, call)
-	case contract.CallKindModel:
+	case tools.CallKindModel:
 		return b.modelCallEvent(ctx, runCtx, call)
 	}
 	return nil
@@ -289,11 +295,11 @@ func (b *extHooksAdapter) beforeCall(ctx context.Context, runCtx contract.RunCon
 // afterCall 按 Call 的种类派发调用后改写：工具调用为 tool_result，模型调用为
 // model_result。model_result 同样经拦截器观测：改写应用于返回的 response/usage，
 // 流式则在流结束时触发观测（此时 chunk 已被消费，故流式响应仅观测）。
-func (b *extHooksAdapter) afterCall(ctx context.Context, runCtx contract.RunContext, call *contract.Call, res *contract.CallResult) error {
+func (b *extHooksAdapter) afterCall(ctx context.Context, runCtx tools.Run, call *tools.Call, res *tools.CallResult) error {
 	switch call.Kind {
-	case contract.CallKindTool:
+	case tools.CallKindTool:
 		return b.toolResultEvent(ctx, runCtx, call, res)
-	case contract.CallKindModel:
+	case tools.CallKindModel:
 		if call.Streaming {
 			if res.Reader != nil {
 				res.Reader = &modelResultReader{ctx: ctx, b: b, runCtx: runCtx, call: call, raw: res.Reader}
@@ -309,7 +315,7 @@ func (b *extHooksAdapter) afterCall(ctx context.Context, runCtx contract.RunCont
 // response/usage back to the CallResult.
 //
 // modelResultEvent 派发 model_result，并把返回的 response/usage 写回 CallResult。
-func (b *extHooksAdapter) modelResultEvent(ctx context.Context, runCtx contract.RunContext, call *contract.Call, res *contract.CallResult) error {
+func (b *extHooksAdapter) modelResultEvent(ctx context.Context, runCtx tools.Run, call *tools.Call, res *tools.CallResult) error {
 	evt := ExtEvent{Type: EventModelResult, Payload: map[string]any{
 		keyAgentName: call.AgentName,
 		keyStepIndex: call.StepIndex,
@@ -346,20 +352,20 @@ func (b *extHooksAdapter) modelResultEvent(ctx context.Context, runCtx contract.
 type modelResultReader struct {
 	ctx    context.Context
 	b      *extHooksAdapter
-	runCtx contract.RunContext
-	call   *contract.Call
-	raw    protocol.StreamReader
+	runCtx tools.Run
+	call   *tools.Call
+	raw    model.StreamReader
 	closed atomic.Bool
 }
 
-func (r *modelResultReader) Recv() (*protocol.Message, error) {
+func (r *modelResultReader) Recv() (*model.Message, error) {
 	chunk, err := r.raw.Recv()
 	if err != nil {
 		if errors.Is(err, io.EOF) && !r.closed.Swap(true) {
-			var resp *protocol.Message
+			var resp *model.Message
 			if chunk != nil {
-				resp = &protocol.Message{
-					Role:             protocol.RoleAssistant,
+				resp = &model.Message{
+					Role:             model.RoleAssistant,
 					Content:          chunk.Content,
 					ReasoningContent: chunk.ReasoningContent,
 					ToolCalls:        chunk.ToolCalls,
@@ -395,7 +401,7 @@ func (r *modelResultReader) Done() <-chan struct{} { return r.raw.Done() }
 // the CallResult.
 //
 // toolResultEvent 派发 tool_result，并把返回的 result 写回 CallResult。
-func (b *extHooksAdapter) toolResultEvent(ctx context.Context, runCtx contract.RunContext, call *contract.Call, res *contract.CallResult) error {
+func (b *extHooksAdapter) toolResultEvent(ctx context.Context, runCtx tools.Run, call *tools.Call, res *tools.CallResult) error {
 	evt := ExtEvent{Type: EventToolResult, Payload: map[string]any{
 		keyName:      call.Name,
 		keyResult:    res.Content,
@@ -421,7 +427,7 @@ func (b *extHooksAdapter) toolResultEvent(ctx context.Context, runCtx contract.R
 // modelCallEvent 先派发 messages 事件（已构建的上下文，可观测可改写），再派发
 // model_call，并把返回的 messages 在生成前写回 Call。两处改写都收于此，保持
 // 唯一改写缝：拦截器。
-func (b *extHooksAdapter) modelCallEvent(ctx context.Context, runCtx contract.RunContext, call *contract.Call) error {
+func (b *extHooksAdapter) modelCallEvent(ctx context.Context, runCtx tools.Run, call *tools.Call) error {
 	if err := b.messagesEvent(ctx, runCtx, call); err != nil {
 		return err
 	}
@@ -448,7 +454,7 @@ func (b *extHooksAdapter) modelCallEvent(ctx context.Context, runCtx contract.Ru
 // list back to the Call.
 //
 // messagesEvent 派发 messages 事件，并把返回的消息列表写回 Call。
-func (b *extHooksAdapter) messagesEvent(ctx context.Context, runCtx contract.RunContext, call *contract.Call) error {
+func (b *extHooksAdapter) messagesEvent(ctx context.Context, runCtx tools.Run, call *tools.Call) error {
 	evt := ExtEvent{Type: EventMessages, Payload: map[string]any{
 		keyCount:    len(call.Messages),
 		keyMessages: call.Messages,
@@ -471,7 +477,7 @@ func (b *extHooksAdapter) messagesEvent(ctx context.Context, runCtx contract.Run
 // Call before execution.
 //
 // toolCallEvent 派发 tool_call，并把返回的 args 在执行前写回 Call。
-func (b *extHooksAdapter) toolCallEvent(ctx context.Context, runCtx contract.RunContext, call *contract.Call) error {
+func (b *extHooksAdapter) toolCallEvent(ctx context.Context, runCtx tools.Run, call *tools.Call) error {
 	evt := ExtEvent{Type: EventToolCall, Payload: map[string]any{
 		keyName:      call.Name,
 		keyArgs:      call.Args,
@@ -498,7 +504,7 @@ func (b *extHooksAdapter) toolCallEvent(ctx context.Context, runCtx contract.Run
 // dispatch 运行 OnEvent 并返回要写回的载荷。它是事件跨越语言边界的唯一位置。
 // 当模块未阻断、但返回了不同的事件类型（即并非改写）时，返回 nil 载荷与 nil
 // error。
-func (b *extHooksAdapter) dispatch(ctx context.Context, runCtx contract.RunContext, evt ExtEvent) (map[string]any, error) {
+func (b *extHooksAdapter) dispatch(ctx context.Context, runCtx tools.Run, evt ExtEvent) (map[string]any, error) {
 	out, err := b.m.OnEvent(ctx, runCtx, evt)
 	if err != nil {
 		return nil, err
@@ -514,12 +520,12 @@ func (b *extHooksAdapter) dispatch(ctx context.Context, runCtx contract.RunConte
 
 // stopSignal reads a module's orderly-stop request from a returned event
 // payload: the reserved `stop` key carries the reason. It is the external face
-// of contract.StopRun — a module halts the whole run orderly instead of blocking
+// of StopRun — a module halts the whole run orderly instead of blocking
 // one call — and grants no authority beyond the block an error already has. An
 // absent or empty reason means no stop.
 //
 // stopSignal 从返回的事件载荷读取模块的有序停止请求：保留键 `stop` 携带原因。它
-// 是 contract.StopRun 的对外面——模块有序停止整个运行，而非阻断单次调用——且不授予
+// 是 StopRun 的对外面——模块有序停止整个运行，而非阻断单次调用——且不授予
 // 超出 error 已有的阻断权限。原因缺失或为空表示不停止。
 func stopSignal(p map[string]any) error {
 	if p == nil {
@@ -529,7 +535,7 @@ func stopSignal(p map[string]any) error {
 	if !ok || reason == "" {
 		return nil
 	}
-	return contract.StopRun(reason)
+	return tools.StopRun(reason)
 }
 
 // ── write-back decoders ──────────────────────────────────────────────────
@@ -545,15 +551,15 @@ func stopSignal(p map[string]any) error {
 // 直接类型断言；结构化值重编码为 JSON，使进程内 Go 模块（强类型值）与
 // wasm/jsonrpc 模块（JSON 解码值）以相同方式往返。
 
-func messagesFrom(p map[string]any) ([]*protocol.Message, bool, error) {
+func messagesFrom(p map[string]any) ([]*model.Message, bool, error) {
 	v, ok := p[keyMessages]
 	if !ok || v == nil {
 		return nil, false, nil
 	}
-	if typed, ok := v.([]*protocol.Message); ok {
+	if typed, ok := v.([]*model.Message); ok {
 		return typed, true, nil
 	}
-	var out []*protocol.Message
+	var out []*model.Message
 	if err := reencode(v, &out); err != nil {
 		return nil, true, err
 	}
@@ -572,30 +578,30 @@ func stringFrom(p map[string]any, key string) (string, bool, error) {
 	return s, true, nil
 }
 
-func responseFrom(p map[string]any) (*protocol.Message, bool, error) {
+func responseFrom(p map[string]any) (*model.Message, bool, error) {
 	v, ok := p[keyResponse]
 	if !ok || v == nil {
 		return nil, false, nil
 	}
-	if typed, ok := v.(*protocol.Message); ok {
+	if typed, ok := v.(*model.Message); ok {
 		return typed, true, nil
 	}
-	var m protocol.Message
+	var m model.Message
 	if err := reencode(v, &m); err != nil {
 		return nil, true, err
 	}
 	return &m, true, nil
 }
 
-func usageFrom(p map[string]any) (*protocol.TokenUsage, bool, error) {
+func usageFrom(p map[string]any) (*model.TokenUsage, bool, error) {
 	v, ok := p[keyUsage]
 	if !ok || v == nil {
 		return nil, false, nil
 	}
-	if typed, ok := v.(*protocol.TokenUsage); ok {
+	if typed, ok := v.(*model.TokenUsage); ok {
 		return typed, true, nil
 	}
-	var u protocol.TokenUsage
+	var u model.TokenUsage
 	if err := reencode(v, &u); err != nil {
 		return nil, true, err
 	}
@@ -626,7 +632,7 @@ func reencode(v any, out any) error {
 // effectNames 把工具声明的副作用展平为稳定、排序的字符串，外部模块无需了解
 // Go 的 Effect 位标志即可检查。排序与 gate 的渲染一致，使外部与 Go 原生
 // 策略以相同确定顺序看待副作用。
-func effectNames(effects []protocol.Effect) []string {
+func effectNames(effects []admission.Effect) []string {
 	names := make([]string, 0, len(effects))
 	for _, e := range effects {
 		names = append(names, e.String())

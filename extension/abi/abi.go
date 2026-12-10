@@ -3,9 +3,8 @@ package abi
 import (
 	"context"
 	"fmt"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/tools"
 )
 
 // ExtCallable describes an external tool independently of its host. It is pure
@@ -31,7 +30,7 @@ type ExtCallable struct {
 	// Effects declares side-effect classes for the permission stack. Empty
 	// means "undeclared" and falls back to the kernel's conservative default.
 	// Effects 声明权限栈的副作用类别；空表示「未声明」，回退到内核保守默认。
-	Effects []protocol.Effect
+	Effects []admission.Effect
 
 	// TimeoutMs declares the cooperative execution budget; 0 = none.
 	// TimeoutMs 声明协作式执行预算（毫秒）；0 = 无。
@@ -45,7 +44,7 @@ type ExtCallable struct {
 	// Source 标识来源宿主——调用方为任意语言自选的标签（"wasm"、"lua"、
 	// "js"、"jsonrpc"、…）。它是开放集合：内核从不据此分支；仅透传到
 	// ToolMeta 用于可观测性与命名空间隔离。
-	Source protocol.Host
+	Source tools.Host
 
 	// Provided is the effect set the host physically provides (sandbox
 	// capability). The host registry stamps it from the registration-time
@@ -56,7 +55,7 @@ type ExtCallable struct {
 	// Provided 是宿主物理提供的副作用集合（沙箱能力）。宿主注册表在注册时
 	// 声明处盖上它，使其随可调用进入 ToolMeta.Provided，供内核唯一准入规则
 	// 消费。零值表示宿主什么都不提供（fail-closed）。
-	Provided protocol.EffectSet
+	Provided admission.EffectSet
 }
 
 // ExtInvoker is the single executable contract every host adapter implements:
@@ -74,7 +73,7 @@ type ExtInvoker interface {
 	//
 	// Invoke 以 JSON 参数运行外部扩展，返回 JSON 结果。error 区分「执行失败」
 	// 与「工具返回了错误内容」（后者是正常结果）。
-	Invoke(ctx context.Context, runCtx contract.RunContext, argsJSON string) (string, error)
+	Invoke(ctx context.Context, runCtx tools.Run, argsJSON string) (string, error)
 }
 
 // CloseableInvoker is an optional capability: a host that owns a resource
@@ -104,27 +103,27 @@ func CloseInvoker(inv ExtInvoker) {
 	}
 }
 
-// ParseEffects maps effect names onto protocol.Effect bits via the canonical
-// vocabulary in protocol.ParseEffect. "userdata" is accepted as an input alias
+// ParseEffects maps effect names onto admission.Effect bits via the canonical
+// vocabulary in admission.ParseEffect. "userdata" is accepted as an input alias
 // of the canonical "user_data". An unknown name is rejected at this boundary
 // (contract-first): a module declaring a capability the framework cannot name
 // is a configuration error, and silently dropping it would let a tool's
 // declared effects diverge from what it does.
 //
-// ParseEffects 经 protocol 的规范词表（protocol.ParseEffect）把副作用名映射到
-// protocol.Effect 位。"userdata" 作为规范名 "user_data" 的输入别名被接受。未知名字
+// ParseEffects 经 protocol 的规范词表（admission.ParseEffect）把副作用名映射到
+// admission.Effect 位。"userdata" 作为规范名 "user_data" 的输入别名被接受。未知名字
 // 在本边界被拒绝（契约优先）：模块声明了框架无法命名的能力即为配置错误，静默丢弃
 // 会使工具声明的效应与其行为脱节。
-func ParseEffects(names []string) ([]protocol.Effect, error) {
+func ParseEffects(names []string) ([]admission.Effect, error) {
 	if len(names) == 0 {
 		return nil, nil
 	}
-	out := make([]protocol.Effect, 0, len(names))
+	out := make([]admission.Effect, 0, len(names))
 	for _, n := range names {
 		if n == "userdata" {
 			n = "user_data"
 		}
-		e, ok := protocol.ParseEffect(n)
+		e, ok := admission.ParseEffect(n)
 		if !ok {
 			return nil, fmt.Errorf("abi: unknown effect %q", n)
 		}
@@ -160,17 +159,17 @@ func CloseHooks(mod ExtHooks) {
 }
 
 // AdaptCallable folds an ExtCallable description and an ExtInvoker into a kernel
-// contract.Callable. This is the single point where an external extension becomes
+// tools.Callable. This is the single point where an external extension becomes
 // visible to the engine — every host routes through it.
 //
-// AdaptCallable 把 ExtCallable 描述与 ExtInvoker 折叠为内核 contract.Callable。这是外部
+// AdaptCallable 把 ExtCallable 描述与 ExtInvoker 折叠为内核 tools.Callable。这是外部
 // 扩展对引擎可见的唯一入口——所有宿主都经此路由。
-func AdaptCallable(ext ExtCallable, inv ExtInvoker) contract.Callable {
+func AdaptCallable(ext ExtCallable, inv ExtInvoker) tools.Callable {
 	return &extCallableAdapter{ext: ext, inv: inv}
 }
 
-// extCallableAdapter implements contract.Callable from an ExtCallable + ExtInvoker.
-// extCallableAdapter 由 ExtCallable + ExtInvoker 实现 contract.Callable。
+// extCallableAdapter implements tools.Callable from an ExtCallable + ExtInvoker.
+// extCallableAdapter 由 ExtCallable + ExtInvoker 实现 tools.Callable。
 type extCallableAdapter struct {
 	ext ExtCallable
 	inv ExtInvoker
@@ -182,13 +181,13 @@ func (a *extCallableAdapter) Description() string { return a.ext.Description }
 
 func (a *extCallableAdapter) Schema() map[string]any { return a.ext.Schema }
 
-func (a *extCallableAdapter) Run(ctx context.Context, env contract.RunContext, argsJSON string) (string, error) {
+func (a *extCallableAdapter) Run(ctx context.Context, env tools.Run, argsJSON string) (string, error) {
 	return a.inv.Invoke(ctx, env, argsJSON)
 }
 
-func (a *extCallableAdapter) Meta() protocol.ToolMeta {
-	return protocol.ToolMeta{
-		Kind:      protocol.ToolKindExternal, // any external host, whatever the language
+func (a *extCallableAdapter) Meta() tools.ToolMeta {
+	return tools.ToolMeta{
+		Kind:      tools.ToolKindExternal, // any external host, whatever the language
 		Source:    a.ext.Source,
 		Effects:   a.ext.Effects,
 		Provided:  a.ext.Provided,
@@ -196,6 +195,6 @@ func (a *extCallableAdapter) Meta() protocol.ToolMeta {
 	}
 }
 
-// compile-time assertion: extCallableAdapter satisfies contract.Callable.
-// 编译期断言：extCallableAdapter 满足 contract.Callable。
-var _ contract.Callable = (*extCallableAdapter)(nil)
+// compile-time assertion: extCallableAdapter satisfies tools.Callable.
+// 编译期断言：extCallableAdapter 满足 tools.Callable。
+var _ tools.Callable = (*extCallableAdapter)(nil)

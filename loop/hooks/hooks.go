@@ -6,6 +6,7 @@ import (
 	"github.com/go-gocel/gocel/loop/step"
 	"github.com/go-gocel/gocel/session"
 	"github.com/go-gocel/gocel/tools"
+	"iter"
 	"sync"
 
 	"github.com/go-gocel/gocel/channel"
@@ -88,6 +89,24 @@ func NewHooks(ch channel.Channel) *Hooks { return &Hooks{channel: ch} }
 // nil for an isolated collection.
 //
 // Channel 返回观测生命周期帧所用的会话通道；隔离集合返回 nil。
+// Events streams the session channel: replay, then live. Satisfies extension/contract.FrameSource.
+// Events 流式投递会话通道：先回放再实时。满足 extension/contract.FrameSource。
+func (h *Hooks) Events(ctx context.Context) iter.Seq[*channel.Event] {
+	if h == nil || h.channel == nil {
+		return func(func(*channel.Event) bool) {}
+	}
+	return h.channel.Events(ctx)
+}
+
+// Seq is the session channel's watermark. Satisfies extension/contract.FrameSource.
+// Seq 是会话通道的水位。满足 extension/contract.FrameSource。
+func (h *Hooks) Seq() uint64 {
+	if h == nil || h.channel == nil {
+		return 0
+	}
+	return h.channel.Seq()
+}
+
 func (h *Hooks) Channel() channel.Channel {
 	if h == nil {
 		return nil

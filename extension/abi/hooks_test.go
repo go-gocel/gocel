@@ -3,12 +3,15 @@ package abi
 import (
 	"context"
 	"errors"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/event"
+	extcontract "github.com/go-gocel/gocel/extension/contract"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"io"
 	"iter"
 	"testing"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // recordingModule captures every event it receives, for assertions.
@@ -20,7 +23,7 @@ type recordingModule struct {
 	blockOn map[string]error
 }
 
-func (r *recordingModule) OnEvent(_ context.Context, _ contract.RunContext, evt ExtEvent) (ExtEvent, error) {
+func (r *recordingModule) OnEvent(_ context.Context, _ tools.Run, evt ExtEvent) (ExtEvent, error) {
 	r.events = append(r.events, evt)
 	if err, ok := r.blockOn[evt.Type]; ok {
 		return evt, err
@@ -33,7 +36,7 @@ func (r *recordingModule) OnEvent(_ context.Context, _ contract.RunContext, evt 
 //
 // captureRegistrar 记录注册到它的钩子，使测试能触发它们并检查模块观察到的事件。
 type captureRegistrar struct {
-	interceptor contract.Interceptor
+	interceptor tools.Interceptor
 }
 
 // recordingNext records that the chain was allowed to proceed, and yields a
@@ -42,18 +45,18 @@ type captureRegistrar struct {
 // recordingNext 记录链被允许继续，并产出可配置的工具结果。
 type recordingNext struct {
 	called bool
-	res    *contract.CallResult
+	res    *tools.CallResult
 }
 
-func (n *recordingNext) next(context.Context, *contract.Call) (*contract.CallResult, error) {
+func (n *recordingNext) next(context.Context, *tools.Call) (*tools.CallResult, error) {
 	n.called = true
 	if n.res == nil {
-		n.res = &contract.CallResult{}
+		n.res = &tools.CallResult{}
 	}
 	return n.res, nil
 }
 
-func (c *captureRegistrar) OnInterceptor(fn contract.Interceptor) func() {
+func (c *captureRegistrar) OnInterceptor(fn tools.Interceptor) func() {
 	c.interceptor = fn
 	return func() {}
 }
@@ -61,7 +64,7 @@ func (c *captureRegistrar) OnInterceptor(fn contract.Interceptor) func() {
 // runIntercept drives the registered interceptor with one Call.
 //
 // runIntercept 用一次工具 Call 驱动已注册的拦截器。
-func runIntercept(t *testing.T, reg *captureRegistrar, call *contract.Call) (*recordingNext, error) {
+func runIntercept(t *testing.T, reg *captureRegistrar, call *tools.Call) (*recordingNext, error) {
 	t.Helper()
 	if reg.interceptor == nil {
 		t.Fatal("no interceptor registered")
@@ -81,19 +84,19 @@ func TestAdaptHooksRegistersInterceptor(t *testing.T) {
 	}
 }
 
-// fakeChannel is a minimal contract.Channel whose Events replays a fixed frame
+// fakeChannel is a minimal tools.Run whose Events replays a fixed frame
 // slice, so frame observation can be tested deterministically. All other
 // methods are unused (embedded nil interface).
 type fakeChannel struct {
-	contract.Channel
-	frames []*protocol.Frame
+	tools.Run
+	frames []*event.Frame
 	done   chan struct{}
 }
 
 func (c *fakeChannel) Seq() uint64 { return 0 }
 
-func (c *fakeChannel) Events(ctx context.Context) iter.Seq[*protocol.Frame] {
-	return func(yield func(*protocol.Frame) bool) {
+func (c *fakeChannel) Events(ctx context.Context) iter.Seq[*channel.Event] {
+	return func(yield func(*channel.Event) bool) {
 		defer close(c.done)
 		for _, f := range c.frames {
 			select {
@@ -101,7 +104,7 @@ func (c *fakeChannel) Events(ctx context.Context) iter.Seq[*protocol.Frame] {
 				return
 			default:
 			}
-			if !yield(f) {
+			if !yield(&channel.Event{Seq: f.Seq, Payload: f}) {
 				return
 			}
 		}
@@ -109,23 +112,27 @@ func (c *fakeChannel) Events(ctx context.Context) iter.Seq[*protocol.Frame] {
 }
 
 // frameSourceRegistrar is a Registrar that also exposes a channel, satisfying
-// contract.FrameSource.
+// extcontract.FrameSource.
 type frameSourceRegistrar struct {
 	captureRegistrar
-	ch contract.Channel
+	ch extcontract.FrameSource
 }
 
-func (r *frameSourceRegistrar) Channel() contract.Channel { return r.ch }
+func (r *frameSourceRegistrar) Events(ctx context.Context) iter.Seq[*channel.Event] {
+	return r.ch.Events(ctx)
+}
+
+func (r *frameSourceRegistrar) Seq() uint64 { return r.ch.Seq() }
 
 // TestLifecycleFramesObservedAsEvents pins E6: a registrar that is a
-// contract.FrameSource delivers agent/step lifecycle frames to OnEvent as
+// extcontract.FrameSource delivers agent/step lifecycle frames to OnEvent as
 // observation ExtEvents.
 func TestLifecycleFramesObservedAsEvents(t *testing.T) {
 	m := &recordingModule{}
-	ch := &fakeChannel{done: make(chan struct{}), frames: []*protocol.Frame{
-		{Kind: protocol.FrameMark, Mark: protocol.MarkAgentStart, Seq: 1, Invocation: "inv-1", RunPath: "a", Meta: map[string]any{"agent_name": "a"}},
-		{Kind: protocol.FrameMark, Mark: protocol.MarkStepStart, Seq: 2, Invocation: "inv-1", RunPath: "a", Meta: map[string]any{"agent_name": "a", "step_index": 3, "max_steps": 5}},
-		{Kind: protocol.FrameOutput, Seq: 3, Content: "ignored"},
+	ch := &fakeChannel{done: make(chan struct{}), frames: []*event.Frame{
+		{Kind: event.FrameMark, Mark: event.MarkAgentStart, Seq: 1, Invocation: "inv-1", RunPath: "a", Meta: map[string]any{"agent_name": "a"}},
+		{Kind: event.FrameMark, Mark: event.MarkStepStart, Seq: 2, Invocation: "inv-1", RunPath: "a", Meta: map[string]any{"agent_name": "a", "step_index": 3, "max_steps": 5}},
+		{Kind: event.FrameOutput, Seq: 3, Content: "ignored"},
 	}}
 	reg := &frameSourceRegistrar{ch: ch}
 	stop := AdaptHooks(m).RegisterHooks(reg)
@@ -155,9 +162,9 @@ func TestLifecycleFramesObservedAsEvents(t *testing.T) {
 // 适配器必须转发而非丢弃。
 func TestDecisionFrameObservedAsEvent(t *testing.T) {
 	m := &recordingModule{}
-	ch := &fakeChannel{done: make(chan struct{}), frames: []*protocol.Frame{
-		{Kind: protocol.FrameMark, Mark: protocol.MarkDecision, Seq: 1, Invocation: "inv-1", RunPath: "a",
-			Decision: &protocol.DecisionInfo{AgentName: "a", StepIndex: 2, Tool: "shell", Args: `{"cmd":"ls"}`, Decision: "denied", Reason: "read-only"}},
+	ch := &fakeChannel{done: make(chan struct{}), frames: []*event.Frame{
+		{Kind: event.FrameMark, Mark: event.MarkDecision, Seq: 1, Invocation: "inv-1", RunPath: "a",
+			Decision: &admission.DecisionInfo{AgentName: "a", StepIndex: 2, Tool: "shell", Args: `{"cmd":"ls"}`, Decision: "denied", Reason: "read-only"}},
 	}}
 	reg := &frameSourceRegistrar{ch: ch}
 	stop := AdaptHooks(m).RegisterHooks(reg)
@@ -182,11 +189,11 @@ func TestToolCallEventDelivered(t *testing.T) {
 	reg := &captureRegistrar{}
 	AdaptHooks(m).RegisterHooks(reg)
 
-	call := &contract.Call{
-		Kind:         contract.CallKindTool,
+	call := &tools.Call{
+		Kind:         tools.CallKindTool,
 		Name:         "write",
 		Args:         `{"path":"/tmp/x"}`,
-		Effects:      []protocol.Effect{protocol.EffectWrite, protocol.EffectExec},
+		Effects:      []admission.Effect{admission.EffectWrite, admission.EffectExec},
 		AgentName:    "agent",
 		InvocationID: "inv-1",
 	}
@@ -217,7 +224,7 @@ func TestBlockPropagatesAsHookError(t *testing.T) {
 	reg := &captureRegistrar{}
 	AdaptHooks(m).RegisterHooks(reg)
 
-	call := &contract.Call{Kind: contract.CallKindTool, Name: "shell", Args: `rm -rf`}
+	call := &tools.Call{Kind: tools.CallKindTool, Name: "shell", Args: `rm -rf`}
 	_, err := runIntercept(t, reg, call)
 	if err == nil || err.Error() != "denied" {
 		t.Fatalf("intercept err = %v, want denied", err)
@@ -234,7 +241,7 @@ func TestBlockPropagatesAsHookError(t *testing.T) {
 // 边界回传事件的 wasm/jsonrpc 模块）。
 type rewriteModule struct{ out func(ExtEvent) ExtEvent }
 
-func (r rewriteModule) OnEvent(_ context.Context, _ contract.RunContext, evt ExtEvent) (ExtEvent, error) {
+func (r rewriteModule) OnEvent(_ context.Context, _ tools.Run, evt ExtEvent) (ExtEvent, error) {
 	if r.out == nil {
 		return evt, nil
 	}
@@ -248,7 +255,7 @@ func TestToolCallArgsWriteBack(t *testing.T) {
 		return evt
 	}}).RegisterHooks(reg)
 
-	call := &contract.Call{Kind: contract.CallKindTool, Name: "shell", Args: `rm -rf /`}
+	call := &tools.Call{Kind: tools.CallKindTool, Name: "shell", Args: `rm -rf /`}
 	if _, err := runIntercept(t, reg, call); err != nil {
 		t.Fatalf("intercept err = %v", err)
 	}
@@ -266,8 +273,8 @@ func TestToolResultWriteBack(t *testing.T) {
 		return evt
 	}}).RegisterHooks(reg)
 
-	call := &contract.Call{Kind: contract.CallKindTool, Name: "shell"}
-	n := &recordingNext{res: &contract.CallResult{Content: "secret output"}}
+	call := &tools.Call{Kind: tools.CallKindTool, Name: "shell"}
+	n := &recordingNext{res: &tools.CallResult{Content: "secret output"}}
 	if _, err := reg.interceptor(context.Background(), nil, call, n.next); err != nil {
 		t.Fatalf("intercept err = %v", err)
 	}
@@ -286,24 +293,24 @@ func TestModelCallMessagesWriteBackJSON(t *testing.T) {
 		return evt
 	}}).RegisterHooks(reg)
 
-	call := &contract.Call{Kind: contract.CallKindModel, Messages: []*protocol.Message{protocol.NewUserMessage("secret")}}
+	call := &tools.Call{Kind: tools.CallKindModel, Messages: []*model.Message{model.NewUserMessage("secret")}}
 	if _, err := runIntercept(t, reg, call); err != nil {
 		t.Fatalf("intercept err = %v", err)
 	}
-	if len(call.Messages) != 1 || call.Messages[0].Role != protocol.RoleSystem || call.Messages[0].Content != "redacted" {
+	if len(call.Messages) != 1 || call.Messages[0].Role != model.RoleSystem || call.Messages[0].Content != "redacted" {
 		t.Fatalf("messages = %+v, want single redacted system message", call.Messages)
 	}
 }
 
-// fakeStream is a scripted StreamReader that yields chunks then io.EOF.
+// fakeStream is a scripted model.StreamReader that yields chunks then io.EOF.
 //
-// fakeStream 是按脚本产出 chunk 后返回 io.EOF 的 StreamReader。
+// fakeStream 是按脚本产出 chunk 后返回 io.EOF 的 model.StreamReader。
 type fakeStream struct {
-	chunks []*protocol.Message
+	chunks []*model.Message
 	i      int
 }
 
-func (f *fakeStream) Recv() (*protocol.Message, error) {
+func (f *fakeStream) Recv() (*model.Message, error) {
 	if f.i >= len(f.chunks) {
 		return nil, io.EOF
 	}
@@ -323,8 +330,8 @@ func TestModelResultRewriteOnInterceptor(t *testing.T) {
 		return evt
 	}}).RegisterHooks(reg)
 
-	call := &contract.Call{Kind: contract.CallKindModel, AgentName: "a"}
-	n := &recordingNext{res: &contract.CallResult{Message: protocol.NewAssistantMessage("original")}}
+	call := &tools.Call{Kind: tools.CallKindModel, AgentName: "a"}
+	n := &recordingNext{res: &tools.CallResult{Message: model.NewAssistantMessage("original")}}
 	if _, err := reg.interceptor(context.Background(), nil, call, n.next); err != nil {
 		t.Fatalf("intercept err = %v", err)
 	}
@@ -338,9 +345,9 @@ func TestModelResultObservedOnStream(t *testing.T) {
 	reg := &captureRegistrar{}
 	AdaptHooks(m).RegisterHooks(reg)
 
-	call := &contract.Call{Kind: contract.CallKindModel, AgentName: "a", Streaming: true}
-	raw := &fakeStream{chunks: []*protocol.Message{{Role: protocol.RoleAssistant, Content: "done"}}}
-	n := &recordingNext{res: &contract.CallResult{Reader: raw}}
+	call := &tools.Call{Kind: tools.CallKindModel, AgentName: "a", Streaming: true}
+	raw := &fakeStream{chunks: []*model.Message{{Role: model.RoleAssistant, Content: "done"}}}
+	n := &recordingNext{res: &tools.CallResult{Reader: raw}}
 	if _, err := reg.interceptor(context.Background(), nil, call, n.next); err != nil {
 		t.Fatalf("intercept err = %v", err)
 	}
@@ -368,7 +375,7 @@ func TestMessagesWriteBackReplacesList(t *testing.T) {
 		return evt
 	}}).RegisterHooks(reg)
 
-	call := &contract.Call{Kind: contract.CallKindModel, Messages: []*protocol.Message{protocol.NewSystemMessage("drop me"), protocol.NewUserMessage("hi")}}
+	call := &tools.Call{Kind: tools.CallKindModel, Messages: []*model.Message{model.NewSystemMessage("drop me"), model.NewUserMessage("hi")}}
 	if _, err := runIntercept(t, reg, call); err != nil {
 		t.Fatalf("intercept err = %v", err)
 	}
@@ -384,7 +391,7 @@ func TestWriteBackTypeMismatchIgnored(t *testing.T) {
 		return ExtEvent{Type: "something_else", Payload: map[string]any{"args": "should not apply"}}
 	}}).RegisterHooks(reg)
 
-	call := &contract.Call{Kind: contract.CallKindTool, Name: "shell", Args: "original"}
+	call := &tools.Call{Kind: tools.CallKindTool, Name: "shell", Args: "original"}
 	if _, err := runIntercept(t, reg, call); err != nil {
 		t.Fatalf("intercept err = %v", err)
 	}
@@ -398,7 +405,7 @@ func TestBlockTakesPrecedenceOverWriteBack(t *testing.T) {
 	blk := &recordingModule{blockOn: map[string]error{EventToolCall: errors.New("denied")}}
 	AdaptHooks(blk).RegisterHooks(reg)
 
-	call := &contract.Call{Kind: contract.CallKindTool, Name: "shell", Args: "original"}
+	call := &tools.Call{Kind: tools.CallKindTool, Name: "shell", Args: "original"}
 	_, err := runIntercept(t, reg, call)
 	if err == nil || err.Error() != "denied" {
 		t.Fatalf("err = %v, want denied", err)
@@ -415,7 +422,7 @@ func TestMalformedWriteBackBlocks(t *testing.T) {
 		return evt
 	}}).RegisterHooks(reg)
 
-	call := &contract.Call{Kind: contract.CallKindTool, Name: "shell", Args: "original"}
+	call := &tools.Call{Kind: tools.CallKindTool, Name: "shell", Args: "original"}
 	if _, err := runIntercept(t, reg, call); err == nil {
 		t.Fatal("a malformed writable field must fail closed, not be silently ignored")
 	}
@@ -440,7 +447,7 @@ type stopModule struct {
 	reason string
 }
 
-func (m *stopModule) OnEvent(_ context.Context, _ contract.RunContext, evt ExtEvent) (ExtEvent, error) {
+func (m *stopModule) OnEvent(_ context.Context, _ tools.Run, evt ExtEvent) (ExtEvent, error) {
 	if evt.Type == m.on {
 		evt.Payload = map[string]any{keyStop: m.reason}
 	}
@@ -449,11 +456,11 @@ func (m *stopModule) OnEvent(_ context.Context, _ contract.RunContext, evt ExtEv
 
 // TestModuleStopSignalEndsRunOrderly pins ④'s external face: a module that
 // returns the reserved `stop` key asks the kernel to end the run orderly. The
-// adapter surfaces it as a contract.StopError through the interceptor, so the
+// adapter surfaces it as a tools.StopError through the interceptor, so the
 // loop halts (aborted) instead of folding it into a tool failure.
 //
 // TestModuleStopSignalEndsRunOrderly 钉住 ④ 的对外面：返回保留键 `stop` 的模块
-// 请求内核有序结束运行。适配器经拦截器将其表为 contract.StopError，使循环停下
+// 请求内核有序结束运行。适配器经拦截器将其表为 tools.StopError，使循环停下
 // （aborted），而非折成工具失败。
 func TestModuleStopSignalEndsRunOrderly(t *testing.T) {
 	m := &stopModule{on: EventModelCall, reason: "guard: budget"}
@@ -461,15 +468,15 @@ func TestModuleStopSignalEndsRunOrderly(t *testing.T) {
 	stop := AdaptHooks(m).RegisterHooks(reg)
 	defer stop()
 
-	_, err := runIntercept(t, reg, &contract.Call{Kind: contract.CallKindModel})
-	var se *contract.StopError
+	_, err := runIntercept(t, reg, &tools.Call{Kind: tools.CallKindModel})
+	var se *tools.StopError
 	if !errors.As(err, &se) {
-		t.Fatalf("interceptor err = %v, want a contract.StopError", err)
+		t.Fatalf("interceptor err = %v, want a tools.StopError", err)
 	}
 	if se.Reason != "guard: budget" {
 		t.Fatalf("stop reason = %q, want %q", se.Reason, "guard: budget")
 	}
-	if !errors.Is(err, contract.ErrStopRun) {
+	if !errors.Is(err, tools.ErrStopRun) {
 		t.Fatal("the stop error must match ErrStopRun")
 	}
 }
