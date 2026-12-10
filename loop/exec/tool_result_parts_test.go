@@ -2,40 +2,40 @@ package exec
 
 import (
 	"context"
-	contract "github.com/go-gocel/gocel/contract"
+	"github.com/go-gocel/gocel/loop/registry"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"testing"
-
-	"github.com/go-gocel/gocel/protocol"
 )
 
-// screenshotTool implements executor.Callable + executor.WithResult, returning an
+// screenshotTool implements executor.Callable + WithResult, returning an
 // image part alongside its text marker.
 type screenshotTool struct{}
 
 func (s *screenshotTool) Name() string           { return "screenshot" }
 func (s *screenshotTool) Description() string    { return "capture a screenshot" }
 func (s *screenshotTool) Schema() map[string]any { return map[string]any{"type": "object"} }
-func (s *screenshotTool) Meta() protocol.ToolMeta {
-	return protocol.ToolMeta{Kind: protocol.ToolKindFunction}
+func (s *screenshotTool) Meta() tools.ToolMeta {
+	return tools.ToolMeta{Kind: tools.ToolKindFunction}
 }
-func (s *screenshotTool) Run(ctx context.Context, env contract.RunContext, args string) (string, error) {
+func (s *screenshotTool) Run(ctx context.Context, env tools.Run, args string) (string, error) {
 	return "[screenshot:shot_1]", nil
 }
-func (s *screenshotTool) RunResult(ctx context.Context, env contract.RunContext, args string) (string, []protocol.ContentPart, error) {
-	return "[screenshot:shot_1]", []protocol.ContentPart{
-		protocol.NewImageDataPart("iVBORw0KGgo=", "image/png", "auto"),
+func (s *screenshotTool) RunResult(ctx context.Context, env tools.Run, args string) (string, []model.ContentPart, error) {
+	return "[screenshot:shot_1]", []model.ContentPart{
+		model.NewImageDataPart("iVBORw0KGgo=", "image/png", "auto"),
 	}, nil
 }
 
-func newScreenshotRuntime() *executor.Executor {
-	reg := registry.New([]contract.Callable{&screenshotTool{}})
-	return executor.New(&mockModel{}, reg)
+func newScreenshotRuntime() *Executor {
+	reg := registry.NewRegistry([]tools.Callable{&screenshotTool{}})
+	return NewExecutor(&mockModel{}, reg)
 }
 
-func execScreenshot(t *testing.T, rt *executor.Executor) *protocol.Message {
+func execScreenshot(t *testing.T, rt *Executor) *model.Message {
 	t.Helper()
-	msgs, _ := rt.ExecTools(context.Background(), execCtx(), []*protocol.Call{
-		{ID: "c1", Type: "function", Function: protocol.ToolCallFunction{Name: "screenshot", Arguments: "{}"}},
+	msgs, _ := rt.ExecTools(context.Background(), execCtx(), []*model.Call{
+		{ID: "c1", Type: "function", Function: model.ToolCallFunction{Name: "screenshot", Arguments: "{}"}},
 	})
 	if len(msgs) != 1 {
 		t.Fatalf("got %d messages, want 1", len(msgs))
@@ -48,7 +48,7 @@ func execScreenshot(t *testing.T, rt *executor.Executor) *protocol.Message {
 // own multimodal parts.
 func TestInterceptorToolResult_KeepsPartsWhenOnlyTextRewritten(t *testing.T) {
 	rt := newScreenshotRuntime()
-	rt.OnInterceptor(func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
+	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
 		res, err := next(ctx, call)
 		if err != nil {
 			return res, err
@@ -58,7 +58,7 @@ func TestInterceptorToolResult_KeepsPartsWhenOnlyTextRewritten(t *testing.T) {
 	})
 
 	msg := execScreenshot(t, rt)
-	if len(msg.ContentParts) != 1 || msg.ContentParts[0].Type != protocol.ContentTypeImageData {
+	if len(msg.ContentParts) != 1 || msg.ContentParts[0].Type != model.ContentTypeImageData {
 		t.Fatalf("parts were lost: %+v", msg.ContentParts)
 	}
 	if msg.Content != "sanitized:[screenshot:shot_1]" {
@@ -70,12 +70,12 @@ func TestInterceptorToolResult_KeepsPartsWhenOnlyTextRewritten(t *testing.T) {
 // parts in the same step.
 func TestInterceptorToolResult_ReplacesParts(t *testing.T) {
 	rt := newScreenshotRuntime()
-	rt.OnInterceptor(func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
+	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
 		res, err := next(ctx, call)
 		if err != nil {
 			return res, err
 		}
-		res.Parts = []protocol.ContentPart{protocol.NewImageDataPart("AAAA", "image/jpeg", "high")}
+		res.Parts = []model.ContentPart{model.NewImageDataPart("AAAA", "image/jpeg", "high")}
 		return res, nil
 	})
 

@@ -9,14 +9,11 @@ package exec
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	contract "github.com/go-gocel/gocel/contract"
+	"github.com/go-gocel/gocel/loop/runctx"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"sync"
 	"time"
-
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // toolExecResult carries one tool call's outcome: the tool message (always
@@ -27,7 +24,7 @@ import (
 // toolExecResult 携带一次工具调用的结果：工具消息与底层执行错误。
 // 失败调用的错误同时以 {"error": ...} 形式嵌入 Message.Content。
 type toolExecResult struct {
-	Message *protocol.Message
+	Message *model.Message
 	Err     error
 }
 
@@ -38,7 +35,7 @@ type toolExecOption func(*toolExecConfig)
 type toolExecConfig struct {
 	maxConcurrency int
 	callTimeout    func(toolName string) time.Duration
-	interceptors   []contract.Interceptor
+	interceptors   []tools.Interceptor
 }
 
 // withToolConcurrency limits concurrent tool executions.
@@ -74,7 +71,7 @@ func withCallTimeout(resolver func(toolName string) time.Duration) toolExecOptio
 // call after the tool has been resolved.
 //
 // withInterceptors 提供拦截器链；工具解析完成后包裹每一次调用。
-func withInterceptors(ints []contract.Interceptor) toolExecOption {
+func withInterceptors(ints []tools.Interceptor) toolExecOption {
 	return func(c *toolExecConfig) {
 		c.interceptors = ints
 	}
@@ -87,7 +84,7 @@ func withInterceptors(ints []contract.Interceptor) toolExecOption {
 //
 // execToolsConcurrentResults 并发执行工具调用，并返回每条调用的错误明细，
 // 供调用方区分"执行失败"与"工具返回错误内容"。
-func execToolsConcurrentResults(ctx context.Context, runCtx contract.RunContext, tools []*protocol.Call, registry contract.Registry, opts ...toolExecOption) []toolExecResult {
+func execToolsConcurrentResults(ctx context.Context, runCtx runctx.RunContext, tools []*model.Call, registry tools.Registry, opts ...toolExecOption) []toolExecResult {
 	if len(tools) == 0 {
 		return nil
 	}

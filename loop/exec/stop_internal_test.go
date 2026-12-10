@@ -3,10 +3,10 @@ package exec
 import (
 	"context"
 	"errors"
+	"github.com/go-gocel/gocel/loop/registry"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"testing"
-
-	contract "github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // TestExecTools_StopInterceptor pins ④'s tool-position wiring: a tool-call
@@ -18,24 +18,24 @@ import (
 // StopError 时，它作为 ExecTools 的控制错误浮出且不提交任何工具消息，使引擎能有
 // 序停止运行，而非把信号折成工具失败。
 func TestExecTools_StopInterceptor(t *testing.T) {
-	reg := registry.New([]contract.Callable{&flakyTool{name: "danger"}})
-	stop := func(context.Context, contract.RunContext, *contract.Call, contract.Next) (*contract.CallResult, error) {
-		return nil, contract.StopRun("guard: budget")
+	reg := registry.NewRegistry([]tools.Callable{&flakyTool{name: "danger"}})
+	stop := func(context.Context, tools.Run, *tools.Call, tools.Next) (*tools.CallResult, error) {
+		return nil, tools.StopRun("guard: budget")
 	}
-	rt := executor.New(&mockModel{}, reg)
+	rt := NewExecutor(&mockModel{}, reg)
 	rt.OnInterceptor(stop)
 
-	msgs, err := rt.ExecTools(context.Background(), execCtx(), []*protocol.Call{
-		{ID: "c1", Type: "function", Function: protocol.ToolCallFunction{Name: "danger", Arguments: "{}"}},
+	msgs, err := rt.ExecTools(context.Background(), execCtx(), []*model.Call{
+		{ID: "c1", Type: "function", Function: model.ToolCallFunction{Name: "danger", Arguments: "{}"}},
 	})
 	if len(msgs) != 0 {
 		t.Fatalf("a stopped batch must commit no message, got %d", len(msgs))
 	}
-	var se *contract.StopError
+	var se *tools.StopError
 	if !errors.As(err, &se) || se.Reason != "guard: budget" {
 		t.Fatalf("ExecTools err = %v, want a StopError carrying the reason", err)
 	}
-	if !errors.Is(err, contract.ErrStopRun) {
+	if !errors.Is(err, tools.ErrStopRun) {
 		t.Fatal("the stop error must match the ErrStopRun sentinel")
 	}
 }

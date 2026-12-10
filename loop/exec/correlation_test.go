@@ -2,10 +2,12 @@ package exec
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/loop/ports"
+	"github.com/go-gocel/gocel/loop/registry"
+	"github.com/go-gocel/gocel/loop/runctx"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"testing"
-
-	contract "github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // simpleTool is a no-op tool for correlation tests.
@@ -14,10 +16,10 @@ type simpleTool struct{}
 func (t *simpleTool) Name() string           { return "noop" }
 func (t *simpleTool) Description() string    { return "noop test tool" }
 func (t *simpleTool) Schema() map[string]any { return map[string]any{"type": "object"} }
-func (t *simpleTool) Meta() protocol.ToolMeta {
-	return protocol.ToolMeta{Kind: protocol.ToolKindFunction}
+func (t *simpleTool) Meta() tools.ToolMeta {
+	return tools.ToolMeta{Kind: tools.ToolKindFunction}
 }
-func (t *simpleTool) Run(context.Context, contract.RunContext, string) (string, error) {
+func (t *simpleTool) Run(context.Context, tools.Run, string) (string, error) {
 	return "ok", nil
 }
 
@@ -26,10 +28,10 @@ func (t *simpleTool) Run(context.Context, contract.RunContext, string) (string, 
 //
 // newCorrRuntime 构建执行器：其 per-turn RunContext 携带给定 agent 名与 invocation
 // id，并返回携带同一 RunContext 的 context。
-func newCorrRuntime(agentName, invocation string, tools ...contract.Callable) (*executor.Executor, contract.RunContext, context.Context) {
-	env := runctx.New("sess", invocation, agentName, nil, nil, nil, nil)
-	rt := executor.New(&mockModel{}, registry.New(tools),
-		executor.WithAgentName(agentName))
+func newCorrRuntime(agentName, invocation string, callables ...tools.Callable) (*Executor, runctx.RunContext, context.Context) {
+	env := runctx.NewRunContext("sess", invocation, agentName, nil, nil, nil, nil)
+	rt := NewExecutor(&mockModel{}, registry.NewRegistry(callables),
+		WithAgentName(agentName))
 	return rt, env, context.Background()
 }
 
@@ -39,20 +41,20 @@ func newCorrRuntime(agentName, invocation string, tools ...contract.Callable) (*
 func TestModelCallInterceptor_CarriesCorrelation(t *testing.T) {
 	rt, env, ctx := newCorrRuntime("agent-a", "inv-a")
 	var ctx2 context.Context
-	_, _, _ = rt.RunStep(ctx, env, &protocol.StepInfo{StepIndex: 2}, func(c context.Context, info *protocol.StepInfo) (context.Context, *protocol.StepInfo, error) {
+	_, _, _ = rt.RunStep(ctx, env, &ports.StepInfo{StepIndex: 2}, func(c context.Context, info *ports.StepInfo) (context.Context, *ports.StepInfo, error) {
 		ctx2 = c
 		return c, info, nil
 	})
 
-	var callInfo *contract.Call
-	rt.OnInterceptor(func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
-		if call.Kind == contract.CallKindModel {
+	var callInfo *tools.Call
+	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+		if call.Kind == tools.CallKindModel {
 			callInfo = call
 		}
 		return next(ctx, call)
 	})
 
-	if _, _, err := rt.CallModel(ctx2, env, []*protocol.Message{protocol.NewUserMessage("hi")}); err != nil {
+	if _, _, err := rt.CallModel(ctx2, env, []*model.Message{model.NewUserMessage("hi")}); err != nil {
 		t.Fatalf("CallModel: %v", err)
 	}
 
@@ -75,21 +77,21 @@ func TestModelCallInterceptor_CarriesCorrelation(t *testing.T) {
 func TestToolCallInterceptor_CarriesCorrelation(t *testing.T) {
 	rt, env, ctx := newCorrRuntime("agent-b", "inv-b", &simpleTool{})
 	var ctx2 context.Context
-	_, _, _ = rt.RunStep(ctx, env, &protocol.StepInfo{StepIndex: 4}, func(c context.Context, info *protocol.StepInfo) (context.Context, *protocol.StepInfo, error) {
+	_, _, _ = rt.RunStep(ctx, env, &ports.StepInfo{StepIndex: 4}, func(c context.Context, info *ports.StepInfo) (context.Context, *ports.StepInfo, error) {
 		ctx2 = c
 		return c, info, nil
 	})
 
-	var callInfo *contract.Call
-	rt.OnInterceptor(func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
-		if call.Kind == contract.CallKindTool {
+	var callInfo *tools.Call
+	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+		if call.Kind == tools.CallKindTool {
 			callInfo = call
 		}
 		return next(ctx, call)
 	})
 
-	msgs, _ := rt.ExecTools(ctx2, env, []*protocol.Call{
-		{ID: "c1", Type: "function", Function: protocol.ToolCallFunction{Name: "noop", Arguments: "{}"}},
+	msgs, _ := rt.ExecTools(ctx2, env, []*model.Call{
+		{ID: "c1", Type: "function", Function: model.ToolCallFunction{Name: "noop", Arguments: "{}"}},
 	})
 	if len(msgs) != 1 {
 		t.Fatalf("ExecTools returned %d messages, want 1", len(msgs))
@@ -117,15 +119,15 @@ func TestToolCallInterceptor_CarriesCorrelation(t *testing.T) {
 func TestModelInterceptor_WithoutStep_HasStepIndexMinusOne(t *testing.T) {
 	rt, env, ctx := newCorrRuntime("agent-c", "inv-c")
 
-	var info *contract.Call
-	rt.OnInterceptor(func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
-		if call.Kind == contract.CallKindModel {
+	var info *tools.Call
+	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+		if call.Kind == tools.CallKindModel {
 			info = call
 		}
 		return next(ctx, call)
 	})
 
-	if _, _, err := rt.CallModel(ctx, env, []*protocol.Message{protocol.NewUserMessage("hi")}); err != nil {
+	if _, _, err := rt.CallModel(ctx, env, []*model.Message{model.NewUserMessage("hi")}); err != nil {
 		t.Fatalf("CallModel: %v", err)
 	}
 	if info == nil {

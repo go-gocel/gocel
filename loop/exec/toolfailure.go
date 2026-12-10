@@ -1,26 +1,23 @@
 package exec
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	contract "github.com/go-gocel/gocel/contract"
-	"sync"
-	"time"
-
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/input"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 )
 
-func foldToolCallError(err error, tc *protocol.Call) toolExecResult {
-	if errors.Is(err, contract.ErrInputSuspended) {
+func foldToolCallError(err error, tc *model.Call) toolExecResult {
+	if errors.Is(err, input.ErrInputSuspended) {
 		return toolExecResult{Err: err}
 	}
-	var stop *contract.StopError
+	var stop *tools.StopError
 	if errors.As(err, &stop) {
 		return toolExecResult{Err: err}
 	}
-	var nae *contract.NotAuthorizedError
+	var nae *NotAuthorizedError
 	if errors.As(err, &nae) {
 		return failedResult(tc.ID, tc.Function.Name, "tool call not authorized: "+nae.Reason,
 			fmt.Errorf("tool %s not authorized: %s", tc.Function.Name, nae.Reason))
@@ -31,7 +28,7 @@ func foldToolCallError(err error, tc *protocol.Call) toolExecResult {
 // toolIdentity returns a call's name and id, tolerating a nil call.
 //
 // toolIdentity 返回调用的名字与 id，容忍 nil 调用。
-func toolIdentity(tc *protocol.Call) (name, id string) {
+func toolIdentity(tc *model.Call) (name, id string) {
 	if tc == nil {
 		return "", ""
 	}
@@ -46,7 +43,7 @@ func toolIdentity(tc *protocol.Call) (name, id string) {
 // 结果；可附加 code/tool 字段。
 func failedResult(tcID, tcName, msg string, err error, extra ...map[string]any) toolExecResult {
 	return toolExecResult{
-		Message: protocol.NewToolMessage(jsonErrorPayload(msg, extra...), tcID, tcName),
+		Message: model.NewToolMessage(jsonErrorPayload(msg, extra...), tcID, tcName),
 		Err:     err,
 	}
 }
@@ -75,4 +72,3 @@ func jsonErrorPayload(msg string, extra ...map[string]any) string {
 //
 // dispatchTool 让终点穿过拦截器链；链为空时直接执行（零成本快路径）。链包裹整条
 // 调用生命周期：终点拥有准入与调用。
-

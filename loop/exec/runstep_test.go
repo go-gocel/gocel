@@ -4,21 +4,26 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/loop/ports"
+	"github.com/go-gocel/gocel/loop/registry"
+	"github.com/go-gocel/gocel/loop/runctx"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"strings"
 	"sync/atomic"
 	"testing"
 
-	contract "github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/channel"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // execCtx builds a default run context (permissive policy) for tests that
 // exercise execution mechanics rather than admission.
 //
 // execCtx 为测试执行机制（而非准入）的用例构建默认运行上下文（宽松策略）。
-func execCtx() *runctx.RunContext {
-	return runctx.New("s", "inv", "agent", nil, nil, nil, nil)
+func execCtx() runctx.RunContext {
+	return runctx.NewRunContext("s", "inv", "agent", nil, nil, nil, nil)
 }
 
 // flakyTool fails its first `fails` calls, then succeeds. It is the double
@@ -32,10 +37,10 @@ type flakyTool struct {
 func (t *flakyTool) Name() string           { return t.name }
 func (t *flakyTool) Description() string    { return "flaky test tool" }
 func (t *flakyTool) Schema() map[string]any { return map[string]any{"type": "object"} }
-func (t *flakyTool) Meta() protocol.ToolMeta {
-	return protocol.ToolMeta{Kind: protocol.ToolKindFunction}
+func (t *flakyTool) Meta() tools.ToolMeta {
+	return tools.ToolMeta{Kind: tools.ToolKindFunction}
 }
-func (t *flakyTool) Run(ctx context.Context, env contract.RunContext, argsJSON string) (string, error) {
+func (t *flakyTool) Run(ctx context.Context, env tools.Run, argsJSON string) (string, error) {
 	n := t.calls.Add(1)
 	if n <= t.fails {
 		return "", fmt.Errorf("boom attempt %d", n)
@@ -47,17 +52,17 @@ func (t *flakyTool) Run(ctx context.Context, env contract.RunContext, argsJSON s
 // interceptor chain: the kernel performs exactly one attempt; retry lives in
 // an interceptor.
 func TestExecTools_Interceptor(t *testing.T) {
-	newRT := func(tl contract.Callable, ints ...contract.Interceptor) *executor.Executor {
-		reg := registry.New([]contract.Callable{tl})
-		rt := executor.New(&mockModel{}, reg)
+	newRT := func(tl tools.Callable, ints ...tools.Interceptor) *Executor {
+		reg := registry.NewRegistry([]tools.Callable{tl})
+		rt := NewExecutor(&mockModel{}, reg)
 		for _, fn := range ints {
 			rt.OnInterceptor(fn)
 		}
 		return rt
 	}
-	exec := func(rt *executor.Executor) *protocol.Message {
-		msgs, _ := rt.ExecTools(context.Background(), execCtx(), []*protocol.Call{
-			{ID: "c1", Type: "function", Function: protocol.ToolCallFunction{Name: "flaky", Arguments: "{}"}},
+	exec := func(rt *Executor) *model.Message {
+		msgs, _ := rt.ExecTools(context.Background(), execCtx(), []*model.Call{
+			{ID: "c1", Type: "function", Function: model.ToolCallFunction{Name: "flaky", Arguments: "{}"}},
 		})
 		if len(msgs) != 1 {
 			t.Fatalf("got %d messages, want 1", len(msgs))
@@ -65,7 +70,7 @@ func TestExecTools_Interceptor(t *testing.T) {
 		return msgs[0]
 	}
 
-	retryOnce := func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
+	retryOnce := func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
 		res, err := next(ctx, call)
 		if err != nil {
 			return next(ctx, call)
@@ -75,13 +80,13 @@ func TestExecTools_Interceptor(t *testing.T) {
 
 	t.Run("interceptor sees the stamped call envelope", func(t *testing.T) {
 		tl := &flakyTool{name: "flaky", fails: 0}
-		var got *contract.Call
-		capture := func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
+		var got *tools.Call
+		capture := func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
 			got = call
 			return next(ctx, call)
 		}
 		_ = exec(newRT(tl, capture))
-		if got == nil || got.Kind != contract.CallKindTool || got.Name != "flaky" || got.ID != "c1" {
+		if got == nil || got.Kind != tools.CallKindTool || got.Name != "flaky" || got.ID != "c1" {
 			t.Fatalf("call envelope = %+v", got)
 		}
 		if got.InvocationID != "inv" || got.AgentName != "agent" {
@@ -113,8 +118,8 @@ func TestExecTools_Interceptor(t *testing.T) {
 
 	t.Run("interceptor can short-circuit", func(t *testing.T) {
 		tl := &flakyTool{name: "flaky", fails: 0}
-		deny := func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
-			return &contract.CallResult{Content: "denied"}, nil
+		deny := func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+			return &tools.CallResult{Content: "denied"}, nil
 		}
 		msg := exec(newRT(tl, deny))
 		if tl.calls.Load() != 0 {
@@ -127,8 +132,8 @@ func TestExecTools_Interceptor(t *testing.T) {
 }
 
 // noopBody is a step body that records it ran and passes info through.
-func noopBody(called *bool) func(context.Context, *protocol.StepInfo) (context.Context, *protocol.StepInfo, error) {
-	return func(ctx context.Context, info *protocol.StepInfo) (context.Context, *protocol.StepInfo, error) {
+func noopBody(called *bool) func(context.Context, *ports.StepInfo) (context.Context, *ports.StepInfo, error) {
+	return func(ctx context.Context, info *ports.StepInfo) (context.Context, *ports.StepInfo, error) {
 		*called = true
 		return ctx, info, nil
 	}
@@ -136,28 +141,30 @@ func noopBody(called *bool) func(context.Context, *protocol.StepInfo) (context.C
 
 // stepTestCtx builds a RunContext bound to a fresh Memory channel so RunStep's
 // lifecycle frames can be observed.
-func stepTestCtx(t *testing.T) (*runctx.RunContext, *channel.Channel) {
+func stepTestCtx(t *testing.T) (runctx.RunContext, channel.Channel) {
 	t.Helper()
 	ch := channel.New()
 	t.Cleanup(func() { _ = ch.Close() })
-	env := runctx.New("s", "inv", "agent", nil, nil, ch, nil)
+	env := runctx.NewRunContext("s", "inv", "agent", nil, nil, ch, nil)
 	return env, ch
 }
 
 // replay drains a channel's replay ring synchronously by iterating with an
 // already-canceled context (buffered frames are yielded before ctx is polled).
-func replay(ch *channel.Channel) []*protocol.Frame {
+func replay(ch channel.Channel) []*event.Frame {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	var out []*protocol.Frame
-	for f := range ch.Events(ctx) {
-		out = append(out, f)
+	var out []*event.Frame
+	for ev := range ch.Events(ctx) {
+		if fr, ok := ev.Payload.(*event.Frame); ok {
+			out = append(out, fr)
+		}
 	}
 	return out
 }
 
-func marks(frames []*protocol.Frame) []protocol.MarkKind {
-	out := make([]protocol.MarkKind, 0, len(frames))
+func marks(frames []*event.Frame) []event.MarkKind {
+	out := make([]event.MarkKind, 0, len(frames))
 	for _, f := range frames {
 		out = append(out, f.Mark)
 	}
@@ -167,15 +174,15 @@ func marks(frames []*protocol.Frame) []protocol.MarkKind {
 // TestRunStep_EmitsStartAndEndAroundBody verifies the lifecycle frames bracket
 // the body in order, carrying the step payload.
 func TestRunStep_EmitsStartAndEndAroundBody(t *testing.T) {
-	rt := executor.New(&mockModel{}, nil)
+	rt := NewExecutor(&mockModel{}, nil)
 	env, ch := stepTestCtx(t)
 	var bodyCalled bool
-	_, info, err := rt.RunStep(context.Background(), env, &protocol.StepInfo{StepIndex: 2, MaxSteps: 5, AgentName: "agent"}, noopBody(&bodyCalled))
+	_, info, err := rt.RunStep(context.Background(), env, &ports.StepInfo{StepIndex: 2, MaxSteps: 5, AgentName: "agent"}, noopBody(&bodyCalled))
 	if err != nil || !bodyCalled || info == nil {
 		t.Fatalf("RunStep = (err=%v, body=%v, info=%v)", err, bodyCalled, info)
 	}
 	frames := replay(ch)
-	if len(frames) != 2 || frames[0].Mark != protocol.MarkStepStart || frames[1].Mark != protocol.MarkStepEnd {
+	if len(frames) != 2 || frames[0].Mark != event.MarkStepStart || frames[1].Mark != event.MarkStepEnd {
 		t.Fatalf("marks = %v, want [step_start step_end]", marks(frames))
 	}
 	if frames[0].Meta["step_index"] != 2 || frames[0].Meta["max_steps"] != 5 {
@@ -189,17 +196,17 @@ func TestRunStep_EmitsStartAndEndAroundBody(t *testing.T) {
 // TestRunStep_InjectsStepCursor verifies the step index reaches a Call
 // interceptor fired from the body.
 func TestRunStep_InjectsStepCursor(t *testing.T) {
-	rt := executor.New(&mockModel{}, nil)
+	rt := NewExecutor(&mockModel{}, nil)
 	env, _ := stepTestCtx(t)
 	seen := -99
-	rt.OnInterceptor(func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
-		if call.Kind == contract.CallKindModel {
+	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+		if call.Kind == tools.CallKindModel {
 			seen = call.StepIndex
 		}
 		return next(ctx, call)
 	})
-	_, _, err := rt.RunStep(context.Background(), env, &protocol.StepInfo{StepIndex: 3}, func(ctx context.Context, info *protocol.StepInfo) (context.Context, *protocol.StepInfo, error) {
-		if _, _, err := rt.CallModel(ctx, env, []*protocol.Message{protocol.NewUserMessage("hi")}); err != nil {
+	_, _, err := rt.RunStep(context.Background(), env, &ports.StepInfo{StepIndex: 3}, func(ctx context.Context, info *ports.StepInfo) (context.Context, *ports.StepInfo, error) {
+		if _, _, err := rt.CallModel(ctx, env, []*model.Message{model.NewUserMessage("hi")}); err != nil {
 			return ctx, info, err
 		}
 		return ctx, info, nil
@@ -215,17 +222,17 @@ func TestRunStep_InjectsStepCursor(t *testing.T) {
 // TestRunStep_EmitsEndOnBodyError verifies step_end is still observed when the
 // body fails, and the body error is returned.
 func TestRunStep_EmitsEndOnBodyError(t *testing.T) {
-	rt := executor.New(&mockModel{}, nil)
+	rt := NewExecutor(&mockModel{}, nil)
 	env, ch := stepTestCtx(t)
 	bodyErr := errors.New("body boom")
-	_, _, err := rt.RunStep(context.Background(), env, &protocol.StepInfo{StepIndex: 0},
-		func(ctx context.Context, info *protocol.StepInfo) (context.Context, *protocol.StepInfo, error) {
+	_, _, err := rt.RunStep(context.Background(), env, &ports.StepInfo{StepIndex: 0},
+		func(ctx context.Context, info *ports.StepInfo) (context.Context, *ports.StepInfo, error) {
 			return ctx, info, bodyErr
 		})
 	if !errors.Is(err, bodyErr) {
 		t.Fatalf("err = %v, want body error", err)
 	}
-	if got := marks(replay(ch)); len(got) != 2 || got[1] != protocol.MarkStepEnd {
+	if got := marks(replay(ch)); len(got) != 2 || got[1] != event.MarkStepEnd {
 		t.Fatalf("marks = %v, want [step_start step_end]", got)
 	}
 }
@@ -233,19 +240,19 @@ func TestRunStep_EmitsEndOnBodyError(t *testing.T) {
 // TestRunStep_EmitsEndOnBodyPanic verifies step_end is observed before a body
 // panic propagates (engine bugs are not swallowed).
 func TestRunStep_EmitsEndOnBodyPanic(t *testing.T) {
-	rt := executor.New(&mockModel{}, nil)
+	rt := NewExecutor(&mockModel{}, nil)
 	env, ch := stepTestCtx(t)
 	func() {
 		defer func() {
 			if r := recover(); r == nil {
 				t.Fatal("expected panic from body")
 			}
-			if got := marks(replay(ch)); len(got) != 2 || got[1] != protocol.MarkStepEnd {
+			if got := marks(replay(ch)); len(got) != 2 || got[1] != event.MarkStepEnd {
 				t.Fatalf("marks = %v, want [step_start step_end]", got)
 			}
 		}()
-		rt.RunStep(context.Background(), env, &protocol.StepInfo{StepIndex: 0},
-			func(ctx context.Context, info *protocol.StepInfo) (context.Context, *protocol.StepInfo, error) {
+		rt.RunStep(context.Background(), env, &ports.StepInfo{StepIndex: 0},
+			func(ctx context.Context, info *ports.StepInfo) (context.Context, *ports.StepInfo, error) {
 				panic("body panic")
 			})
 	}()
@@ -254,24 +261,24 @@ func TestRunStep_EmitsEndOnBodyPanic(t *testing.T) {
 // TestCallModel_InterceptorSeesAndRewrites verifies a model interceptor gets
 // the stamped Call envelope and can rewrite the result the caller observes.
 func TestCallModel_InterceptorSeesAndRewrites(t *testing.T) {
-	rt := executor.New(&mockModel{}, nil)
-	var got *contract.Call
-	rewrite := func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
+	rt := NewExecutor(&mockModel{}, nil)
+	var got *tools.Call
+	rewrite := func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
 		got = call
 		res, err := next(ctx, call)
 		if err != nil {
 			return nil, err
 		}
-		res.Message = protocol.NewAssistantMessage("rewritten")
+		res.Message = model.NewAssistantMessage("rewritten")
 		return res, nil
 	}
 	rt.OnInterceptor(rewrite)
 
-	resp, _, err := rt.CallModel(context.Background(), execCtx(), []*protocol.Message{protocol.NewUserMessage("hi")})
+	resp, _, err := rt.CallModel(context.Background(), execCtx(), []*model.Message{model.NewUserMessage("hi")})
 	if err != nil {
 		t.Fatalf("CallModel: %v", err)
 	}
-	if got == nil || got.Kind != contract.CallKindModel || len(got.Messages) != 1 {
+	if got == nil || got.Kind != tools.CallKindModel || len(got.Messages) != 1 {
 		t.Fatalf("call envelope = %+v", got)
 	}
 	if resp == nil || resp.Content != "rewritten" {
@@ -283,15 +290,15 @@ func TestCallModel_InterceptorSeesAndRewrites(t *testing.T) {
 // call is discriminated by the envelope and the reader flows back through the
 // chain.
 func TestCallModelStream_InterceptorSeesStreamingFlag(t *testing.T) {
-	rt := executor.New(&mockModel{}, nil)
+	rt := NewExecutor(&mockModel{}, nil)
 	var sawStreaming bool
-	passthrough := func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
+	passthrough := func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
 		sawStreaming = call.Streaming
 		return next(ctx, call)
 	}
 	rt.OnInterceptor(passthrough)
 
-	reader, err := rt.CallModelStream(context.Background(), execCtx(), []*protocol.Message{protocol.NewUserMessage("hi")})
+	reader, err := rt.CallModelStream(context.Background(), execCtx(), []*model.Message{model.NewUserMessage("hi")})
 	if err != nil {
 		t.Fatalf("CallModelStream: %v", err)
 	}
@@ -306,8 +313,8 @@ func TestCallModelStream_InterceptorSeesStreamingFlag(t *testing.T) {
 // denyAllPolicy admits nothing; it forces admission to deny.
 type denyAllPolicy struct{}
 
-func (denyAllPolicy) Decide(protocol.Request) protocol.Decision {
-	return protocol.Decision{Kind: protocol.Deny, Reason: "denied by test"}
+func (denyAllPolicy) Decide(admission.Request) admission.Decision {
+	return admission.Decision{Kind: admission.Deny, Reason: "denied by test"}
 }
 
 // TestExecTools_InterceptorSeesCallBeforeAdmission pins the chain boundary: the
@@ -315,21 +322,21 @@ func (denyAllPolicy) Decide(protocol.Request) protocol.Decision {
 // including one the Policy will deny — yet cannot bypass admission, because
 // the terminal always asks the Policy first.
 func TestExecTools_InterceptorSeesCallBeforeAdmission(t *testing.T) {
-	reg := registry.New([]contract.Callable{&flakyTool{name: "flaky"}})
-	var saw *contract.Call
-	observe := func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
+	reg := registry.NewRegistry([]tools.Callable{&flakyTool{name: "flaky"}})
+	var saw *tools.Call
+	observe := func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
 		saw = call
 		return next(ctx, call)
 	}
-	rt := executor.New(&mockModel{}, reg)
+	rt := NewExecutor(&mockModel{}, reg)
 	rt.OnInterceptor(observe)
-	restricted := runctx.New("s", "inv", "agent", nil, nil, nil, nil,
+	restricted := runctx.NewRunContext("s", "inv", "agent", nil, nil, nil, nil,
 		runctx.WithPolicy(denyAllPolicy{}))
 
-	msgs, _ := rt.ExecTools(context.Background(), restricted, []*protocol.Call{
-		{ID: "c1", Type: "function", Function: protocol.ToolCallFunction{Name: "flaky", Arguments: "{}"}},
+	msgs, _ := rt.ExecTools(context.Background(), restricted, []*model.Call{
+		{ID: "c1", Type: "function", Function: model.ToolCallFunction{Name: "flaky", Arguments: "{}"}},
 	})
-	if saw == nil || saw.Kind != contract.CallKindTool || saw.Name != "flaky" {
+	if saw == nil || saw.Kind != tools.CallKindTool || saw.Name != "flaky" {
 		t.Fatalf("interceptor did not see the call pre-admission: %+v", saw)
 	}
 	if len(msgs) != 1 || !strings.Contains(msgs[0].Content, "not authorized") {

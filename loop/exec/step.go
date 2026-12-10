@@ -2,10 +2,10 @@ package exec
 
 import (
 	"context"
-	"github.com/go-gocel/gocel/loop/step"
-
-	contract "github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/loop/ports"
+	"github.com/go-gocel/gocel/loop/runctx"
+	loopstep "github.com/go-gocel/gocel/loop/step"
 )
 
 // RunStep runs one loop step inside its lifecycle: it injects the step cursor
@@ -21,17 +21,17 @@ import (
 // 仍会发出（延迟发出），使消费方绝不丢失边界。
 func (rt *Executor) RunStep(
 	ctx context.Context,
-	runCtx contract.RunContext,
-	info *protocol.StepInfo,
-	body func(context.Context, *protocol.StepInfo) (context.Context, *protocol.StepInfo, error),
-) (outCtx context.Context, outInfo *protocol.StepInfo, err error) {
+	runCtx runctx.RunContext,
+	info *ports.StepInfo,
+	body func(context.Context, *ports.StepInfo) (context.Context, *ports.StepInfo, error),
+) (outCtx context.Context, outInfo *ports.StepInfo, err error) {
 	step := 0
 	if info != nil {
 		step = info.StepIndex
 	}
-	ctx = With(ctx, step)
+	ctx = loopstep.With(ctx, step)
 	if runCtx != nil {
-		runCtx.Emit(ctx, protocol.StepStartFrame(stepAgentName(info), step, stepMaxSteps(info)))
+		runCtx.Emit(ctx, event.StepStartFrame(stepAgentName(info), step, stepMaxSteps(info)))
 	}
 	defer func() {
 		endInfo := outInfo
@@ -39,7 +39,7 @@ func (rt *Executor) RunStep(
 			endInfo = info
 		}
 		if runCtx != nil {
-			runCtx.Emit(ctx, protocol.StepEndFrame(stepAgentName(endInfo), step, stepHasToolCalls(endInfo)))
+			runCtx.Emit(ctx, event.StepEndFrame(stepAgentName(endInfo), step, stepHasToolCalls(endInfo)))
 		}
 	}()
 
@@ -50,21 +50,21 @@ func (rt *Executor) RunStep(
 	return outCtx, outInfo, err
 }
 
-func stepAgentName(info *protocol.StepInfo) string {
+func stepAgentName(info *ports.StepInfo) string {
 	if info == nil {
 		return ""
 	}
 	return info.AgentName
 }
 
-func stepMaxSteps(info *protocol.StepInfo) int {
+func stepMaxSteps(info *ports.StepInfo) int {
 	if info == nil {
 		return 0
 	}
 	return info.MaxSteps
 }
 
-func stepHasToolCalls(info *protocol.StepInfo) bool {
+func stepHasToolCalls(info *ports.StepInfo) bool {
 	if info == nil {
 		return false
 	}

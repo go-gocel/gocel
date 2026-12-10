@@ -2,17 +2,16 @@ package exec
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	contract "github.com/go-gocel/gocel/contract"
-	"sync"
-	"time"
-
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/loop/hooks"
+	"github.com/go-gocel/gocel/loop/runctx"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 )
 
-func runToolCall(ctx context.Context, runCtx contract.RunContext, tc *protocol.Call, registry contract.Registry, cfg *toolExecConfig) (res toolExecResult) {
+func runToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Call, registry tools.Registry, cfg *toolExecConfig) (res toolExecResult) {
 	defer func() {
 		if r := recover(); r != nil {
 			name, id := toolIdentity(tc)
@@ -40,7 +39,7 @@ func runToolCall(ctx context.Context, runCtx contract.RunContext, tc *protocol.C
 		return foldToolCallError(err, tc)
 	}
 	if callRes == nil {
-		callRes = &contract.CallResult{}
+		callRes = &tools.CallResult{}
 	}
 	return toolExecResult{Message: newToolResultMessage(callRes.Content, callRes.Parts, tc.ID, tc.Function.Name)}
 }
@@ -51,12 +50,12 @@ func runToolCall(ctx context.Context, runCtx contract.RunContext, tc *protocol.C
 //
 // resolveToolCall 规范化调用并解析其已注册工具。nil 调用、nil 注册表或工具缺失
 // 降级为结构化失败结果而非 panic（C 系列）；调用方须原样返回它。
-func resolveToolCall(ctx context.Context, tc *protocol.Call, registry contract.Registry) (contract.Callable, *toolExecResult) {
+func resolveToolCall(ctx context.Context, tc *model.Call, registry tools.Registry) (tools.Callable, *toolExecResult) {
 	if tc == nil {
 		r := failedResult("", "", "tool call is nil", errors.New("tool call is nil"))
 		return nil, &r
 	}
-	contract.NormalizeToolCall(tc)
+	tools.NormalizeToolCall(tc)
 	if registry == nil {
 		r := failedResult(tc.ID, tc.Function.Name, "no tool registry", errors.New("no tool registry"))
 		return nil, &r
@@ -84,9 +83,9 @@ func resolveToolCall(ctx context.Context, tc *protocol.Call, registry contract.R
 // 之前看到每次调用并可阻断；它无法绕过准入，因为抵达工具的唯一路径是终点，而终点
 // 总是先问 Policy（唯一裁决点）。它单独报告 timedOut，使调用方能把结构化
 // TOOL_TIMEOUT 与真实失败区分开。
-func executeToolCall(ctx context.Context, runCtx contract.RunContext, tc *protocol.Call, selected contract.Callable, cfg *toolExecConfig) (*contract.CallResult, bool, error) {
-	required := protocol.NewEffectSet(contract.EffectiveEffects(selected)...)
-	provided := contract.ProvidedEffects(selected)
+func executeToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Call, selected tools.Callable, cfg *toolExecConfig) (*tools.CallResult, bool, error) {
+	required := admission.NewEffectSet(tools.EffectiveEffects(selected)...)
+	provided := tools.ProvidedEffects(selected)
 
 	// Scope the run context to the call before dispatch so the tool's emitted
 	// frames carry the call's identity (single source of output attribution
@@ -94,7 +93,7 @@ func executeToolCall(ctx context.Context, runCtx contract.RunContext, tc *protoc
 	//
 	// 派发前把运行上下文限定到本次调用，使工具发出的帧携带调用身份（并行执行
 	// 下输出归属的单一来源）；随后从 ctx 派生每次调用的截止时间。
-	callRctx := WithCall(runCtx, tc.ID, tc.Function.Name)
+	callRctx := runctx.WithCall(runCtx, tc.ID, tc.Function.Name)
 	callCtx := ctx
 	if cfg.callTimeout != nil {
 		if d := cfg.callTimeout(tc.Function.Name); d > 0 {
@@ -103,21 +102,21 @@ func executeToolCall(ctx context.Context, runCtx contract.RunContext, tc *protoc
 			defer cancel()
 		}
 	}
-	call := &contract.Call{
-		Kind:    contract.CallKindTool,
+	call := &tools.Call{
+		Kind:    tools.CallKindTool,
 		Name:    tc.Function.Name,
 		Args:    tc.Function.Arguments,
 		ID:      tc.ID,
-		Effects: contract.EffectiveEffects(selected),
+		Effects: tools.EffectiveEffects(selected),
 	}
-	StampCall(callCtx, callRctx, call)
-	terminal := func(ctx context.Context, c *contract.Call) (*contract.CallResult, error) {
-		var policy contract.Policy
+	hooks.StampCall(callCtx, callRctx, call)
+	terminal := func(ctx context.Context, c *tools.Call) (*tools.CallResult, error) {
+		var policy admission.Policy
 		if callRctx != nil && callRctx.Policy() != nil {
 			policy = callRctx.Policy()
 		}
 		of := requestOf(ctx, callRctx, selected, tc.Function.Name, c.Args)
-		args, err := contract.Admit(ctx, callRctx, policy, provided, required, of)
+		args, err := Admit(ctx, callRctx, policy, provided, required, of)
 		if err != nil {
 			return nil, err
 		}
@@ -125,7 +124,7 @@ func executeToolCall(ctx context.Context, runCtx contract.RunContext, tc *protoc
 		if err != nil {
 			return nil, err
 		}
-		return &contract.CallResult{Content: content, Parts: parts}, nil
+		return &tools.CallResult{Content: content, Parts: parts}, nil
 	}
 	callRes, err := dispatchTool(callCtx, callRctx, call, cfg.interceptors, terminal)
 	timedOut := callCtx.Err() == context.DeadlineExceeded
@@ -139,4 +138,3 @@ func executeToolCall(ctx context.Context, runCtx contract.RunContext, tc *protoc
 //
 // foldToolCallError 把派发错误映射为结构化结果。挂起或有序停止是控制信号而非工具
 // 失败，故不携带消息（由内核处理）；授权拒绝渲染未授权载荷；其余为普通失败载荷。
-

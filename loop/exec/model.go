@@ -3,11 +3,12 @@ package exec
 import (
 	"context"
 	"errors"
-	contract "github.com/go-gocel/gocel/contract"
+	"github.com/go-gocel/gocel/loop/hooks"
+	"github.com/go-gocel/gocel/loop/runctx"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"io"
 	"sync/atomic"
-
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // ── Execution methods ───────────────────────────────────────────────────
@@ -17,12 +18,12 @@ import (
 //
 // injectTools 在调用方未自带工具选项时，把 runtime 的工具列表前置为 GenOption
 // ——工具进入模型请求的唯一位置。
-func (rt *Executor) injectTools(ctx context.Context, opts []protocol.GenOption) []protocol.GenOption {
-	var cfg protocol.GenConfig
+func (rt *Executor) injectTools(ctx context.Context, opts []model.GenOption) []model.GenOption {
+	var cfg model.GenConfig
 	cfg.Apply(opts)
 	if cfg.Tools == nil && rt.tools != nil {
-		if tools := rt.tools.List(ctx); len(tools) > 0 {
-			opts = append([]protocol.GenOption{protocol.WithTools(contract.FromCallables(tools))}, opts...)
+		if listed := rt.tools.List(ctx); len(listed) > 0 {
+			opts = append([]model.GenOption{model.WithTools(tools.FromCallables(listed))}, opts...)
 		}
 	}
 	return opts
@@ -34,23 +35,23 @@ func (rt *Executor) injectTools(ctx context.Context, opts []protocol.GenOption) 
 //
 // CallModel 用给定消息与生成选项调用模型。调用经过拦截器链
 // （OnInterceptor）——重试/熔断/限流住在那里，不在这里。
-func (rt *Executor) CallModel(ctx context.Context, runCtx contract.RunContext, msgs []*protocol.Message, opts ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error) {
+func (rt *Executor) CallModel(ctx context.Context, runCtx runctx.RunContext, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	if rt == nil || rt.model == nil {
-		return nil, nil, contract.ErrNilModel
+		return nil, nil, ErrNilModel
 	}
 
 	opts = rt.injectTools(ctx, opts)
 
-	call := &contract.Call{Kind: contract.CallKindModel, Messages: msgs, Opts: opts}
-	StampCall(ctx, runCtx, call)
-	terminal := func(ctx context.Context, c *contract.Call) (*contract.CallResult, error) {
+	call := &tools.Call{Kind: tools.CallKindModel, Messages: msgs, Opts: opts}
+	hooks.StampCall(ctx, runCtx, call)
+	terminal := func(ctx context.Context, c *tools.Call) (*tools.CallResult, error) {
 		resp, usage, err := rt.model.Generate(ctx, c.Messages, c.Opts...)
 		if err != nil {
 			return nil, err
 		}
-		return &contract.CallResult{Message: resp, Usage: usage}, nil
+		return &tools.CallResult{Message: resp, Usage: usage}, nil
 	}
-	res, err := contract.DispatchCall(runCtx, rt.hooks.Interceptors(), terminal)(ctx, call)
+	res, err := tools.DispatchCall(runCtx, rt.hooks.Interceptors(), terminal)(ctx, call)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -65,23 +66,23 @@ func (rt *Executor) CallModel(ctx context.Context, runCtx contract.RunContext, m
 //
 // CallModelStream 启动流式模型调用，返回 StreamReader，经过拦截器链
 // （OnInterceptor）。
-func (rt *Executor) CallModelStream(ctx context.Context, runCtx contract.RunContext, msgs []*protocol.Message, opts ...protocol.GenOption) (protocol.StreamReader, error) {
+func (rt *Executor) CallModelStream(ctx context.Context, runCtx runctx.RunContext, msgs []*model.Message, opts ...model.GenOption) (model.StreamReader, error) {
 	if rt == nil || rt.model == nil {
-		return nil, contract.ErrNilModel
+		return nil, ErrNilModel
 	}
 
 	opts = rt.injectTools(ctx, opts)
 
-	call := &contract.Call{Kind: contract.CallKindModel, Messages: msgs, Opts: opts, Streaming: true}
-	StampCall(ctx, runCtx, call)
-	terminal := func(ctx context.Context, c *contract.Call) (*contract.CallResult, error) {
+	call := &tools.Call{Kind: tools.CallKindModel, Messages: msgs, Opts: opts, Streaming: true}
+	hooks.StampCall(ctx, runCtx, call)
+	terminal := func(ctx context.Context, c *tools.Call) (*tools.CallResult, error) {
 		raw, err := rt.model.Stream(ctx, c.Messages, c.Opts...)
 		if err != nil {
 			return nil, err
 		}
-		return &contract.CallResult{Reader: &eofCloseReader{raw: raw}}, nil
+		return &tools.CallResult{Reader: &eofCloseReader{raw: raw}}, nil
 	}
-	res, err := contract.DispatchCall(runCtx, rt.hooks.Interceptors(), terminal)(ctx, call)
+	res, err := tools.DispatchCall(runCtx, rt.hooks.Interceptors(), terminal)(ctx, call)
 	if err != nil {
 		return nil, err
 	}
@@ -100,13 +101,13 @@ func (rt *Executor) CallModelStream(ctx context.Context, runCtx contract.RunCont
 // 操作，故若不做，停在 EOF 的调用方会泄漏 HTTP body/连接。观测/改写已归于拦截器
 // 链，故本包装不携带任何钩子。
 type eofCloseReader struct {
-	raw    protocol.StreamReader
+	raw    model.StreamReader
 	closed atomic.Bool
 }
 
 // Recv receives the next stream chunk, releasing the underlying stream at EOF.
 // Recv 接收下一个流分片，在 EOF 时释放底层流。
-func (r *eofCloseReader) Recv() (*protocol.Message, error) {
+func (r *eofCloseReader) Recv() (*model.Message, error) {
 	chunk, err := r.raw.Recv()
 	if err != nil && errors.Is(err, io.EOF) && !r.closed.Swap(true) {
 		_ = r.raw.Close()

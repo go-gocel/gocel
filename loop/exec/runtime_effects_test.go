@@ -2,10 +2,11 @@ package exec
 
 import (
 	"context"
-	contract "github.com/go-gocel/gocel/contract"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/loop/registry"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"testing"
-
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // stubEffectTool declares EffectWrite so interceptors can observe the filled
@@ -15,32 +16,32 @@ type stubEffectTool struct{}
 func (stubEffectTool) Name() string           { return "stub_write" }
 func (stubEffectTool) Description() string    { return "stub" }
 func (stubEffectTool) Schema() map[string]any { return nil }
-func (stubEffectTool) Run(context.Context, contract.RunContext, string) (string, error) {
+func (stubEffectTool) Run(context.Context, tools.Run, string) (string, error) {
 	return "ok", nil
 }
-func (stubEffectTool) Meta() protocol.ToolMeta {
-	return protocol.ToolMeta{Effects: []protocol.Effect{protocol.EffectWrite}}
+func (stubEffectTool) Meta() tools.ToolMeta {
+	return tools.ToolMeta{Effects: []admission.Effect{admission.EffectWrite}}
 }
 
 func TestToolCallInterceptor_ReceivesDeclaredEffects(t *testing.T) {
-	reg := registry.New([]contract.Callable{stubEffectTool{}})
-	rt := New(nil, reg)
+	reg := registry.NewRegistry([]tools.Callable{stubEffectTool{}})
+	rt := NewExecutor(nil, reg)
 
-	var got []protocol.Effect
-	rt.OnInterceptor(func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
-		if call.Kind == contract.CallKindTool {
+	var got []admission.Effect
+	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+		if call.Kind == tools.CallKindTool {
 			got = call.Effects
 		}
 		return next(ctx, call)
 	})
 
-	rt.ExecTools(context.Background(), execCtx(), []*protocol.Call{{
+	rt.ExecTools(context.Background(), execCtx(), []*model.Call{{
 		Type:     "function",
 		ID:       "c1",
-		Function: protocol.ToolCallFunction{Name: "stub_write", Arguments: "{}"},
+		Function: model.ToolCallFunction{Name: "stub_write", Arguments: "{}"},
 	}})
 
-	if len(got) != 1 || got[0] != protocol.EffectWrite {
+	if len(got) != 1 || got[0] != admission.EffectWrite {
 		t.Fatalf("interceptor effects = %v, want [EffectWrite]", got)
 	}
 }
@@ -52,30 +53,30 @@ type stubPlainTool struct{}
 func (stubPlainTool) Name() string           { return "stub_plain" }
 func (stubPlainTool) Description() string    { return "stub" }
 func (stubPlainTool) Schema() map[string]any { return nil }
-func (stubPlainTool) Run(context.Context, contract.RunContext, string) (string, error) {
+func (stubPlainTool) Run(context.Context, tools.Run, string) (string, error) {
 	return "ok", nil
 }
-func (stubPlainTool) Meta() protocol.ToolMeta { return protocol.ToolMeta{} }
+func (stubPlainTool) Meta() tools.ToolMeta { return tools.ToolMeta{} }
 
 func TestToolCallInterceptor_UndeclaredEffectsFallClosed(t *testing.T) {
-	reg := registry.New([]contract.Callable{stubPlainTool{}})
-	rt := New(nil, reg)
+	reg := registry.NewRegistry([]tools.Callable{stubPlainTool{}})
+	rt := NewExecutor(nil, reg)
 
-	var got []protocol.Effect
-	rt.OnInterceptor(func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
-		if call.Kind == contract.CallKindTool {
+	var got []admission.Effect
+	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+		if call.Kind == tools.CallKindTool {
 			got = call.Effects
 		}
 		return next(ctx, call)
 	})
 
-	rt.ExecTools(context.Background(), execCtx(), []*protocol.Call{{
+	rt.ExecTools(context.Background(), execCtx(), []*model.Call{{
 		Type:     "function",
 		ID:       "c1",
-		Function: protocol.ToolCallFunction{Name: "stub_plain", Arguments: "{}"},
+		Function: model.ToolCallFunction{Name: "stub_plain", Arguments: "{}"},
 	}})
 
-	if len(got) != 2 || got[0] != protocol.EffectWrite || got[1] != protocol.EffectExec {
+	if len(got) != 2 || got[0] != admission.EffectWrite || got[1] != admission.EffectExec {
 		t.Fatalf("interceptor effects = %v, want conservative [EffectWrite EffectExec]", got)
 	}
 }

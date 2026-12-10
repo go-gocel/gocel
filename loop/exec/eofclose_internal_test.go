@@ -4,22 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"io"
 	"strings"
 	"testing"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // ── fake stream / model / registry ──────────────────────────────────────
 
 type fakeRawStream struct {
 	closed bool
-	msgs   []*protocol.Message
+	msgs   []*model.Message
 }
 
-func (f *fakeRawStream) Recv() (*protocol.Message, error) {
+func (f *fakeRawStream) Recv() (*model.Message, error) {
 	if len(f.msgs) > 0 {
 		m := f.msgs[0]
 		f.msgs = f.msgs[1:]
@@ -35,31 +34,31 @@ type countModel struct {
 	err   error
 }
 
-func (m *countModel) CountTokens(context.Context, []*protocol.Message, ...protocol.GenOption) (int, error) {
+func (m *countModel) CountTokens(context.Context, []*model.Message, ...model.GenOption) (int, error) {
 	return 0, nil
 }
-func (m *countModel) Generate(context.Context, []*protocol.Message, ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error) {
+func (m *countModel) Generate(context.Context, []*model.Message, ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	m.calls++
 	return nil, nil, m.err
 }
-func (m *countModel) Stream(context.Context, []*protocol.Message, ...protocol.GenOption) (protocol.StreamReader, error) {
+func (m *countModel) Stream(context.Context, []*model.Message, ...model.GenOption) (model.StreamReader, error) {
 	return nil, nil
 }
 
-type fakeToolReg struct{ t contract.Callable }
+type fakeToolReg struct{ t tools.Callable }
 
-func (f *fakeToolReg) List(context.Context) []contract.Callable {
+func (f *fakeToolReg) List(context.Context) []tools.Callable {
 	if f.t != nil {
-		return []contract.Callable{f.t}
+		return []tools.Callable{f.t}
 	}
 	return nil
 }
-func (f *fakeToolReg) Get(context.Context, string) contract.Callable    { return f.t }
-func (f *fakeToolReg) SchemaTokens() int                                { return 0 }
-func (f *fakeToolReg) Add(context.Context, contract.Callable) error     { return nil }
-func (f *fakeToolReg) Replace(context.Context, contract.Callable) error { return nil }
-func (f *fakeToolReg) Remove(context.Context, string) error             { return nil }
-func (f *fakeToolReg) Apply(context.Context, []contract.Callable, []string) error {
+func (f *fakeToolReg) Get(context.Context, string) tools.Callable    { return f.t }
+func (f *fakeToolReg) SchemaTokens() int                             { return 0 }
+func (f *fakeToolReg) Add(context.Context, tools.Callable) error     { return nil }
+func (f *fakeToolReg) Replace(context.Context, tools.Callable) error { return nil }
+func (f *fakeToolReg) Remove(context.Context, string) error          { return nil }
+func (f *fakeToolReg) Apply(context.Context, []tools.Callable, []string) error {
 	return nil
 }
 
@@ -102,13 +101,13 @@ func TestEOFCloseReader_EarlyCloseClosesUnderlying(t *testing.T) {
 // carry a JSON-parseable payload — raw error text breaks the message JSON
 // fed back to the provider (C6).
 func TestExecTools_BlockedMessageValidJSON(t *testing.T) {
-	rt := New(nil, &fakeToolReg{t: &kernelSimpleTool{name: "t"}})
-	rt.OnInterceptor(func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
+	rt := NewExecutor(nil, &fakeToolReg{t: &noOpTool{}})
+	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
 		return nil, errors.New(`blocked "quoted" and
 newline`)
 	})
-	msgs, _ := rt.ExecTools(context.Background(), execCtx(), []*protocol.Call{
-		{ID: "1", Function: protocol.ToolCallFunction{Name: "t", Arguments: "{}"}},
+	msgs, _ := rt.ExecTools(context.Background(), execCtx(), []*model.Call{
+		{ID: "1", Function: model.ToolCallFunction{Name: "t", Arguments: "{}"}},
 	})
 	if len(msgs) != 1 || msgs[0] == nil {
 		t.Fatalf("expected 1 blocked tool message, got %d", len(msgs))
@@ -127,8 +126,8 @@ newline`)
 // a module built on the interceptor chain).
 func TestCallModel_ErrorPropagates(t *testing.T) {
 	m := &countModel{err: errors.New("boom")}
-	rt := New(m, nil)
-	_, _, err := rt.CallModel(context.Background(), nil, []*protocol.Message{protocol.NewUserMessage("hi")})
+	rt := NewExecutor(m, nil)
+	_, _, err := rt.CallModel(context.Background(), nil, []*model.Message{model.NewUserMessage("hi")})
 	if m.calls != 1 {
 		t.Fatalf("model called %d times, want 1 (no kernel retry)", m.calls)
 	}
@@ -136,3 +135,15 @@ func TestCallModel_ErrorPropagates(t *testing.T) {
 		t.Fatalf("err = %v, want the raw model error propagated", err)
 	}
 }
+
+// noOpTool is a callable that does nothing; it stands in the registry when a
+// test only needs a tool to exist.
+//
+// noOpTool 是什么都不做的 callable：测试只需要有一个工具存在时用它占位。
+type noOpTool struct{}
+
+func (noOpTool) Name() string                                           { return "noop" }
+func (noOpTool) Description() string                                    { return "does nothing" }
+func (noOpTool) Schema() map[string]any                                 { return map[string]any{"type": "object"} }
+func (noOpTool) Meta() tools.ToolMeta                                   { return tools.ToolMeta{} }
+func (noOpTool) Run(context.Context, tools.Run, string) (string, error) { return "ok", nil }

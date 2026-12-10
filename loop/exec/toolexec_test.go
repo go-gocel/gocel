@@ -10,6 +10,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/input"
+	"github.com/go-gocel/gocel/loop/runctx"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -17,64 +23,62 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-gocel/gocel/workspace"
-	contract "github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/tools/callable"
+	"github.com/go-gocel/gocel/workspace"
 
 	"github.com/go-gocel/gocel/channel"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 type execMockTool struct {
 	name    string
-	effects []protocol.Effect
+	effects []admission.Effect
 	fn      func(ctx context.Context, args string) (string, error)
 }
 
 func (t *execMockTool) Name() string           { return t.name }
 func (t *execMockTool) Description() string    { return "mock" }
 func (t *execMockTool) Schema() map[string]any { return map[string]any{"type": "object"} }
-func (t *execMockTool) Run(ctx context.Context, env contract.RunContext, args string) (string, error) {
+func (t *execMockTool) Run(ctx context.Context, env tools.Run, args string) (string, error) {
 	return t.fn(ctx, args)
 }
-func (t *execMockTool) Meta() protocol.ToolMeta {
-	return protocol.ToolMeta{Kind: protocol.ToolKindFunction, Effects: t.effects}
+func (t *execMockTool) Meta() tools.ToolMeta {
+	return tools.ToolMeta{Kind: tools.ToolKindFunction, Effects: t.effects}
 }
 
 type execRegistry struct {
 	mu    sync.Mutex
-	tools map[string]contract.Callable
+	tools map[string]tools.Callable
 }
 
-func newExecRegistry(tools ...contract.Callable) *execRegistry {
-	r := &execRegistry{tools: map[string]contract.Callable{}}
-	for _, t := range tools {
+func newExecRegistry(callables ...tools.Callable) *execRegistry {
+	r := &execRegistry{tools: map[string]tools.Callable{}}
+	for _, t := range callables {
 		r.tools[t.Name()] = t
 	}
 	return r
 }
 
-func (r *execRegistry) List(context.Context) []contract.Callable {
+func (r *execRegistry) List(context.Context) []tools.Callable {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	out := make([]contract.Callable, 0, len(r.tools))
+	out := make([]tools.Callable, 0, len(r.tools))
 	for _, t := range r.tools {
 		out = append(out, t)
 	}
 	return out
 }
-func (r *execRegistry) Get(_ context.Context, name string) contract.Callable {
+func (r *execRegistry) Get(_ context.Context, name string) tools.Callable {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.tools[name]
 }
-func (r *execRegistry) Add(_ context.Context, t contract.Callable) error {
+func (r *execRegistry) Add(_ context.Context, t tools.Callable) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.tools[t.Name()] = t
 	return nil
 }
-func (r *execRegistry) Replace(_ context.Context, t contract.Callable) error {
+func (r *execRegistry) Replace(_ context.Context, t tools.Callable) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.tools[t.Name()] = t
@@ -86,7 +90,7 @@ func (r *execRegistry) Remove(_ context.Context, name string) error {
 	delete(r.tools, name)
 	return nil
 }
-func (r *execRegistry) Apply(_ context.Context, upsert []contract.Callable, remove []string) error {
+func (r *execRegistry) Apply(_ context.Context, upsert []tools.Callable, remove []string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, name := range remove {
@@ -99,16 +103,16 @@ func (r *execRegistry) Apply(_ context.Context, upsert []contract.Callable, remo
 }
 func (r *execRegistry) SchemaTokens() int { return 0 }
 
-func execCall(id, name string) *protocol.Call {
-	return &protocol.Call{ID: id, Type: "function", Function: protocol.ToolCallFunction{Name: name, Arguments: "{}"}}
+func execCall(id, name string) *model.Call {
+	return &model.Call{ID: id, Type: "function", Function: model.ToolCallFunction{Name: name, Arguments: "{}"}}
 }
 
-// execCtx builds a default run context (permissive policy) for tests that
+// toolExecCtx builds a default run context (permissive policy) for tests that
 // exercise execution mechanics rather than admission.
 //
-// execCtx 为测试执行机制（而非准入）的用例构建默认运行上下文（宽松策略）。
-func execCtx() *runctx.RunContext {
-	return runctx.New("s", "inv", "agent", nil, nil, nil, nil)
+// toolExecCtx 为测试执行机制（而非准入）的用例构建默认运行上下文（宽松策略）。
+func toolExecCtx() runctx.RunContext {
+	return runctx.NewRunContext("s", "inv", "agent", nil, nil, nil, nil)
 }
 
 // TestExecToolsDeniesCallExceedingGrantedPolicy pins the kernel admission
@@ -118,16 +122,16 @@ func TestExecToolsDeniesCallExceedingGrantedPolicy(t *testing.T) {
 	var ran atomic.Bool
 	reg := newExecRegistry(&execMockTool{
 		name:    "writer",
-		effects: []protocol.Effect{protocol.EffectWrite},
+		effects: []admission.Effect{admission.EffectWrite},
 		fn: func(context.Context, string) (string, error) {
 			ran.Store(true)
 			return "wrote", nil
 		},
 	})
-	env := runctx.New("s", "inv", "agent", nil, nil, nil, nil, runctx.WithPolicy(readOnlyGrant{}))
+	env := runctx.NewRunContext("s", "inv", "agent", nil, nil, nil, nil, runctx.WithPolicy(readOnlyGrant{}))
 
-	rt := New(nil, reg)
-	msgs, _ := rt.ExecTools(context.Background(), env, []*protocol.Call{execCall("c1", "writer")})
+	rt := NewExecutor(nil, reg)
+	msgs, _ := rt.ExecTools(context.Background(), env, []*model.Call{execCall("c1", "writer")})
 
 	if ran.Load() {
 		t.Fatal("a denied call must not reach the tool")
@@ -140,23 +144,23 @@ func TestExecToolsDeniesCallExceedingGrantedPolicy(t *testing.T) {
 // readOnlyGrant is a test Policy admitting only EffectRead.
 type readOnlyGrant struct{}
 
-func (readOnlyGrant) Decide(req protocol.Request) protocol.Decision {
-	if req.Effect == protocol.EffectRead {
-		return protocol.Decision{Kind: protocol.Allow}
+func (readOnlyGrant) Decide(req admission.Request) admission.Decision {
+	if req.Effect == admission.EffectRead {
+		return admission.Decision{Kind: admission.Allow}
 	}
-	return protocol.Decision{Kind: protocol.Deny, Reason: "read only"}
+	return admission.Decision{Kind: admission.Deny, Reason: "read only"}
 }
 
 // extMockTool is an external-host callable carrying a host-declared provided
 // set, to pin the provided half of admission.
 type extMockTool struct {
 	execMockTool
-	provided protocol.EffectSet
+	provided admission.EffectSet
 }
 
-func (t *extMockTool) Meta() protocol.ToolMeta {
-	return protocol.ToolMeta{
-		Kind:     protocol.ToolKindExternal,
+func (t *extMockTool) Meta() tools.ToolMeta {
+	return tools.ToolMeta{
+		Kind:     tools.ToolKindExternal,
 		Effects:  t.effects,
 		Provided: t.provided,
 	}
@@ -169,17 +173,17 @@ func TestExecToolsDeniesCallBeyondProvided(t *testing.T) {
 	reg := newExecRegistry(&extMockTool{
 		execMockTool: execMockTool{
 			name:    "runner",
-			effects: []protocol.Effect{protocol.EffectExec},
+			effects: []admission.Effect{admission.EffectExec},
 			fn: func(context.Context, string) (string, error) {
 				ran.Store(true)
 				return "ran", nil
 			},
 		},
-		provided: protocol.NewEffectSet(protocol.EffectRead),
+		provided: admission.NewEffectSet(admission.EffectRead),
 	})
 
-	rt := New(nil, reg)
-	msgs, _ := rt.ExecTools(context.Background(), runctx.New("s", "inv", "agent", nil, nil, nil, nil), []*protocol.Call{execCall("c1", "runner")})
+	rt := NewExecutor(nil, reg)
+	msgs, _ := rt.ExecTools(context.Background(), runctx.NewRunContext("s", "inv", "agent", nil, nil, nil, nil), []*model.Call{execCall("c1", "runner")})
 
 	if ran.Load() {
 		t.Fatal("a call beyond host provided must not reach the tool")
@@ -194,7 +198,7 @@ func TestExecToolsConcurrentResults(t *testing.T) {
 		&execMockTool{name: "fail", fn: func(context.Context, string) (string, error) { return "", errors.New("boom") }},
 	)
 
-	results := execToolsConcurrentResults(context.Background(), execCtx(), []*protocol.Call{
+	results := execToolsConcurrentResults(context.Background(), toolExecCtx(), []*model.Call{
 		execCall("c1", "ok"), execCall("c2", "fail"),
 	}, reg)
 
@@ -221,7 +225,7 @@ func TestExecToolsConcurrentResults_CallTimeout(t *testing.T) {
 		&execMockTool{name: "fast", fn: func(context.Context, string) (string, error) { return "fast-done", nil }},
 	)
 
-	results := execToolsConcurrentResults(context.Background(), execCtx(), []*protocol.Call{
+	results := execToolsConcurrentResults(context.Background(), toolExecCtx(), []*model.Call{
 		execCall("c1", "slow"), execCall("c2", "fast"),
 	}, reg, withCallTimeout(func(name string) time.Duration {
 		if name == "slow" {
@@ -251,7 +255,7 @@ func TestExecToolsConcurrentResults_ErrorPayloadValidJSON(t *testing.T) {
 		return "", errors.New("boom \"quoted\" and \nnewline")
 	}})
 
-	results := execToolsConcurrentResults(context.Background(), execCtx(), []*protocol.Call{execCall("1", "boom")}, reg)
+	results := execToolsConcurrentResults(context.Background(), toolExecCtx(), []*model.Call{execCall("1", "boom")}, reg)
 	if len(results) != 1 || results[0].Message == nil {
 		t.Fatalf("expected 1 result message")
 	}
@@ -267,7 +271,7 @@ func TestExecToolsConcurrentResults_ErrorPayloadValidJSON(t *testing.T) {
 // TestExecToolsConcurrentResults_NilToolCallNoPanic: a nil element must not
 // crash the batch.
 func TestExecToolsConcurrentResults_NilToolCallNoPanic(t *testing.T) {
-	results := execToolsConcurrentResults(context.Background(), execCtx(), []*protocol.Call{nil}, newExecRegistry())
+	results := execToolsConcurrentResults(context.Background(), toolExecCtx(), []*model.Call{nil}, newExecRegistry())
 	if len(results) != 1 || results[0].Message == nil {
 		t.Fatalf("expected 1 error result for nil tool call")
 	}
@@ -280,7 +284,7 @@ func TestExecToolsConcurrentResults_NilToolCallNoPanic(t *testing.T) {
 // TestExecToolsConcurrentResults_NilRegistryNoPanic: a nil registry must
 // not panic — each call degrades to an error payload.
 func TestExecToolsConcurrentResults_NilRegistryNoPanic(t *testing.T) {
-	results := execToolsConcurrentResults(context.Background(), execCtx(), []*protocol.Call{execCall("1", "boom")}, nil)
+	results := execToolsConcurrentResults(context.Background(), toolExecCtx(), []*model.Call{execCall("1", "boom")}, nil)
 	if len(results) != 1 || results[0].Message == nil {
 		t.Fatalf("expected 1 error result for nil registry")
 	}
@@ -296,7 +300,7 @@ func TestExecToolsConcurrentResults_PanickingToolBecomesError(t *testing.T) {
 		panic("tool bug")
 	}})
 
-	results := execToolsConcurrentResults(context.Background(), execCtx(), []*protocol.Call{execCall("1", "panic")}, reg)
+	results := execToolsConcurrentResults(context.Background(), toolExecCtx(), []*model.Call{execCall("1", "panic")}, reg)
 	if len(results) != 1 || results[0].Message == nil {
 		t.Fatalf("expected 1 result message")
 	}
@@ -320,13 +324,13 @@ type emittingTool struct {
 func (t *emittingTool) Name() string           { return t.name }
 func (t *emittingTool) Description() string    { return "emitting" }
 func (t *emittingTool) Schema() map[string]any { return map[string]any{"type": "object"} }
-func (t *emittingTool) Meta() protocol.ToolMeta {
-	return protocol.ToolMeta{Kind: protocol.ToolKindFunction}
+func (t *emittingTool) Meta() tools.ToolMeta {
+	return tools.ToolMeta{Kind: tools.ToolKindFunction}
 }
-func (t *emittingTool) Run(ctx context.Context, env contract.RunContext, _ string) (string, error) {
+func (t *emittingTool) Run(ctx context.Context, env tools.Run, _ string) (string, error) {
 	if env != nil {
-		env.Emit(ctx, protocol.StyledOutputFrame(t.chunk+":1", protocol.StyleToolOutput))
-		env.Emit(ctx, protocol.StyledOutputFrame(t.chunk+":2", protocol.StyleToolOutput))
+		env.Emit(ctx, event.StyledOutputFrame(t.chunk+":1", event.StyleToolOutput))
+		env.Emit(ctx, event.StyledOutputFrame(t.chunk+":2", event.StyleToolOutput))
 	}
 	return "ok", nil
 }
@@ -336,18 +340,18 @@ func (t *emittingTool) Run(ctx context.Context, env contract.RunContext, _ strin
 // consumer can attribute it — the root of parallel-output crossing.
 func TestExecToolsStampsToolCallIDOnOutput(t *testing.T) {
 	ch := channel.New()
-	env := runctx.New("s", "inv", "agent", nil, nil, ch, nil)
-	rt := New(nil, newExecRegistry(&emittingTool{name: "emit", chunk: "chunk"}))
+	env := runctx.NewRunContext("s", "inv", "agent", nil, nil, ch, nil)
+	rt := NewExecutor(nil, newExecRegistry(&emittingTool{name: "emit", chunk: "chunk"}))
 	ctx := context.Background()
 
-	rt.ExecTools(ctx, env, []*protocol.Call{execCall("call-1", "emit")})
+	rt.ExecTools(ctx, env, []*model.Call{execCall("call-1", "emit")})
 
 	frames := collect(t, ch, 2)
 	if len(frames) != 2 {
 		t.Fatalf("got %d frames, want 2", len(frames))
 	}
 	for i, fr := range frames {
-		if fr.Kind != protocol.FrameOutput || fr.Style != protocol.StyleToolOutput {
+		if fr.Kind != event.FrameOutput || fr.Style != event.StyleToolOutput {
 			t.Fatalf("frame %d = kind %v style %v, want tool-output", i, fr.Kind, fr.Style)
 		}
 		if fr.ToolCallID != "call-1" {
@@ -364,14 +368,14 @@ func TestExecToolsStampsToolCallIDOnOutput(t *testing.T) {
 // to its own tool call id and name.
 func TestExecToolsParallelOutputAttribution(t *testing.T) {
 	ch := channel.New()
-	env := runctx.New("s", "inv", "agent", nil, nil, ch, nil)
-	rt := New(nil, newExecRegistry(
+	env := runctx.NewRunContext("s", "inv", "agent", nil, nil, ch, nil)
+	rt := NewExecutor(nil, newExecRegistry(
 		&emittingTool{name: "tool-a", chunk: "tool-a"},
 		&emittingTool{name: "tool-b", chunk: "tool-b"},
 	))
 	ctx := context.Background()
 
-	rt.ExecTools(ctx, env, []*protocol.Call{
+	rt.ExecTools(ctx, env, []*model.Call{
 		execCall("call-A", "tool-a"), execCall("call-B", "tool-b"),
 	})
 
@@ -401,15 +405,15 @@ type execMultimodalTool struct{ name string }
 func (t *execMultimodalTool) Name() string           { return t.name }
 func (t *execMultimodalTool) Description() string    { return "multimodal" }
 func (t *execMultimodalTool) Schema() map[string]any { return map[string]any{"type": "object"} }
-func (t *execMultimodalTool) Meta() protocol.ToolMeta {
-	return protocol.ToolMeta{Kind: protocol.ToolKindFunction}
+func (t *execMultimodalTool) Meta() tools.ToolMeta {
+	return tools.ToolMeta{Kind: tools.ToolKindFunction}
 }
-func (t *execMultimodalTool) Run(context.Context, contract.RunContext, string) (string, error) {
+func (t *execMultimodalTool) Run(context.Context, tools.Run, string) (string, error) {
 	return "[screenshot:shot_1]", nil
 }
-func (t *execMultimodalTool) RunResult(context.Context, contract.RunContext, string) (string, []protocol.ContentPart, error) {
-	return "[screenshot:shot_1]", []protocol.ContentPart{
-		protocol.NewImageDataPart("iVBORw0KGgo=", "image/png", "auto"),
+func (t *execMultimodalTool) RunResult(context.Context, tools.Run, string) (string, []model.ContentPart, error) {
+	return "[screenshot:shot_1]", []model.ContentPart{
+		model.NewImageDataPart("iVBORw0KGgo=", "image/png", "auto"),
 	}, nil
 }
 
@@ -422,7 +426,7 @@ func TestExecToolsConcurrentResults_ToolWithResult(t *testing.T) {
 		&execMockTool{name: "txt", fn: func(context.Context, string) (string, error) { return "plain", nil }},
 	)
 
-	results := execToolsConcurrentResults(context.Background(), execCtx(), []*protocol.Call{
+	results := execToolsConcurrentResults(context.Background(), toolExecCtx(), []*model.Call{
 		execCall("c1", "shot"), execCall("c2", "txt"),
 	}, reg)
 
@@ -430,13 +434,13 @@ func TestExecToolsConcurrentResults_ToolWithResult(t *testing.T) {
 		t.Fatalf("got %d results, want 2", len(results))
 	}
 	shot := results[0].Message
-	if shot.Role != protocol.RoleTool {
+	if shot.Role != model.RoleTool {
 		t.Fatalf("shot role = %s, want tool", shot.Role)
 	}
 	if got := len(shot.ContentParts); got != 1 {
 		t.Fatalf("shot parts = %d, want 1", got)
 	}
-	if shot.ContentParts[0].Type != protocol.ContentTypeImageData {
+	if shot.ContentParts[0].Type != model.ContentTypeImageData {
 		t.Fatalf("shot part type = %s, want image_data", shot.ContentParts[0].Type)
 	}
 	if plain := results[1].Message; len(plain.ContentParts) != 0 || plain.Content != "plain" {
@@ -447,7 +451,7 @@ func TestExecToolsConcurrentResults_ToolWithResult(t *testing.T) {
 // TestExecToolsConcurrentResults_ToolNotFound keeps the batch self-contained:
 // a missing tool yields a structured error message, not a hole in the list.
 func TestExecToolsConcurrentResults_ToolNotFound(t *testing.T) {
-	results := execToolsConcurrentResults(context.Background(), execCtx(), []*protocol.Call{execCall("c1", "missing")}, newExecRegistry())
+	results := execToolsConcurrentResults(context.Background(), toolExecCtx(), []*model.Call{execCall("c1", "missing")}, newExecRegistry())
 	if len(results) != 1 || !strings.Contains(results[0].Message.Content, "tool not found") {
 		t.Fatalf("results = %+v, want tool-not-found payload", results)
 	}
@@ -455,7 +459,7 @@ func TestExecToolsConcurrentResults_ToolNotFound(t *testing.T) {
 
 // TestExecToolsConcurrentResults_Empty: no calls, no work.
 func TestExecToolsConcurrentResults_Empty(t *testing.T) {
-	if results := execToolsConcurrentResults(context.Background(), execCtx(), nil, newExecRegistry()); results != nil {
+	if results := execToolsConcurrentResults(context.Background(), toolExecCtx(), nil, newExecRegistry()); results != nil {
 		t.Fatal("expected nil for empty calls")
 	}
 }
@@ -480,7 +484,7 @@ func TestExecToolsConcurrentResults_ConcurrencyLimit(t *testing.T) {
 	}
 	reg := newExecRegistry(tracking("t1"), tracking("t2"), tracking("t3"))
 
-	results := execToolsConcurrentResults(context.Background(), execCtx(), []*protocol.Call{
+	results := execToolsConcurrentResults(context.Background(), toolExecCtx(), []*model.Call{
 		execCall("c1", "t1"), execCall("c2", "t2"), execCall("c3", "t3"),
 	}, reg, withToolConcurrency(2))
 
@@ -496,7 +500,7 @@ func TestExecToolsConcurrentResults_ConcurrencyLimit(t *testing.T) {
 // that did not commit (nil message, e.g. a suspended call) is dropped so the
 // conversation never carries a bogus result for it.
 func TestToolResultMessages_Flatten(t *testing.T) {
-	msg := protocol.NewToolMessage("x", "c1", "t")
+	msg := model.NewToolMessage("x", "c1", "t")
 	msgs := toolResultMessages([]toolExecResult{{Message: msg}, {Message: nil}})
 	if len(msgs) != 1 || msgs[0] != msg {
 		t.Fatalf("flatten broken: %+v", msgs)
@@ -537,7 +541,7 @@ func TestExecToolsConcurrentResults_ErrorKeepsCallIdentity(t *testing.T) {
 			panic("bug")
 		}},
 	)
-	results := execToolsConcurrentResults(context.Background(), execCtx(), []*protocol.Call{
+	results := execToolsConcurrentResults(context.Background(), toolExecCtx(), []*model.Call{
 		execCall("call-fail", "fail"),
 		execCall("call-panic", "panic"),
 		execCall("call-missing", "missing"),
@@ -564,13 +568,15 @@ func TestExecToolsConcurrentResults_ErrorKeepsCallIdentity(t *testing.T) {
 //
 // collect 从新的迭代器收集帧，直到收够 n 个或 ctx 超时。它对应 channel 包自有的
 // 测试辅助；本包测试不得伸手进其他包的测试文件。
-func collect(t *testing.T, ch contract.Channel, n int) []*protocol.Frame {
+func collect(t *testing.T, ch channel.Channel, n int) []*event.Frame {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	var out []*protocol.Frame
-	for fr := range ch.Events(ctx) {
-		out = append(out, fr)
+	var out []*event.Frame
+	for ev := range ch.Events(ctx) {
+		if fr, ok := ev.Payload.(*event.Frame); ok {
+			out = append(out, fr)
+		}
 		if len(out) >= n {
 			break
 		}
@@ -598,20 +604,20 @@ func TestExecTools_ScopeJudgesResource(t *testing.T) {
 		Content string `json:"content"`
 	}
 	tool := callable.MustNew("writer",
-		func(ctx context.Context, env contract.RunContext, a writerArgs) (string, error) {
+		func(ctx context.Context, env tools.Run, a writerArgs) (string, error) {
 			ran++
 			return "wrote", nil
 		},
-		callable.WithEffect(protocol.EffectWrite, callable.PathFromArg("path")),
+		callable.WithEffect(admission.EffectWrite, callable.PathFromArg("path")),
 		callable.WithName("writer"),
 	)
-	policy := contract.Within{Scope: protocol.Scope{Paths: []protocol.Path{protocol.Path(root)}}}
-	rt := New(nil, newExecRegistry(tool))
+	policy := admission.Within{Scope: admission.Scope{Paths: []admission.Path{admission.Path(root)}}}
+	rt := NewExecutor(nil, newExecRegistry(tool))
 
 	call := func(path string) {
 		args, _ := json.Marshal(map[string]string{"path": path, "content": "x"})
-		tc := &protocol.Call{ID: "c", Type: "function", Function: protocol.ToolCallFunction{Name: "writer", Arguments: string(args)}}
-		_, _ = rt.ExecTools(context.Background(), runctx.New("s", "i", "a", ws, nil, nil, nil, runctx.WithPolicy(policy)), []*protocol.Call{tc})
+		tc := &model.Call{ID: "c", Type: "function", Function: model.ToolCallFunction{Name: "writer", Arguments: string(args)}}
+		_, _ = rt.ExecTools(context.Background(), runctx.NewRunContext("s", "i", "a", ws, nil, nil, nil, runctx.WithPolicy(policy)), []*model.Call{tc})
 	}
 
 	call(filepath.Join(root, "in.txt"))
@@ -633,56 +639,56 @@ func TestExecTools_ScopeJudgesResource(t *testing.T) {
 func TestExecTools_AskPausesForHuman(t *testing.T) {
 	ran := 0
 	tool := callable.MustNew("toucher",
-		func(ctx context.Context, env contract.RunContext) (string, error) {
+		func(ctx context.Context, env tools.Run) (string, error) {
 			ran++
 			return "ok", nil
 		},
-		callable.WithEffects(protocol.EffectWrite),
+		callable.WithEffects(admission.EffectWrite),
 		callable.WithName("toucher"),
 	)
-	ask := contract.Rules{List: []protocol.Rule{{Effect: protocol.EffectWrite, Decision: protocol.Ask, Reason: "confirm"}}}
+	ask := admission.Rules{List: []admission.Rule{{Effect: admission.EffectWrite, Decision: admission.Ask, Reason: "confirm"}}}
 
 	run := func(reply string) {
-		res := contract.InputResolverFunc(func(ctx context.Context, runCtx contract.RunContext, req protocol.PendingInput) (protocol.Inbound, error) {
-			if req.Kind != contract.ApprovalKind {
+		res := input.InputResolverFunc(func(ctx context.Context, runCtx input.Run, req input.PendingInput) (input.Inbound, error) {
+			if req.Kind != ApprovalKind {
 				t.Fatalf("pending kind = %q, want approval", req.Kind)
 			}
-			return protocol.Inbound{Kind: protocol.InboundApproval, Content: reply}, nil
+			return input.Inbound{Kind: input.InboundApproval, Content: reply}, nil
 		})
-		_, _ = New(nil, newExecRegistry(tool)).ExecTools(context.Background(),
-			runctx.New("s", "i", "a", nil, nil, nil, nil, runctx.WithPolicy(ask), runctx.WithInputResolver(res)),
-			[]*protocol.Call{execCall("c", "toucher")})
+		_, _ = NewExecutor(nil, newExecRegistry(tool)).ExecTools(context.Background(),
+			runctx.NewRunContext("s", "i", "a", nil, nil, nil, nil, runctx.WithPolicy(ask), runctx.WithInputResolver(res)),
+			[]*model.Call{execCall("c", "toucher")})
 	}
 
-	run(contract.InboundApprovalApprove)
+	run(InboundApprovalApprove)
 	if ran != 1 {
 		t.Fatalf("approved call did not run; ran=%d", ran)
 	}
-	run(contract.InboundApprovalReject)
+	run(InboundApprovalReject)
 	if ran != 1 {
 		t.Fatalf("refused call ran; ran=%d", ran)
 	}
 }
 
 // TestExecTools_AskSuspendsRun pins that an Ask whose resolver suspends the
-// run reaches ExecTools' error return as ErrInputSuspended. Before, only
+// run reaches ExecTools' error return as input.ErrInputSuspended. Before, only
 // StopError was surfaced from the batch; the suspension stayed folded into a
 // per-call result and the kernel never saw it, so a parked run ended instead.
 //
-// TestExecTools_AskSuspendsRun 固定：resolver 挂起运行的 Ask 以 ErrInputSuspended
+// TestExecTools_AskSuspendsRun 固定：resolver 挂起运行的 Ask 以 input.ErrInputSuspended
 // 抵达 ExecTools 的错误返回。此前批次只浮出 StopError；挂起被折进单次调用结果，内核
 // 从未看见它，于是本该停驻的运行结束了。
 func TestExecTools_AskSuspendsRun(t *testing.T) {
-	tool := callable.MustNew("w", func(ctx context.Context, e contract.RunContext) (string, error) { return "ok", nil },
-		callable.WithName("w"), callable.WithEffects(protocol.EffectWrite))
-	ask := contract.Rules{List: []protocol.Rule{{Effect: protocol.EffectWrite, Decision: protocol.Ask}}}
-	res := contract.InputResolverFunc(func(context.Context, contract.RunContext, protocol.PendingInput) (protocol.Inbound, error) {
-		return protocol.Inbound{}, contract.ErrInputSuspended
+	tool := callable.MustNew("w", func(ctx context.Context, e tools.Run) (string, error) { return "ok", nil },
+		callable.WithName("w"), callable.WithEffects(admission.EffectWrite))
+	ask := admission.Rules{List: []admission.Rule{{Effect: admission.EffectWrite, Decision: admission.Ask}}}
+	res := input.InputResolverFunc(func(context.Context, input.Run, input.PendingInput) (input.Inbound, error) {
+		return input.Inbound{}, input.ErrInputSuspended
 	})
-	_, err := New(nil, newExecRegistry(tool)).ExecTools(context.Background(),
-		runctx.New("s", "i", "a", nil, nil, nil, nil, runctx.WithPolicy(ask), runctx.WithInputResolver(res)),
-		[]*protocol.Call{{ID: "c", Type: "function", Function: protocol.ToolCallFunction{Name: "w", Arguments: "{}"}}})
-	if !errors.Is(err, contract.ErrInputSuspended) {
-		t.Fatalf("ExecTools err = %v, want ErrInputSuspended", err)
+	_, err := NewExecutor(nil, newExecRegistry(tool)).ExecTools(context.Background(),
+		runctx.NewRunContext("s", "i", "a", nil, nil, nil, nil, runctx.WithPolicy(ask), runctx.WithInputResolver(res)),
+		[]*model.Call{{ID: "c", Type: "function", Function: model.ToolCallFunction{Name: "w", Arguments: "{}"}}})
+	if !errors.Is(err, input.ErrInputSuspended) {
+		t.Fatalf("ExecTools err = %v, want input.ErrInputSuspended", err)
 	}
 }

@@ -2,19 +2,18 @@ package exec
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"sync"
 	"sync/atomic"
 	"testing"
-
-	contract "github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // TestHooks_RegisterFireConcurrent 验证运行中拦截器机制的线程安全：
 // 注册/注销与触发并发进行不得产生数据竞争（运行中可改变模块的前提）。
 // go test -race 是真正的断言；这里同时验证语义正确性。
 func TestHooks_RegisterFireConcurrent(t *testing.T) {
-	rt := executor.New(&mockModel{}, nil)
+	rt := NewExecutor(&mockModel{}, nil)
 
 	var wg sync.WaitGroup
 	var fired atomic.Int64
@@ -24,7 +23,7 @@ func TestHooks_RegisterFireConcurrent(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for fired.Load() < 200 {
-			if _, _, err := rt.CallModel(context.Background(), nil, []*protocol.Message{protocol.NewUserMessage("x")}); err != nil {
+			if _, _, err := rt.CallModel(context.Background(), nil, []*model.Message{model.NewUserMessage("x")}); err != nil {
 				t.Error(err)
 				return
 			}
@@ -38,7 +37,7 @@ func TestHooks_RegisterFireConcurrent(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for j := 0; j < 50; j++ {
-				off := rt.OnInterceptor(func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
+				off := rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
 					return next(ctx, call)
 				})
 				off()
@@ -55,18 +54,18 @@ func TestHooks_RegisterFireConcurrent(t *testing.T) {
 // TestHooks_UnregisterIsEffectiveAcrossSnapshot 验证注销在并发下最终生效：
 // 摘除后的拦截器不得再被触发。
 func TestHooks_UnregisterIsEffectiveAcrossSnapshot(t *testing.T) {
-	rt := executor.New(&mockModel{}, nil)
+	rt := NewExecutor(&mockModel{}, nil)
 	var mu sync.Mutex
 	hits := 0
-	off := rt.OnInterceptor(func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
+	off := rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
 		mu.Lock()
 		hits++
 		mu.Unlock()
 		return next(ctx, call)
 	})
-	_, _, _ = rt.CallModel(context.Background(), nil, []*protocol.Message{protocol.NewUserMessage("x")})
+	_, _, _ = rt.CallModel(context.Background(), nil, []*model.Message{model.NewUserMessage("x")})
 	off()
-	_, _, _ = rt.CallModel(context.Background(), nil, []*protocol.Message{protocol.NewUserMessage("x")})
+	_, _, _ = rt.CallModel(context.Background(), nil, []*model.Message{model.NewUserMessage("x")})
 	mu.Lock()
 	defer mu.Unlock()
 	if hits != 1 {

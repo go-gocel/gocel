@@ -2,9 +2,11 @@ package exec
 
 import (
 	"context"
-
-	contract "github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/loop/hooks"
+	"github.com/go-gocel/gocel/loop/ports"
+	"github.com/go-gocel/gocel/loop/state"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 )
 
 // Executor is the thin per-turn Ports implementation. It borrows the
@@ -15,24 +17,24 @@ import (
 // Executor 是 per-turn 薄 Ports 实现。它借用
 // model/registry/hook 集合/state。构造成本极低；每个 turn（含嵌套）一个 Executor。
 type Executor struct {
-	model     protocol.ChatModel
-	tools     contract.Registry
-	state     contract.StateManager
-	hooks     HookRegistry
+	model     model.ChatModel
+	tools     tools.Registry
+	state     state.StateManager
+	hooks     hooks.HookRegistry
 	agentName string
 }
 
-var _ contract.Ports = (*Executor)(nil)
+var _ ports.Ports = (*Executor)(nil)
 
-// New creates a new Executor. The model must be a protocol.ChatModel.
+// New creates a new Executor. The model must be a model.ChatModel.
 //
-// New 创建 Executor。model 必须是 protocol.ChatModel。
-func NewExecutor(m protocol.ChatModel, tools contract.Registry, opts ...ExecutorOption) *Executor {
+// New 创建 Executor。model 必须是 model.ChatModel。
+func NewExecutor(m model.ChatModel, tools tools.Registry, opts ...ExecutorOption) *Executor {
 	rt := &Executor{
 		model: m,
 		tools: tools,
-		state: NewStateManager(),
-		hooks: NewHooks(nil),
+		state: state.NewStateManager(),
+		hooks: hooks.NewHooks(nil),
 	}
 	for _, opt := range opts {
 		opt(rt)
@@ -46,7 +48,7 @@ type ExecutorOption func(*Executor)
 
 // WithHooks attaches the session's hook collection.
 // WithHooks 附加会话的钩子集合。
-func WithHooks(h HookRegistry) ExecutorOption {
+func WithHooks(h hooks.HookRegistry) ExecutorOption {
 	return func(rt *Executor) {
 		if h != nil {
 			rt.hooks = h
@@ -60,11 +62,11 @@ func WithAgentName(name string) ExecutorOption {
 	return func(rt *Executor) { rt.agentName = name }
 }
 
-// WithStateManager attaches a shared StateManager instead of the default
+// WithStateManager attaches a shared state.StateManager instead of the default
 // in-memory one.
 //
-// WithStateManager 附加共享 StateManager 以替代默认内存实现。
-func WithStateManager(sm contract.StateManager) ExecutorOption {
+// WithStateManager 附加共享 state.StateManager 以替代默认内存实现。
+func WithStateManager(sm state.StateManager) ExecutorOption {
 	return func(rt *Executor) {
 		if sm != nil {
 			rt.state = sm
@@ -73,7 +75,7 @@ func WithStateManager(sm contract.StateManager) ExecutorOption {
 }
 
 // State returns the shared state manager of this contract.
-func (rt *Executor) State() contract.StateManager {
+func (rt *Executor) State() state.StateManager {
 	if rt == nil {
 		return nil
 	}
@@ -81,23 +83,23 @@ func (rt *Executor) State() contract.StateManager {
 }
 
 // CountTokens counts the tokens of the given messages using the model.
-func (rt *Executor) CountTokens(ctx context.Context, msgs []*protocol.Message, opts ...protocol.GenOption) (int, error) {
+func (rt *Executor) CountTokens(ctx context.Context, msgs []*model.Message, opts ...model.GenOption) (int, error) {
 	if rt == nil || rt.model == nil {
-		return 0, contract.ErrNilModel
+		return 0, ErrNilModel
 	}
 	return rt.model.CountTokens(ctx, msgs, opts...)
 }
 
 // ListTools returns the tools registered in this contract.
-func (rt *Executor) ListTools(ctx context.Context) []contract.Callable {
+func (rt *Executor) ListTools(ctx context.Context) []tools.Callable {
 	if rt == nil || rt.tools == nil {
 		return nil
 	}
 	return rt.tools.List(ctx)
 }
 
-// ── Registration (contract.Registrar) ──────────────────────────────────
+// ── Registration (extcontract.Registrar) ──────────────────────────────────
 
-func (rt *Executor) OnInterceptor(fn contract.Interceptor) func() {
+func (rt *Executor) OnInterceptor(fn tools.Interceptor) func() {
 	return rt.hooks.OnInterceptor(fn)
 }

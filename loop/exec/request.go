@@ -2,23 +2,18 @@ package exec
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	contract "github.com/go-gocel/gocel/contract"
-	"sync"
-	"time"
-
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/loop/runctx"
+	"github.com/go-gocel/gocel/tools"
 )
 
-func requestOf(ctx context.Context, runCtx contract.RunContext, selected contract.Callable, tool, args string) contract.RequestOf {
-	return func(e protocol.Effect) protocol.Request {
-		r := protocol.Request{Effect: e, Resource: protocol.NoResource{}, Tool: tool, Args: args}
-		if rr, ok := selected.(contract.ResourceResolver); ok && runCtx != nil {
+func requestOf(ctx context.Context, runCtx runctx.RunContext, selected tools.Callable, tool, args string) RequestOf {
+	return func(e admission.Effect) admission.Request {
+		r := admission.Request{Effect: e, Resource: admission.NoResource{}, Tool: tool, Args: args}
+		if rr, ok := selected.(tools.ResourceResolver); ok && runCtx != nil {
 			res, err := rr.ResolveResource(ctx, runCtx, e, args)
 			if err != nil {
-				r.Resource = protocol.Unresolved{Err: err.Error()}
+				r.Resource = admission.Unresolved{Err: err.Error()}
 				return r
 			}
 			if res != nil {
@@ -28,4 +23,3 @@ func requestOf(ctx context.Context, runCtx contract.RunContext, selected contrac
 		return r
 	}
 }
-
