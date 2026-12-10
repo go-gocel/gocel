@@ -3,8 +3,6 @@ package admission
 import (
 	"encoding/json"
 	"fmt"
-	"path/filepath"
-	"strings"
 )
 
 func (r Request) MarshalJSON() ([]byte, error) {
@@ -83,9 +81,8 @@ func unmarshalResource(raw json.RawMessage) (Resource, error) {
 }
 
 // Unresolved is the resource of an effect whose target the tool could not
-// name. It lies in no scope, and contract.Admit refuses it before consulting
+// name. It lies in no scope, and loop/exec.Admit refuses it before consulting
 // any policy: what cannot be located cannot be permitted.
 //
-// Unresolved 是工具无法指明目标的作用的资源。它不属于任何 scope，且 contract.Admit
+// Unresolved 是工具无法指明目标的作用的资源。它不属于任何 scope，且 loop/exec.Admit
 // 在询问任何策略之前就拒绝它：无法定位的东西无法被放行。
-

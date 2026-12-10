@@ -1,13 +1,5 @@
 package admission
 
-import (
-	"encoding/json"
-	"fmt"
-	"path/filepath"
-	"strings"
-)
-
-
 // Request is one effect an agent asks to produce, addressed at the resource
 // it falls on. A single tool call yields one Request per effect the tool
 // declares; the permission system judges each on its own.
@@ -65,4 +57,3 @@ func (NoResource) InScope(Scope) bool { return true }
 //
 // Scope 是作用可落于其上的资源集合。零值 Scope 放行所有资源——它就是「无限制」
 // 的形态。
-

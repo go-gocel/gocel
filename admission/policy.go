@@ -1,12 +1,5 @@
 package admission
 
-import (
-	"context"
-	"errors"
-
-	"github.com/go-gocel/gocel/protocol"
-)
-
 // Policy is the run's permission source. Given one Request — an effect
 // falling on a resource — it returns a Decision. It is pure: no I/O, no
 // blocking, no state; the same request always yields the same verdict. It
@@ -21,17 +14,17 @@ import (
 //
 // Ask 是一等裁决：引擎为人暂停，仅在批准后放行请求。Deny 携带人可读的理由。
 type Policy interface {
-	Decide(req protocol.Request) protocol.Decision
+	Decide(req Request) Decision
 }
 
 // PolicyFunc adapts a function to Policy.
 //
 // PolicyFunc 把函数适配为 Policy。
-type PolicyFunc func(protocol.Request) protocol.Decision
+type PolicyFunc func(Request) Decision
 
 // Decide calls f.
 // Decide 调用 f。
-func (f PolicyFunc) Decide(req protocol.Request) protocol.Decision { return f(req) }
+func (f PolicyFunc) Decide(req Request) Decision { return f(req) }
 
 // Intersect returns a Policy admitting a request only when every given
 // policy admits it: any Deny is Deny, else any Ask is Ask, else Allow. A nil

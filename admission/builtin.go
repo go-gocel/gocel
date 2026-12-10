@@ -3,8 +3,6 @@ package admission
 import (
 	"fmt"
 	"strings"
-
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // AllowAll admits every request. It is the default when a host declares no
@@ -15,8 +13,8 @@ type AllowAll struct{}
 
 // Decide allows.
 // Decide 放行。
-func (AllowAll) Decide(protocol.Request) protocol.Decision {
-	return protocol.Decision{Kind: protocol.Allow}
+func (AllowAll) Decide(Request) Decision {
+	return Decision{Kind: Allow}
 }
 
 // Explain describes the policy.
@@ -31,8 +29,8 @@ type DenyAll struct{}
 
 // Decide denies.
 // Decide 拒绝。
-func (DenyAll) Decide(protocol.Request) protocol.Decision {
-	return protocol.Decision{Kind: protocol.Deny, Reason: "no policy admits it"}
+func (DenyAll) Decide(Request) Decision {
+	return Decision{Kind: Deny, Reason: "no policy admits it"}
 }
 
 // Explain describes the policy.
@@ -47,11 +45,11 @@ type ReadOnly struct{}
 
 // Decide allows read effects and denies the rest.
 // Decide 放行 read 作用，拒绝其余。
-func (ReadOnly) Decide(req protocol.Request) protocol.Decision {
-	if req.Effect == protocol.EffectRead {
-		return protocol.Decision{Kind: protocol.Allow}
+func (ReadOnly) Decide(req Request) Decision {
+	if req.Effect == EffectRead {
+		return Decision{Kind: Allow}
 	}
-	return protocol.Decision{Kind: protocol.Deny, Reason: "read-only session: " + req.Effect.String() + " is not permitted"}
+	return Decision{Kind: Deny, Reason: "read-only session: " + req.Effect.String() + " is not permitted"}
 }
 
 // Explain describes the policy.
@@ -64,15 +62,15 @@ func (ReadOnly) Explain() string { return "read-only: only reading is permitted"
 //
 // Within 放行资源落在 scope 内的所有请求，拒绝其余。无资源的作用（shell 命令、纯计算）
 // 没有「之外」可言，故被放行。
-type Within struct{ Scope protocol.Scope }
+type Within struct{ Scope Scope }
 
 // Decide admits a request in scope and denies one outside it.
 // Decide 放行范围内的请求，拒绝范围外的。
-func (w Within) Decide(req protocol.Request) protocol.Decision {
+func (w Within) Decide(req Request) Decision {
 	if w.Scope.Contains(req.Resource) {
-		return protocol.Decision{Kind: protocol.Allow}
+		return Decision{Kind: Allow}
 	}
-	return protocol.Decision{Kind: protocol.Deny,
+	return Decision{Kind: Deny,
 		Reason: fmt.Sprintf("%s on %v is outside the permitted scope", req.Effect, req.Resource)}
 }
 
@@ -82,7 +80,7 @@ func (w Within) Explain() string {
 	return "effects are permitted only on: " + describeScope(w.Scope)
 }
 
-func describeScope(s protocol.Scope) string {
+func describeScope(s Scope) string {
 	var parts []string
 	for _, p := range s.Paths {
 		parts = append(parts, string(p))
@@ -104,17 +102,17 @@ func describeScope(s protocol.Scope) string {
 // Rules 是有序规则表：首条 effect 与 scope 都命中的规则决定裁决；无规则命中的请求被
 // 拒绝。顺序就是用户陈述的优先级——窄的 Deny 排在宽的 Allow 之上，就是例外规则的
 // 写法。
-type Rules struct{ List []protocol.Rule }
+type Rules struct{ List []Rule }
 
 // Decide applies the first matching rule.
 // Decide 应用首条命中的规则。
-func (r Rules) Decide(req protocol.Request) protocol.Decision {
+func (r Rules) Decide(req Request) Decision {
 	for _, rule := range r.List {
 		if rule.Effect != req.Effect || !rule.Scope.Contains(req.Resource) {
 			continue
 		}
-		return protocol.Decision{Kind: rule.Decision, Reason: rule.Reason}
+		return Decision{Kind: rule.Decision, Reason: rule.Reason}
 	}
-	return protocol.Decision{Kind: protocol.Deny,
+	return Decision{Kind: Deny,
 		Reason: fmt.Sprintf("no rule admits %s on %v", req.Effect, req.Resource)}
 }

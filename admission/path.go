@@ -1,8 +1,6 @@
 package admission
 
 import (
-	"encoding/json"
-	"fmt"
 	"path/filepath"
 	"strings"
 )
@@ -43,9 +41,9 @@ func pathWithin(root, child string) bool {
 }
 
 // Hostname is a network resource: a hostname without scheme or port. (It is
-// not protocol.Host, which names where a tool's code came from.)
+// not tools.Host, which names where a tool's code came from.)
 //
-// Hostname 是网络资源：不带 scheme 与端口的主机名。（它不是 protocol.Host——后者
+// Hostname 是网络资源：不带 scheme 与端口的主机名。（它不是 tools.Host——后者
 // 命名工具代码的来源。）
 
 func containsPath(all []Path, p Path) bool {
@@ -60,4 +58,3 @@ func containsPath(all []Path, p Path) bool {
 // DecisionKind is the verdict on a Request.
 //
 // DecisionKind 是对一个 Request 的裁决。
-

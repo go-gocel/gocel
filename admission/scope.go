@@ -1,12 +1,5 @@
 package admission
 
-import (
-	"encoding/json"
-	"fmt"
-	"path/filepath"
-	"strings"
-)
-
 type Scope struct {
 	// Paths restricts Path resources to these roots. nil means no
 	// restriction; a non-nil empty slice admits no path at all (the
@@ -80,5 +73,3 @@ func (s Scope) Intersect(o Scope) Scope {
 	}
 	return out
 }
-
-
