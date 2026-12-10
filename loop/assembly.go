@@ -1,13 +1,13 @@
 package loop
 
 import (
-	"github.com/go-gocel/gocel/internal/loop/conversation"
-	"github.com/go-gocel/gocel/internal/loop/exec"
-	"github.com/go-gocel/gocel/internal/loop/hooks"
-	"github.com/go-gocel/gocel/internal/loop/react"
-	"github.com/go-gocel/gocel/internal/loop/registry"
-	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/loop/state"
+	"github.com/go-gocel/gocel/loop/conversation"
+	"github.com/go-gocel/gocel/loop/exec"
+	"github.com/go-gocel/gocel/loop/hooks"
+	"github.com/go-gocel/gocel/loop/react"
+	"github.com/go-gocel/gocel/loop/registry"
+	"github.com/go-gocel/gocel/loop/runctx"
+	"github.com/go-gocel/gocel/loop/state"
 	contract "github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/channel"
 )

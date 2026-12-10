@@ -2,7 +2,7 @@ package find
 
 import (
 	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/internal/loop"
+	"github.com/go-gocel/gocel/loop"
 )
 
 // Tests build the same mechanisms a session does, through the public

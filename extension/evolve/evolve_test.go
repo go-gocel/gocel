@@ -12,7 +12,7 @@ import (
 	"github.com/go-gocel/gocel/extension/host"
 	"github.com/go-gocel/gocel/extension/lifecycle"
 	extset "github.com/go-gocel/gocel/extension/set"
-	"github.com/go-gocel/gocel/internal/loop"
+	"github.com/go-gocel/gocel/loop"
 	"github.com/go-gocel/gocel/tools/native/read"
 	"github.com/go-gocel/gocel/protocol"
 )

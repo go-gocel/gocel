@@ -17,7 +17,7 @@
 // # 在项目中的位置
 //
 // 依赖 tools（扩展发布 callable）、channel/event（观测帧）、admission（声明宿主能力）。
-// 不依赖 internal/loop：扩展从不认识内核。
+// 不依赖 loop：扩展从不认识内核。
 //
 // # 怎么用
 //

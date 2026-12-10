@@ -16,7 +16,7 @@
 //	bundle   随附件：默认工具箱、随附宿主
 //	extension  扩展作者 DSL（Ext/Define/Use/Hook）
 //	其余功能模块（model/channel/tools/admission/input/session/window/workspace/
-//	internal/loop）由使用者按需直接 import，不在此转手。
+//	loop）由使用者按需直接 import，不在此转手。
 //
 // # 开放的 API
 //

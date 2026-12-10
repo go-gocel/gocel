@@ -7,7 +7,7 @@ import (
 	"github.com/go-gocel/gocel/workspace"
 	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/workspace/pathspec"
-	"github.com/go-gocel/gocel/internal/loop"
+	"github.com/go-gocel/gocel/loop"
 )
 
 // TestResolveIsIdentityWithoutWorkspace keeps bare tool calls (unit tests, no

@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/internal/loop"
+	"github.com/go-gocel/gocel/loop"
 	"github.com/go-gocel/gocel/model"
 )
 

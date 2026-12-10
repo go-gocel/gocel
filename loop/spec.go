@@ -5,7 +5,7 @@ import (
 	"github.com/go-gocel/gocel/channel"
 	extensioncontract "github.com/go-gocel/gocel/extension/contract"
 	"github.com/go-gocel/gocel/input"
-	"github.com/go-gocel/gocel/internal/loop/state"
+	"github.com/go-gocel/gocel/loop/state"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
 	"github.com/go-gocel/gocel/workspace"

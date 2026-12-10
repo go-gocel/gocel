@@ -12,7 +12,7 @@ import (
 	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/extension/abi"
 	"github.com/go-gocel/gocel/extension/host"
-	"github.com/go-gocel/gocel/internal/loop"
+	"github.com/go-gocel/gocel/loop"
 	"github.com/go-gocel/gocel/protocol"
 )
 

@@ -1,5 +1,6 @@
 // Package loop is the tree for one capability area: driving one run. The area
 // is organized by role, each role a subpackage; the root itself only assembles.
+// It is a top-level capability area, the peer of model, tools and extension.
 //
 // # 它是什么
 //
@@ -18,7 +19,8 @@
 // # 在项目中的位置
 //
 // 主干。向下依赖 model、event、channel、tools、admission、input、session、
-// workspace。向上只被 agent 使用；internal/ 使模块外无法命名任何具体类型。
+// workspace。向上只被 agent 使用；对外只暴露 Assemble、两个 Spec 与 react.Kernel，
+// 其余子包的导出符号只服务于装配。
 //
 // # 怎么用
 //

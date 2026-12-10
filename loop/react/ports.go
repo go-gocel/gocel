@@ -3,8 +3,8 @@ package react
 import (
 	"context"
 
-	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/loop/state"
+	"github.com/go-gocel/gocel/loop/runctx"
+	"github.com/go-gocel/gocel/loop/state"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
 )
