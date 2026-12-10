@@ -2,11 +2,13 @@ package turn_test
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/loop/conversation"
+	"github.com/go-gocel/gocel/loop/react"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/session"
 	"iter"
 	"testing"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 
 	"github.com/go-gocel/gocel/turn"
 )
@@ -17,13 +19,13 @@ import (
 // fakeDriver 是帧固定的 Driver，使测试能断言哪些帧抵达 sink。它不持有 agent，也不
 // 启动运行。
 type fakeDriver struct {
-	frames []protocol.Frame
-	result *protocol.Result
+	frames []event.Frame
+	result *session.Result
 	err    error
 }
 
-func (d *fakeDriver) Events(context.Context) iter.Seq[*protocol.Frame] {
-	return func(yield func(*protocol.Frame) bool) {
+func (d *fakeDriver) Events(context.Context) iter.Seq[*event.Frame] {
+	return func(yield func(*event.Frame) bool) {
 		for i := range d.frames {
 			if !yield(&d.frames[i]) {
 				return
@@ -34,11 +36,11 @@ func (d *fakeDriver) Events(context.Context) iter.Seq[*protocol.Frame] {
 
 func (d *fakeDriver) Seq() uint64 { return 0 }
 
-func (d *fakeDriver) TurnInput(text string) protocol.AgentInput {
-	return protocol.AgentInput{Messages: []*protocol.Message{protocol.NewUserMessage(text)}}
+func (d *fakeDriver) TurnInput(text string) react.AgentInput {
+	return react.AgentInput{Messages: []*model.Message{model.NewUserMessage(text)}}
 }
 
-func (d *fakeDriver) RunTurn(context.Context, contract.Conversation, protocol.AgentInput) (*protocol.Result, error) {
+func (d *fakeDriver) RunTurn(context.Context, conversation.Conversation, react.AgentInput) (*session.Result, error) {
 	return d.result, d.err
 }
 
@@ -51,11 +53,11 @@ func (d *fakeDriver) RunTurn(context.Context, contract.Conversation, protocol.Ag
 // 缓冲，故一轮只应转发它在启动前所取水位之后的帧。转发回放会让客户端把往轮重新渲染
 // 成正在发生。
 func TestRunSkipsFramesAtOrBelowWatermark(t *testing.T) {
-	frames := []protocol.Frame{{Seq: 1}, {Seq: 2}, {Seq: 3}, {Seq: 4}}
-	d := &fakeDriver{frames: frames, result: &protocol.Result{Reason: protocol.TerminateFinished}}
+	frames := []event.Frame{{Seq: 1}, {Seq: 2}, {Seq: 3}, {Seq: 4}}
+	d := &fakeDriver{frames: frames, result: &session.Result{Reason: session.TerminateFinished}}
 
 	var got []uint64
-	turn.Run(context.Background(), d, d, nil, "hi", 2, func(f protocol.Frame) {
+	turn.Run(context.Background(), d, d, nil, "hi", 2, func(f event.Frame) {
 		got = append(got, f.Seq)
 	})
 
@@ -70,12 +72,12 @@ func TestRunSkipsFramesAtOrBelowWatermark(t *testing.T) {
 // TestRunReportsOutcomeFromResult 固定从 result 到 Outcome 的折叠：原因与内容来自
 // result，result 上的错误被暴露。
 func TestRunReportsOutcomeFromResult(t *testing.T) {
-	d := &fakeDriver{result: &protocol.Result{Reason: protocol.TerminateFinished, Content: "done"}}
+	d := &fakeDriver{result: &session.Result{Reason: session.TerminateFinished, Content: "done"}}
 
-	out := turn.Run(context.Background(), d, d, nil, "hi", 0, func(protocol.Frame) {})
+	out := turn.Run(context.Background(), d, d, nil, "hi", 0, func(event.Frame) {})
 
-	if out.Reason != protocol.TerminateFinished.String() {
-		t.Fatalf("reason: want %q, got %q", protocol.TerminateFinished.String(), out.Reason)
+	if out.Reason != session.TerminateFinished.String() {
+		t.Fatalf("reason: want %q, got %q", session.TerminateFinished.String(), out.Reason)
 	}
 	if out.Content != "done" {
 		t.Fatalf("content: want %q, got %q", "done", out.Content)
@@ -93,9 +95,9 @@ func TestRunReportsOutcomeFromResult(t *testing.T) {
 // TestRunPrefersExplicitErrorOverResult 检查折叠的优先级：返回错误的运行没有正常结束，
 // 故其错误必须胜过它同时产生的结果。静默丢弃两者之一会掩盖真正中止本轮的那个失败。
 func TestRunPrefersExplicitErrorOverResult(t *testing.T) {
-	d := &fakeDriver{result: &protocol.Result{Reason: protocol.TerminateFinished}, err: errStub{}}
+	d := &fakeDriver{result: &session.Result{Reason: session.TerminateFinished}, err: errStub{}}
 
-	out := turn.Run(context.Background(), d, d, nil, "hi", 0, func(protocol.Frame) {})
+	out := turn.Run(context.Background(), d, d, nil, "hi", 0, func(event.Frame) {})
 
 	if out.Err != "boom" {
 		t.Fatalf("err: want %q, got %q", "boom", out.Err)

@@ -2,10 +2,12 @@ package turn
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/loop/conversation"
+	"github.com/go-gocel/gocel/loop/react"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/session"
 	"iter"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // Driver is the assembled agent this turn drives, narrowed to what a turn
@@ -19,13 +21,13 @@ type Driver interface {
 	//
 	// Events 流式投递本轮运行的帧。序列会回放通道整个缓冲，故调用方传入水位以跳过
 	// 往轮。
-	Events(ctx context.Context) iter.Seq[*protocol.Frame]
+	Events(ctx context.Context) iter.Seq[*event.Frame]
 	// Seq is the current frame sequence number, read before the run starts.
 	// Seq 是当前帧序号，在运行开始前读取。
 	Seq() uint64
 	// TurnInput builds the agent input for a user message.
 	// TurnInput 为用户消息构建 agent 输入。
-	TurnInput(text string) protocol.AgentInput
+	TurnInput(text string) react.AgentInput
 }
 
 // Runner runs one turn over a conversation. The assembled agent exposes this
@@ -34,7 +36,7 @@ type Driver interface {
 // Runner 在会话上运行一轮。已装配 agent 在其根上暴露它，故协议面传入该根而非
 // agent 包装器。
 type Runner interface {
-	RunTurn(ctx context.Context, conv contract.Conversation, input protocol.AgentInput) (*protocol.Result, error)
+	RunTurn(ctx context.Context, conv conversation.Conversation, input react.AgentInput) (*session.Result, error)
 }
 
 // Outcome is how a turn ended, as data. It carries no protocol vocabulary, so
@@ -60,7 +62,7 @@ type Outcome struct {
 	// Usage 是提供方为整轮实测的 token 报告，无提供方上报时为 nil。它被携带，因为它是
 	// 一轮耗费几何的唯一测量，而这个数字在此处到手、此后再无别处：丢弃它等于迫使每个
 	// 读取者从轨迹重新推导耗费，那是有了实测却去做猜测。
-	Usage *protocol.TokenUsage
+	Usage *model.TokenUsage
 }
 
 // Sink receives one frame of the run, in order. It runs on this package's
@@ -69,7 +71,7 @@ type Outcome struct {
 //
 // Sink 按序接收本轮的一帧。它在本包的 goroutine 上运行，故不得无限阻塞；向慢客户端
 // 分发的协议面应在它之后排队，而不是拖住运行。
-type Sink func(protocol.Frame)
+type Sink func(event.Frame)
 
 // Run drives one turn: it forwards every frame produced after start to sink and
 // returns the outcome. The conversation belongs to the caller and is passed
@@ -77,7 +79,7 @@ type Sink func(protocol.Frame)
 //
 // Run 驱动一轮：把 start 之后产生的每一帧转发给 sink 并返回结果。会话归调用方所有
 // 并被直接转交，故相邻轮次可复用同一会话。
-func Run(ctx context.Context, d Driver, r Runner, conv contract.Conversation, text string, start uint64, sink Sink) Outcome {
+func Run(ctx context.Context, d Driver, r Runner, conv conversation.Conversation, text string, start uint64, sink Sink) Outcome {
 	// The frame stream ends only when its context is canceled or the agent's
 	// channel closes, so this turn derives its own context: waiting for the
 	// caller to cancel would deadlock, because the caller is blocked here.
@@ -121,7 +123,7 @@ func Run(ctx context.Context, d Driver, r Runner, conv contract.Conversation, te
 //
 // outcomeOf 把运行结果与错误折叠为一个值；两者都在时以显式错误为准：返回错误的运行
 // 没有正常结束，无论其结果声称什么。
-func outcomeOf(res *protocol.Result, err error) Outcome {
+func outcomeOf(res *session.Result, err error) Outcome {
 	var out Outcome
 	if res != nil {
 		out.Reason = res.Reason.String()
