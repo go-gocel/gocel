@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	contract "github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/internal/channel"
+	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/internal/state"
 	"github.com/go-gocel/gocel/protocol"
 )

@@ -1,0 +1,130 @@
+package write
+
+import (
+	"context"
+	"fmt"
+	"github.com/go-gocel/gocel/protocol"
+	"os"
+	"path/filepath"
+
+	"github.com/go-gocel/gocel/contract"
+	"github.com/go-gocel/gocel/tools/callable"
+	"github.com/go-gocel/gocel/workspace/pathspec"
+	"github.com/go-gocel/gocel/tools/util"
+)
+
+// Tools returns the write tool.
+// Tools 返回 write 工具。
+func Tools() []contract.Callable {
+	return []contract.Callable{callable.MustFromFunc(call,
+		callable.WithName("write"),
+		callable.WithDescription("Write content to a file, creating parent directories if needed. Use this for full-file writes; prefer edit for surgical changes. Pass expect_version from a read to reject overwriting a file changed since that read."),
+		callable.WithEffect(protocol.EffectWrite, callable.PathFromArg("path")),
+		callable.WithSource(protocol.HostGo),
+	)}
+}
+
+// writeArgs is the write tool's input: the schema is derived from the tags.
+// writeArgs 是 write 工具的入参：schema 由 tag 自动推导。
+type writeArgs struct {
+	Path           string `json:"path" description:"Path to the file"`
+	Content        string `json:"content" description:"Content to write"`
+	CreateBackup   bool   `json:"create_backup,omitempty" description:"Create .bak backup before overwriting (default false)"`
+	ExpectVersion  string `json:"expect_version,omitempty" description:"Version fingerprint from a prior read of this path. When set, the write is rejected if the file changed since that read (stale version) — prevents blind overwrites of externally modified files."`
+	CreateIfAbsent bool   `json:"create_if_absent,omitempty" description:"Only create the file when it does not exist; reject when it already does (default false)."`
+}
+
+// call writes the content to the file, honoring the version guard, backup,
+// and create-if-absent options.
+//
+// call 把内容写入文件，并遵循版本校验、备份与 create_if_absent 选项。
+func call(ctx context.Context, env contract.RunContext, args writeArgs) (string, error) {
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	default:
+	}
+
+	if args.Path == "" {
+		return "", fmt.Errorf("write: path is required")
+	}
+	abs, err := pathspec.Resolve(env, args.Path)
+	if err != nil {
+		return "", err
+	}
+	args.Path = abs
+
+	// Serialize the observe-then-mutate window per path. The version check and
+	// the write must be one step: a concurrent writer that slips between them
+	// would turn the guard into a false "fresh" verdict. pi pairs its version
+	// checks with withFileMutationQueue (core/tools/file-mutation-queue.ts);
+	// gocel keeps the atomic write on top of the same queue.
+	//
+	// 按路径串行化"观察后变更"窗口。版本校验与写入必须是一步：插入其间的并发
+	// 写者会把守卫变成虚假的"新鲜"结论。pi 用 withFileMutationQueue
+	// （core/tools/file-mutation-queue.ts）配合版本校验；gocel 在同一队列之上
+	// 保留原子写。
+	unlock := util.LockFile(abs)
+	defer unlock()
+
+	// Version guard (DSH fs-observation-policy semantics): a stale-version
+	// expectation rejects the write before any mutation — the file changed
+	// since the caller's read.
+	if args.ExpectVersion != "" {
+		if err := util.CheckVersion(args.Path, args.ExpectVersion); err != nil {
+			return "", err
+		}
+	}
+	// createIfAbsent guard: the write must not clobber an existing file.
+	if args.CreateIfAbsent {
+		if _, err := os.Stat(args.Path); err == nil {
+			return "", fmt.Errorf("write: %q already exists and create_if_absent is set", args.Path)
+		}
+	}
+
+	// Backup existing file if requested
+	backupPath := ""
+	if args.CreateBackup {
+		if _, err := os.Stat(args.Path); err == nil {
+			backupPath = args.Path + ".bak"
+			if err := copyFile(args.Path, backupPath); err != nil {
+				return "", fmt.Errorf("write: create backup: %w", err)
+			}
+		}
+	}
+
+	dir := filepath.Dir(args.Path)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return "", fmt.Errorf("write: create dir: %w", err)
+	}
+	// Atomic write: a failed write never truncates the existing file, and the
+	// new content inherits its mode instead of resetting it to 0644.
+	if err := util.WriteFileAtomic(args.Path, []byte(args.Content), util.FilePerm(args.Path, util.DefaultPerm())); err != nil {
+		return "", fmt.Errorf("write: %w", err)
+	}
+	data := map[string]any{
+		"path": args.Path,
+		"size": len(args.Content),
+	}
+	if backupPath != "" {
+		data["backup"] = backupPath
+	}
+	if v, err := util.FileVersion(args.Path); err == nil {
+		data["version"] = v
+	}
+	return util.FormatResult(fmt.Sprintf("written to %s (%d bytes)", args.Path, len(args.Content)), data), nil
+}
+
+func copyFile(src, dst string) error {
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	return util.WriteFileAtomic(dst, data, util.FilePerm(src, util.DefaultPerm()))
+}
+
+// Ext returns the write capability as a native extension under its bare name.
+// Ext 将 write 能力作为原生扩展以裸名返回。
+func Ext() contract.Extension {
+	return contract.NewExtension("write", Tools(), nil)
+}

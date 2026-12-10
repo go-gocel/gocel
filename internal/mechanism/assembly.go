@@ -2,7 +2,7 @@ package mechanism
 
 import (
 	contract "github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/internal/channel"
+	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/internal/conversation"
 	"github.com/go-gocel/gocel/internal/engine"
 	"github.com/go-gocel/gocel/internal/executor"

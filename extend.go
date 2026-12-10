@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/go-gocel/gocel/contract"
-	extcallable "github.com/go-gocel/gocel/ext/callable"
+	extcallable "github.com/go-gocel/gocel/tools/callable"
 )
 
 // ── Extension construction ──────────────────────────────────────────────

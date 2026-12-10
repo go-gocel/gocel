@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/go-gocel/gocel/internal/channel"
+	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/internal/runctx"
 	"github.com/go-gocel/gocel/protocol"
 )

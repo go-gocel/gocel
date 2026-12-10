@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	contract "github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/internal/channel"
+	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/internal/executor"
 	"github.com/go-gocel/gocel/internal/registry"
 	"github.com/go-gocel/gocel/internal/runctx"

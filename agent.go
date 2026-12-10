@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/go-gocel/gocel/builtin/toolset"
+	"github.com/go-gocel/gocel/tools/toolset"
 	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/ext/set"
+	"github.com/go-gocel/gocel/extension/set"
 	"github.com/go-gocel/gocel/internal/mechanism"
 	"github.com/go-gocel/gocel/protocol"
 )

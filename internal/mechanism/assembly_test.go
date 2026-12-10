@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/ext/abi"
+	"github.com/go-gocel/gocel/extension/abi"
 	"github.com/go-gocel/gocel/internal/mechanism"
 	"github.com/go-gocel/gocel/protocol"
 )

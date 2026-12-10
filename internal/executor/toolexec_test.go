@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-gocel/gocel/builtin/workspace"
+	"github.com/go-gocel/gocel/workspace"
 	contract "github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/ext/callable"
+	"github.com/go-gocel/gocel/tools/callable"
 
-	"github.com/go-gocel/gocel/internal/channel"
+	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/internal/runctx"
 	"github.com/go-gocel/gocel/protocol"
 )

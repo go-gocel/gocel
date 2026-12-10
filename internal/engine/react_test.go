@@ -11,7 +11,7 @@ import (
 	"time"
 
 	contract "github.com/go-gocel/gocel/contract"
-	internalchannel "github.com/go-gocel/gocel/internal/channel"
+	internalchannel "github.com/go-gocel/gocel/channel"
 	internalexecutor "github.com/go-gocel/gocel/internal/executor"
 	internalregistry "github.com/go-gocel/gocel/internal/registry"
 	"github.com/go-gocel/gocel/internal/runctx"
