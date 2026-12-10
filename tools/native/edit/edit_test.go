@@ -11,7 +11,7 @@ import (
 
 	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/protocol"
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 // makeArgs builds a JSON string from a map, properly escaping values.
@@ -77,7 +77,7 @@ func TestEdit_ReplacesUniqueString(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var tr util.ToolResult
+	var tr utils.ToolResult
 	if err := json.Unmarshal([]byte(out), &tr); err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestEdit_StaleVersionRejected(t *testing.T) {
 	if err == nil {
 		t.Fatal("stale edit must be rejected")
 	}
-	if !util.IsStaleVersion(err) {
+	if !utils.IsStaleVersion(err) {
 		t.Fatalf("stale error = %T %v, want StaleVersionError", err, err)
 	}
 	if data, _ := os.ReadFile(path); string(data) != "original" {
@@ -203,7 +203,7 @@ func TestEdit_FreshVersionAccepted(t *testing.T) {
 	if err := os.WriteFile(path, []byte("before"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	v, err := util.FileVersion(path)
+	v, err := utils.FileVersion(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestEdit_ReportsLineNumber(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var tr util.ToolResult
+	var tr utils.ToolResult
 	if err := json.Unmarshal([]byte(out), &tr); err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +357,7 @@ func TestEdit_BatchAppliesDisjointEdits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var tr util.ToolResult
+	var tr utils.ToolResult
 	if err := json.Unmarshal([]byte(out), &tr); err != nil {
 		t.Fatal(err)
 	}
@@ -476,7 +476,7 @@ func TestEdit_BatchCarriesVersionGuard(t *testing.T) {
 		"expect_version": "bogus",
 		"edits":          []map[string]string{{"old_string": "a", "new_string": "x"}},
 	}))
-	if err == nil || !util.IsStaleVersion(err) {
+	if err == nil || !utils.IsStaleVersion(err) {
 		t.Fatalf("error = %v, want StaleVersionError", err)
 	}
 }

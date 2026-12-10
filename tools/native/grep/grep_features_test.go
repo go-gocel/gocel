@@ -8,17 +8,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 // runGrep invokes the public tool surface and decodes the standard result.
-func runGrep(t *testing.T, args map[string]any) (util.ToolResult, string) {
+func runGrep(t *testing.T, args map[string]any) (utils.ToolResult, string) {
 	t.Helper()
 	res, err := newGrepTool().Run(context.Background(), nil, makeArgs(args))
 	if err != nil {
 		t.Fatalf("grep run: %v", err)
 	}
-	var tr util.ToolResult
+	var tr utils.ToolResult
 	if err := json.Unmarshal([]byte(res), &tr); err != nil {
 		t.Fatalf("decode result: %v (raw=%s)", err, res)
 	}
@@ -28,13 +28,13 @@ func runGrep(t *testing.T, args map[string]any) (util.ToolResult, string) {
 	return tr, outputOf(tr)
 }
 
-func outputOf(tr util.ToolResult) string {
+func outputOf(tr utils.ToolResult) string {
 	data, _ := tr.Data.(map[string]any)
 	out, _ := data["output"].(string)
 	return out
 }
 
-func matchesOf(tr util.ToolResult) int {
+func matchesOf(tr utils.ToolResult) int {
 	data, _ := tr.Data.(map[string]any)
 	n, _ := data["matches"].(float64)
 	return int(n)

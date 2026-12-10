@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 // formatResults renders the collected matches and wraps them in the standard
@@ -30,7 +30,7 @@ func formatResults(results []fileMatches, o *grepOptions, withNames, truncated b
 	if truncated {
 		data["truncated"] = true
 	}
-	return util.FormatResult(resultMessage(o, total, len(results)), data)
+	return utils.FormatResult(resultMessage(o, total, len(results)), data)
 }
 
 // grepSingleFile searches one explicit file path.
@@ -53,7 +53,7 @@ func (t *grepTool) grepSingleFile(ctx context.Context, o *grepOptions, path stri
 //
 // noMatchResult 是诚实的零命中答案。
 func noMatchResult(o *grepOptions) string {
-	return util.FormatResult(
+	return utils.FormatResult(
 		fmt.Sprintf("grep: no matches found for %s", o.patternLabel()),
 		map[string]any{
 			"matches": 0,

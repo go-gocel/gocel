@@ -13,7 +13,7 @@ import (
 
 	"github.com/go-gocel/gocel/tools/native/edit"
 	"github.com/go-gocel/gocel/tools/native/read"
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 func argsJSON(m map[string]any) string {
@@ -23,7 +23,7 @@ func argsJSON(m map[string]any) string {
 
 func runData(t *testing.T, result string) map[string]any {
 	t.Helper()
-	var tr util.ToolResult
+	var tr utils.ToolResult
 	if err := json.Unmarshal([]byte(result), &tr); err != nil {
 		t.Fatalf("unmarshal result: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestReadRawThenEditStaleRejected(t *testing.T) {
 	if err == nil {
 		t.Fatal("stale edit must be rejected")
 	}
-	if !util.IsStaleVersion(err) {
+	if !utils.IsStaleVersion(err) {
 		t.Fatalf("stale error = %T %v, want StaleVersionError", err, err)
 	}
 }

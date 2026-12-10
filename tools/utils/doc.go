@@ -1,4 +1,4 @@
-// Package util holds stateless helpers shared by the bundled tools:
+package utils
 // atomic file writes, file permissions, binary/text detection, glob matching,
 // workspace path resolution, .gitignore matching and version checks.
 //

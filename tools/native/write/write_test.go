@@ -11,7 +11,7 @@ import (
 
 	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/protocol"
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 // makeArgs builds a JSON string from a map, properly escaping values.
@@ -70,7 +70,7 @@ func TestWriteFile_ReturnsVersionFingerprint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var tr util.ToolResult
+	var tr utils.ToolResult
 	if err := json.Unmarshal([]byte(result), &tr); err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestWriteFile_StaleVersionRejected(t *testing.T) {
 	if err == nil {
 		t.Fatalf("stale write = nil (%s), want rejection", out)
 	}
-	if !util.IsStaleVersion(err) {
+	if !utils.IsStaleVersion(err) {
 		t.Fatalf("stale error = %T %v, want StaleVersionError", err, err)
 	}
 	data, _ := os.ReadFile(path)
@@ -189,7 +189,7 @@ func TestWriteFile_CreatesFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	var tr util.ToolResult
+	var tr utils.ToolResult
 	if err := json.Unmarshal([]byte(result), &tr); err != nil {
 		t.Fatalf("failed to unmarshal result: %v", err)
 	}
@@ -275,7 +275,7 @@ func TestWriteFile_VersionGuardIsAtomicUnderConcurrency(t *testing.T) {
 	if err := os.WriteFile(path, []byte("v0"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	version, err := util.FileVersion(path)
+	version, err := utils.FileVersion(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +300,7 @@ func TestWriteFile_VersionGuardIsAtomicUnderConcurrency(t *testing.T) {
 		switch {
 		case err == nil:
 			ok++
-		case util.IsStaleVersion(err):
+		case utils.IsStaleVersion(err):
 			stale++
 		default:
 			t.Fatalf("unexpected error: %v", err)

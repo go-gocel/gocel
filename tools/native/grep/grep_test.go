@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 // newGrepTool resolves the standard-API tool instance.
@@ -42,7 +42,7 @@ func TestGrep_FindsMatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	var tr util.ToolResult
+	var tr utils.ToolResult
 	if err := json.Unmarshal([]byte(result), &tr); err != nil {
 		t.Fatalf("failed to unmarshal result: %v", err)
 	}
@@ -68,7 +68,7 @@ func TestGrep_NoMatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	var tr util.ToolResult
+	var tr utils.ToolResult
 	if err := json.Unmarshal([]byte(result), &tr); err != nil {
 		t.Fatalf("failed to unmarshal result: %v", err)
 	}

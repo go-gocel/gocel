@@ -1,4 +1,4 @@
-package extension
+package contract
 
 import (
 	"github.com/go-gocel/gocel/protocol"

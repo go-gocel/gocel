@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 // defaultMaxResults is the total cap applied when max_results is omitted.
@@ -214,7 +214,7 @@ func totalLimit(v *int) (int, error) {
 //
 // extensionFilter 构建按语言类型名过滤的谓词。
 func extensionFilter(typeName string) func(string) bool {
-	extSet := util.TypeExts(typeName)
+	extSet := utils.TypeExts(typeName)
 	return func(path string) bool {
 		return extSet[strings.ToLower(filepath.Ext(path))]
 	}
@@ -298,8 +298,8 @@ func newGlobMatcher(pattern string) *globMatcher {
 // match 判断 path 是否满足该 glob。
 func (g *globMatcher) match(path string) bool {
 	path = filepath.ToSlash(path)
-	if util.GlobMatch(g.pattern, path) {
+	if utils.GlobMatch(g.pattern, path) {
 		return true
 	}
-	return util.GlobMatch(g.pattern, filepath.Base(path))
+	return utils.GlobMatch(g.pattern, filepath.Base(path))
 }

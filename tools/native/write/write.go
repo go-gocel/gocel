@@ -10,7 +10,7 @@ import (
 	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/tools/callable"
 	"github.com/go-gocel/gocel/workspace/pathspec"
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 // Tools returns the write tool.
@@ -64,14 +64,14 @@ func call(ctx context.Context, env contract.RunContext, args writeArgs) (string,
 	// 写者会把守卫变成虚假的"新鲜"结论。pi 用 withFileMutationQueue
 	// （core/tools/file-mutation-queue.ts）配合版本校验；gocel 在同一队列之上
 	// 保留原子写。
-	unlock := util.LockFile(abs)
+	unlock := utils.LockFile(abs)
 	defer unlock()
 
 	// Version guard (DSH fs-observation-policy semantics): a stale-version
 	// expectation rejects the write before any mutation — the file changed
 	// since the caller's read.
 	if args.ExpectVersion != "" {
-		if err := util.CheckVersion(args.Path, args.ExpectVersion); err != nil {
+		if err := utils.CheckVersion(args.Path, args.ExpectVersion); err != nil {
 			return "", err
 		}
 	}
@@ -99,7 +99,7 @@ func call(ctx context.Context, env contract.RunContext, args writeArgs) (string,
 	}
 	// Atomic write: a failed write never truncates the existing file, and the
 	// new content inherits its mode instead of resetting it to 0644.
-	if err := util.WriteFileAtomic(args.Path, []byte(args.Content), util.FilePerm(args.Path, util.DefaultPerm())); err != nil {
+	if err := utils.WriteFileAtomic(args.Path, []byte(args.Content), utils.FilePerm(args.Path, utils.DefaultPerm())); err != nil {
 		return "", fmt.Errorf("write: %w", err)
 	}
 	data := map[string]any{
@@ -109,10 +109,10 @@ func call(ctx context.Context, env contract.RunContext, args writeArgs) (string,
 	if backupPath != "" {
 		data["backup"] = backupPath
 	}
-	if v, err := util.FileVersion(args.Path); err == nil {
+	if v, err := utils.FileVersion(args.Path); err == nil {
 		data["version"] = v
 	}
-	return util.FormatResult(fmt.Sprintf("written to %s (%d bytes)", args.Path, len(args.Content)), data), nil
+	return utils.FormatResult(fmt.Sprintf("written to %s (%d bytes)", args.Path, len(args.Content)), data), nil
 }
 
 func copyFile(src, dst string) error {
@@ -120,7 +120,7 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	return util.WriteFileAtomic(dst, data, util.FilePerm(src, util.DefaultPerm()))
+	return utils.WriteFileAtomic(dst, data, utils.FilePerm(src, utils.DefaultPerm()))
 }
 
 // Ext returns the write capability as a native extension under its bare name.

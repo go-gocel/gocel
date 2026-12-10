@@ -10,7 +10,7 @@ import (
 
 	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/protocol"
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 // progressInterval bounds how often advisory progress frames are emitted
@@ -72,14 +72,14 @@ func runSearch(ctx context.Context, env contract.RunContext, opts *findOptions) 
 		return nil, fmt.Errorf("find: %w", err)
 	}
 	if !info.IsDir() {
-		if util.GlobMatch(opts.pattern, filepath.Base(opts.root)) {
+		if utils.GlobMatch(opts.pattern, filepath.Base(opts.root)) {
 			return []fileMatch{{path: opts.root, modTime: info.ModTime()}}, nil
 		}
 		return nil, nil
 	}
 
 	state := &searchState{opts: opts, env: env}
-	if err := state.walkDir(ctx, opts.root, util.Gitignore{}); err != nil {
+	if err := state.walkDir(ctx, opts.root, utils.Gitignore{}); err != nil {
 		return nil, err
 	}
 	return state.matches, nil
@@ -90,12 +90,12 @@ func runSearch(ctx context.Context, env contract.RunContext, opts *findOptions) 
 //
 // walkDir 向下遍历 dir，并把继承的 .gitignore 规则沿树传递。不可读的
 // 目录被跳过，而不是让整次搜索失败。
-func (s *searchState) walkDir(ctx context.Context, dir string, rules util.Gitignore) error {
+func (s *searchState) walkDir(ctx context.Context, dir string, rules utils.Gitignore) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if !s.opts.noIgnore {
-		rules = rules.Merge(util.LoadGitignore(dir))
+		rules = rules.Merge(utils.LoadGitignore(dir))
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -114,7 +114,7 @@ func (s *searchState) walkDir(ctx context.Context, dir string, rules util.Gitign
 //
 // visit 对单个目录项应用隐藏、跳过目录、.gitignore 与模式过滤，并对接受
 // 的目录递归。
-func (s *searchState) visit(ctx context.Context, dir string, entry os.DirEntry, rules util.Gitignore) error {
+func (s *searchState) visit(ctx context.Context, dir string, entry os.DirEntry, rules utils.Gitignore) error {
 	// Count every entry (kept or filtered) and publish throttled progress.
 	// 计入每个目录项（保留或过滤）并发布限速进度。
 	s.visited++
@@ -128,7 +128,7 @@ func (s *searchState) visit(ctx context.Context, dir string, entry os.DirEntry, 
 	full := filepath.Join(dir, name)
 
 	if entry.IsDir() {
-		if util.IsSkippedDir(name) {
+		if utils.IsSkippedDir(name) {
 			return nil
 		}
 		if !s.opts.noIgnore && rules.Ignored(full, true) {
@@ -140,7 +140,7 @@ func (s *searchState) visit(ctx context.Context, dir string, entry os.DirEntry, 
 	if !s.opts.noIgnore && rules.Ignored(full, false) {
 		return nil
 	}
-	if !util.GlobMatch(s.opts.pattern, relSlash(s.opts.root, full)) {
+	if !utils.GlobMatch(s.opts.pattern, relSlash(s.opts.root, full)) {
 		return nil
 	}
 	info, err := entry.Info()

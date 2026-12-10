@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"github.com/go-gocel/gocel/extension/contract"
 	"context"
 	"fmt"
 	"sync"

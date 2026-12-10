@@ -17,7 +17,7 @@ import (
 	"github.com/go-gocel/gocel/tools/callable"
 	"github.com/go-gocel/gocel/protocol"
 
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 const maxOutput = 8000
@@ -394,7 +394,7 @@ func terminalWithConfig(ctx context.Context, env contract.RunContext, args termi
 
 	spec := resolveShell(cfg)
 	cmd := exec.CommandContext(timeoutCtx, spec.name, append(append([]string{}, spec.args...), args.Command)...)
-	util.HideWindow(cmd) // no cmd window flash on Windows desktop apps
+	utils.HideWindow(cmd) // no cmd window flash on Windows desktop apps
 	cmd.Dir = cmdDir
 	// Grandchildren (sh → sleep, sh → pipelines) inherit the output pipes:
 	// after cancellation, Wait must not hang until they exit on their own.

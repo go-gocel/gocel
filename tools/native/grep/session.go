@@ -12,7 +12,7 @@ import (
 
 	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/protocol"
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 // progressInterval bounds how often advisory progress frames are emitted
@@ -31,7 +31,7 @@ const progressInterval = 100 * time.Millisecond
 type grepSession struct {
 	o      *grepOptions
 	root   string
-	ignore *util.Gitignore
+	ignore *utils.Gitignore
 	fileCh chan string
 
 	mu          sync.Mutex
@@ -61,7 +61,7 @@ type grepSession struct {
 func newGrepSession(o *grepOptions, root string, workers int) *grepSession {
 	s := &grepSession{o: o, root: root, fileCh: make(chan string, workers*4)}
 	if !o.args.NoIgnore {
-		ignore := util.LoadGitignore(root)
+		ignore := utils.LoadGitignore(root)
 		s.ignore = &ignore
 	}
 	return s
@@ -96,7 +96,7 @@ func (s *grepSession) filterDir(path string, d os.DirEntry) error {
 	if !args.Hidden && strings.HasPrefix(name, ".") {
 		return filepath.SkipDir
 	}
-	if util.IsSkippedDir(name) {
+	if utils.IsSkippedDir(name) {
 		return filepath.SkipDir
 	}
 	if s.ignore != nil {
@@ -121,7 +121,7 @@ func (s *grepSession) filterFile(ctx context.Context, path string, d os.DirEntry
 	if d.Type()&os.ModeSymlink != 0 {
 		return nil
 	}
-	if !args.Binary && !util.IsTextFile(path) {
+	if !args.Binary && !utils.IsTextFile(path) {
 		return nil
 	}
 	rel, err := filepath.Rel(s.root, path)
@@ -317,7 +317,7 @@ func trimFileMatches(fm fileMatches, limit int) (fileMatches, int, bool) {
 func (t *grepTool) grepDirectory(ctx context.Context, env contract.RunContext, o *grepOptions, root string) (string, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	workers := util.IOWorkers()
+	workers := utils.IOWorkers()
 	s := newGrepSession(o, root, workers)
 	s.env = env
 

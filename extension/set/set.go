@@ -1,6 +1,7 @@
 package set
 
 import (
+	"github.com/go-gocel/gocel/extension/contract"
 	"context"
 	"errors"
 	"fmt"

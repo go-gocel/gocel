@@ -7,7 +7,7 @@ import (
 	"os"
 
 	"github.com/go-gocel/gocel/protocol"
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 // maxImageBytes bounds what a read may inline. Providers reject oversized
@@ -94,7 +94,7 @@ func readImage(path, mime string) (string, []protocol.ContentPart, error) {
 		"bytes":     len(data),
 		"attached":  true,
 	}
-	text := util.FormatResult(
+	text := utils.FormatResult(
 		fmt.Sprintf("read %s (image %s, %d bytes, attached)", path, mime, len(data)), meta)
 	parts := []protocol.ContentPart{
 		protocol.NewImageDataPart(base64.StdEncoding.EncodeToString(data), mime, ""),

@@ -36,7 +36,7 @@ package gocel
 import (
 	"github.com/go-gocel/gocel/agent"
 	"github.com/go-gocel/gocel/bundle"
-	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/extension/dsl"
 )
 
 // ── 装配（归属 agent） ──────────────────────────────────────────────────
@@ -92,26 +92,26 @@ const DefaultShellTimeout = bundle.DefaultShellTimeout
 
 type (
 	// ExtOption configures an extension being assembled.
-	ExtOption = extension.ExtOption
+	ExtOption = dsl.ExtOption
 	// DefineOption configures one tool definition.
-	DefineOption = extension.DefineOption
+	DefineOption = dsl.DefineOption
 	// HookFunc is the intercept hook shape.
-	HookFunc = extension.HookFunc
+	HookFunc = dsl.HookFunc
 	// CallView is the read-only view a hook sees.
-	CallView = extension.CallView
+	CallView = dsl.CallView
 )
 
 var (
 	// Ext assembles an extension from options.
-	Ext = extension.Ext
+	Ext = dsl.Ext
 	// Define declares one tool from a Go function.
-	Define = extension.Define
+	Define = dsl.Define
 	// Use adds an existing callable to the extension.
-	Use = extension.Use
+	Use = dsl.Use
 	// Hook installs an intercept hook.
-	Hook = extension.Hook
+	Hook = dsl.Hook
 )
 
 // Desc sets the model-facing description of a defined tool.
 // Desc 设置被定义工具的模型可见描述。
-func Desc(desc string) DefineOption { return extension.Desc(desc) }
+func Desc(desc string) DefineOption { return dsl.Desc(desc) }

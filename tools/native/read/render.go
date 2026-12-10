@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 // formatReadResult wraps content with the shared read metadata. The version
@@ -31,7 +31,7 @@ func formatReadResult(path, content string, totalLines, start, end int, skeleton
 		meta["truncated"] = true
 		meta["next_offset"] = nextOffset
 	}
-	if v, err := util.FileVersion(path); err == nil {
+	if v, err := utils.FileVersion(path); err == nil {
 		meta["version"] = v
 	}
 	mode := ""
@@ -43,7 +43,7 @@ func formatReadResult(path, content string, totalLines, start, end int, skeleton
 		message = fmt.Sprintf("read %s (%d lines%s, truncated at line %d — continue with offset=%d)",
 			path, totalLines, mode, end, nextOffset)
 	}
-	return util.FormatResult(message, meta)
+	return utils.FormatResult(message, meta)
 }
 
 // sectionBounds returns the 1-based inclusive line range renderSection shows

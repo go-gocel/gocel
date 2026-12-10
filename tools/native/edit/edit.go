@@ -11,7 +11,7 @@ import (
 	"github.com/go-gocel/gocel/tools/callable"
 	"github.com/go-gocel/gocel/workspace/pathspec"
 	"github.com/go-gocel/gocel/protocol"
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 // Tools returns the edit tool.
@@ -88,13 +88,13 @@ func call(ctx context.Context, env contract.RunContext, args editArgs) (string, 
 	//
 	// 按路径串行化"观察后变更"（pi 用 core/tools/file-mutation-queue.ts 的
 	// withFileMutationQueue 守护同一窗口）：并发写者不得插入版本校验与写入之间。
-	unlock := util.LockFile(abs)
+	unlock := utils.LockFile(abs)
 	defer unlock()
 
 	// Version guard before any mutation (DSH fs-observation-policy): a stale
 	// expectation rejects the edit, never applies it blind.
 	if args.ExpectVersion != "" {
-		if err := util.CheckVersion(args.Path, args.ExpectVersion); err != nil {
+		if err := utils.CheckVersion(args.Path, args.ExpectVersion); err != nil {
 			return "", err
 		}
 	}
@@ -108,8 +108,8 @@ func call(ctx context.Context, env contract.RunContext, args editArgs) (string, 
 		return "", err
 	}
 
-	perm := util.FilePerm(args.Path, util.DefaultPerm())
-	if err := util.WriteFileAtomic(args.Path, []byte(updated), perm); err != nil {
+	perm := utils.FilePerm(args.Path, utils.DefaultPerm())
+	if err := utils.WriteFileAtomic(args.Path, []byte(updated), perm); err != nil {
 		return "", fmt.Errorf("edit: write: %w", err)
 	}
 
@@ -124,10 +124,10 @@ func call(ctx context.Context, env contract.RunContext, args editArgs) (string, 
 	if len(ops) > 1 {
 		data["edits"] = len(ops)
 	}
-	if v, err := util.FileVersion(args.Path); err == nil {
+	if v, err := utils.FileVersion(args.Path); err == nil {
 		data["version"] = v
 	}
-	return util.FormatResult(fmt.Sprintf("edited %s (%d replacement(s) at line %d)", args.Path, replaced, line), data), nil
+	return utils.FormatResult(fmt.Sprintf("edited %s (%d replacement(s) at line %d)", args.Path, replaced, line), data), nil
 }
 
 // normalizeEdits resolves the two accepted input forms into one edit list and

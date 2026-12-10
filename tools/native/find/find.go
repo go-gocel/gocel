@@ -11,7 +11,7 @@ import (
 	"github.com/go-gocel/gocel/tools/callable"
 	"github.com/go-gocel/gocel/workspace/pathspec"
 	"github.com/go-gocel/gocel/protocol"
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 // defaultLimit bounds the result set so a broad pattern cannot flood the
@@ -126,7 +126,7 @@ func formatMatches(opts *findOptions, matches []fileMatch) string {
 	}
 
 	if total == 0 {
-		return util.FormatResult("find: no files matched", map[string]any{
+		return utils.FormatResult("find: no files matched", map[string]any{
 			"files":     []string{},
 			"total":     0,
 			"truncated": false,
@@ -137,7 +137,7 @@ func formatMatches(opts *findOptions, matches []fileMatch) string {
 	if truncated {
 		message = fmt.Sprintf("find: found %d files, showing the %d most recent", total, opts.limit)
 	}
-	return util.FormatResult(message, map[string]any{
+	return utils.FormatResult(message, map[string]any{
 		"files":     files,
 		"total":     total,
 		"truncated": truncated,

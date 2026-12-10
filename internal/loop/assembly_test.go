@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"github.com/go-gocel/gocel/extension/contract"
 	"context"
 	"sync"
 	"testing"

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 // newReadTool resolves the standard-API tool instance.
@@ -43,7 +43,7 @@ func TestReadFile_SmallFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	var tr util.ToolResult
+	var tr utils.ToolResult
 	if err := json.Unmarshal([]byte(result), &tr); err != nil {
 		t.Fatalf("failed to unmarshal result: %v", err)
 	}
@@ -73,7 +73,7 @@ func TestReadFile_WithOffsetAndLimit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	var tr util.ToolResult
+	var tr utils.ToolResult
 	if err := json.Unmarshal([]byte(result), &tr); err != nil {
 		t.Fatalf("failed to unmarshal result: %v", err)
 	}
@@ -130,7 +130,7 @@ func TestReadFile_OnlyOffset(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	var tr util.ToolResult
+	var tr utils.ToolResult
 	if err := json.Unmarshal([]byte(result), &tr); err != nil {
 		t.Fatalf("failed to unmarshal result: %v", err)
 	}
@@ -180,7 +180,7 @@ func TestValidatePath_Directory(t *testing.T) {
 // readData unmarshals a read tool result and returns its data object.
 func readData(t *testing.T, result string) map[string]any {
 	t.Helper()
-	var tr util.ToolResult
+	var tr utils.ToolResult
 	if err := json.Unmarshal([]byte(result), &tr); err != nil {
 		t.Fatalf("failed to unmarshal result: %v", err)
 	}

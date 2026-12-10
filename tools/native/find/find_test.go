@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 func newFindTool(t *testing.T) contract.Callable {
@@ -28,21 +28,21 @@ func writeFile(t *testing.T, path, content string) {
 }
 
 // runFind invokes the tool and decodes the standard result envelope.
-func runFind(t *testing.T, args map[string]any) util.ToolResult {
+func runFind(t *testing.T, args map[string]any) utils.ToolResult {
 	t.Helper()
 	data, _ := json.Marshal(args)
 	out, err := newFindTool(t).Run(context.Background(), nil, string(data))
 	if err != nil {
 		t.Fatalf("run find: %v", err)
 	}
-	var result util.ToolResult
+	var result utils.ToolResult
 	if err := json.Unmarshal([]byte(out), &result); err != nil {
 		t.Fatalf("decode result %q: %v", out, err)
 	}
 	return result
 }
 
-func filesOf(t *testing.T, result util.ToolResult) []string {
+func filesOf(t *testing.T, result utils.ToolResult) []string {
 	t.Helper()
 	data, ok := result.Data.(map[string]any)
 	if !ok {

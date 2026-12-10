@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"github.com/go-gocel/gocel/extension/contract"
 	"context"
 	"errors"
 

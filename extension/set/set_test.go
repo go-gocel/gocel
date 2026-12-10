@@ -1,6 +1,7 @@
 package set_test
 
 import (
+	"github.com/go-gocel/gocel/extension/contract"
 	"context"
 	"strings"
 	"testing"

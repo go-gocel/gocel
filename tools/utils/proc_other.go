@@ -1,4 +1,4 @@
-//go:build !windows
+package utils
 
 package util
 

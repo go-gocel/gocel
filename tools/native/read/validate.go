@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 // validateAndReadFile checks file existence, type, then reads and splits
@@ -45,7 +45,7 @@ func validatePath(path string) error {
 	if info.IsDir() {
 		return fmt.Errorf("read: %q is a directory, not a file; use find (pattern \"*\") to list its contents", path)
 	}
-	if util.IsBinaryFile(path) {
+	if utils.IsBinaryFile(path) {
 		return fmt.Errorf("read: %q appears to be a binary file; use terminal (ls -l) to check its size", path)
 	}
 	return nil

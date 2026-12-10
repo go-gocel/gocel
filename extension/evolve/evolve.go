@@ -1,6 +1,7 @@
 package evolve
 
 import (
+	"github.com/go-gocel/gocel/extension/contract"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -14,7 +15,7 @@ import (
 	"github.com/go-gocel/gocel/extension/lifecycle"
 	"github.com/go-gocel/gocel/extension/set"
 	"github.com/go-gocel/gocel/protocol"
-	"github.com/go-gocel/gocel/tools/util"
+	"github.com/go-gocel/gocel/tools/utils"
 )
 
 // The names this package owns: the extension itself and the three tools it
@@ -212,7 +213,7 @@ func (p *provider) install(ctx context.Context, env contract.RunContext, args In
 	if len(info.Callables) > 0 {
 		detail["tools"] = info.Callables
 	}
-	return util.FormatResult(
+	return utils.FormatResult(
 		fmt.Sprintf("installed extension %q (%s)", info.Name, joinPositions(info.Positions)),
 		detail,
 	), nil
@@ -302,7 +303,7 @@ func (p *provider) remove(ctx context.Context, _ contract.RunContext, args remov
 	if err := p.set.Uninstall(ctx, key); err != nil {
 		return "", fmt.Errorf("evolve: remove: %w", err)
 	}
-	return util.FormatResult(
+	return utils.FormatResult(
 		fmt.Sprintf("removed extension %q", key),
 		map[string]any{"name": key},
 	), nil
@@ -320,7 +321,7 @@ func (p *provider) list(_ context.Context, _ contract.RunContext, _ struct{}) (s
 		}
 		detail = append(detail, d)
 	}
-	return util.FormatResult(
+	return utils.FormatResult(
 		fmt.Sprintf("%d extension(s) installed: %s", len(names), listScopeNote),
 		map[string]any{"names": names, "extensions": detail},
 	), nil
