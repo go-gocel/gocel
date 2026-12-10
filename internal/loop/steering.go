@@ -1,0 +1,85 @@
+package loop
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+
+	"github.com/go-gocel/gocel/contract"
+	"github.com/go-gocel/gocel/protocol"
+)
+
+
+func applySteering(ctx context.Context, runCtx contract.RunContext, conv contract.Conversation, produced *[]*protocol.Message) {
+	if runCtx == nil || runCtx.Channel() == nil {
+		return
+	}
+	for _, in := range runCtx.Channel().Drain() {
+		msg := inboundMessage(in)
+		conv.Append(msg)
+		*produced = append(*produced, msg)
+	}
+}
+
+// inboundMessage builds a user message from one steering input, carrying
+// multimodal parts when present.
+func inboundMessage(in protocol.Inbound) *protocol.Message {
+	if len(in.Parts) > 0 {
+		return protocol.NewUserMultimodalMessage(in.Parts...)
+	}
+	return protocol.NewUserMessage(in.Content)
+}
+
+// callModel performs one model call, streaming per-token events when stream
+// mode is on and the execution carries an event publisher.
+//
+// Either path returns the call's token usage, and either path stamps it on the
+// assistant message: a Conversation implementation sees messages only, so the
+// usage must travel with the message for a context-window policy to measure the
+// real context. Stamping here covers both providers without asking each one to
+// duplicate it.
+//
+// callModel 执行一次模型调用：流模式下且有事件发布者时逐 token 发送事件。
+//
+// 两条路径都返回本次调用的 token 用量，也都把它挂在助手消息上：Conversation 实现
+// 只见消息，故用量必须随消息同行，上下文窗口策略才测得到真实上下文。在此挂载使两个
+// 提供方都覆盖到，而无需各自重复。
+
+func pendingToolCalls(msgs []*protocol.Message) []protocol.Call {
+	start := -1
+	for i := len(msgs) - 1; i >= 0; i-- {
+		m := msgs[i]
+		if m == nil || m.Role != protocol.RoleAssistant || len(m.ToolCalls) == 0 {
+			continue
+		}
+		start = i
+		break
+	}
+	if start < 0 {
+		return nil
+	}
+	done := make(map[string]bool)
+	for _, m := range msgs[start+1:] {
+		if m != nil && m.ToolCallID != "" {
+			done[m.ToolCallID] = true
+		}
+	}
+	var pending []protocol.Call
+	for _, tc := range msgs[start].ToolCalls {
+		if !done[tc.ID] {
+			pending = append(pending, tc)
+		}
+	}
+	return pending
+}
+
+// stopResult maps an orderly-stop control signal to the run result it
+// denotes, or returns nil when err is not a StopError. It is the single place
+// a StopError becomes a TerminateAborted result, so every loop exit that can
+// observe one maps it identically.
+//
+// stopResult 把有序停止控制信号映射为其表示的运行结果；err 非 StopError 时返回
+// nil。它是 StopError 变为 TerminateAborted 结果的唯一处，使每个能观察到它的循环
+// 出口映射一致。
+

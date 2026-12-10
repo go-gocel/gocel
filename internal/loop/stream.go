@@ -1,0 +1,151 @@
+package loop
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+
+	"github.com/go-gocel/gocel/contract"
+	"github.com/go-gocel/gocel/protocol"
+)
+
+
+func callModel(ctx context.Context, runCtx contract.RunContext, ports contract.Ports, msgs []*protocol.Message, genOpts []protocol.GenOption, stream bool, send func(*protocol.Frame)) (*protocol.Message, *protocol.TokenUsage, error) {
+	if !stream {
+		resp, usage, err := ports.CallModel(ctx, runCtx, msgs, genOpts...)
+		return stampUsage(resp, usage), usage, err
+	}
+	reader, err := ports.CallModelStream(ctx, runCtx, msgs, genOpts...)
+	if err != nil {
+		return nil, nil, err
+	}
+	resp, usage, err := collectStream(ctx, reader, send)
+	if err != nil {
+		return nil, nil, err
+	}
+	return stampUsage(resp, usage), usage, nil
+}
+
+// stampUsage attaches usage to resp, where a Conversation implementation can
+// read it back after the loop appends the message.
+//
+// It lands in two places on purpose. Usage is the persisted field, so the report
+// survives the process that measured it; Meta carries it for in-process readers
+// that only follow the canonical message stream. Meta alone would have been lost
+// on the first save.
+//
+// stampUsage 把用量挂到 resp 上，使 Conversation 实现在循环追加该消息后能读回它。
+//
+// 它刻意落在两处。Usage 是被持久化的字段，故该报告在测量它的进程结束后仍在；Meta 则
+// 供只跟随规范消息流的进程内读者使用。仅有 Meta 会在首次保存时就丢失。
+func stampUsage(resp *protocol.Message, usage *protocol.TokenUsage) *protocol.Message {
+	if resp == nil || usage == nil {
+		return resp
+	}
+	resp.Usage = usage
+	if resp.Meta == nil {
+		resp.Meta = map[string]any{}
+	}
+	resp.Meta[protocol.MetaUsage] = usage
+	return resp
+}
+
+// collectStream drains a streaming response, forwarding token/reasoning events
+// and merging tool-call deltas by index. It also surfaces the stream's token
+// usage when the provider reports it via Message.Meta[protocol.MetaUsage]
+// (OpenAI-style include_usage final chunk).
+//
+// It honors ctx between chunks: a stream does not end because the caller lost
+// interest, so without this check a canceled run would keep pulling tokens
+// until the provider finished generating. Ending here reports the cancellation
+// the caller actually asked for, and the deferred Close releases the transport.
+//
+// collectStream 排空流式响应，转发 token/推理事件并按 index 合并工具调用增量。当
+// 提供方经 Message.Meta[protocol.MetaUsage] 报告用量时（OpenAI 式 include_usage 末
+// 块）也会给出。
+//
+// 它在 chunk 之间尊重 ctx：流不会因调用方失去兴趣而结束，故没有这项检查时，被取消
+// 的运行会持续拉取 token 直至提供方生成完毕。在此结束才报告调用方真正要求的取消，
+// 而延迟的 Close 释放传输。
+func collectStream(ctx context.Context, reader protocol.StreamReader, send func(*protocol.Frame)) (*protocol.Message, *protocol.TokenUsage, error) {
+	defer reader.Close()
+	resp := &protocol.Message{Role: protocol.RoleAssistant}
+	var (
+		content   string
+		reasoning string
+		index     map[int]int
+		usage     *protocol.TokenUsage
+	)
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		chunk, err := reader.Recv()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		if chunk == nil {
+			continue
+		}
+		if chunk.Meta != nil {
+			if u, ok := chunk.Meta[protocol.MetaUsage].(*protocol.TokenUsage); ok && u != nil {
+				usage = accumulateUsage(usage, u)
+			}
+		}
+		if chunk.Content != "" {
+			content += chunk.Content
+			send(protocol.TokenFrame(chunk.Content))
+		}
+		if chunk.ReasoningContent != "" {
+			reasoning += chunk.ReasoningContent
+			send(protocol.ReasoningFrame(chunk.ReasoningContent))
+		}
+		for _, tc := range chunk.ToolCalls {
+			mergeStreamToolCall(resp, tc, &index)
+		}
+	}
+	resp.Content = content
+	resp.ReasoningContent = reasoning
+	return resp, usage, nil
+}
+
+// mergeStreamToolCall merges one tool-call delta into resp, keyed by the
+// delta's Index (nil deltas append whole).
+func mergeStreamToolCall(resp *protocol.Message, tc protocol.Call, index *map[int]int) {
+	if tc.Index == nil {
+		resp.ToolCalls = append(resp.ToolCalls, tc)
+		return
+	}
+	if *index == nil {
+		*index = map[int]int{}
+	}
+	pos, ok := (*index)[*tc.Index]
+	if !ok {
+		pos = len(resp.ToolCalls)
+		(*index)[*tc.Index] = pos
+		resp.ToolCalls = append(resp.ToolCalls, protocol.Call{Index: tc.Index})
+	}
+	t := &resp.ToolCalls[pos]
+	if t.ID == "" {
+		t.ID = tc.ID
+	}
+	if t.Type == "" {
+		t.Type = tc.Type
+	}
+	t.Function.Name += tc.Function.Name
+	t.Function.Arguments += tc.Function.Arguments
+}
+
+// execToolPhase executes the model's tool calls and returns the tool messages,
+// emitting tool-call/tool-result events when a sender is present. suspended is
+// true when the phase parked at awaiting-input, in which case the returned
+// messages are only those calls that completed before the suspension.
+//
+// execToolPhase 执行模型的工具调用并返回工具消息，有发送方时发出工具调用/结果
+// 事件。当相位停驻于 awaiting-input 时 suspended 为真，此时返回的消息仅为挂起前
+// 已完成的调用。
+
