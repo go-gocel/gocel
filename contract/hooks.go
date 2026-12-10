@@ -27,5 +27,5 @@ type Registrar interface {
 // 未实现它的注册器仍支持注册；其模块仅收不到帧观测。它是可选的（不属于
 // Registrar），使隔离运行时与测试注册器无需持有会话通道。
 type FrameSource interface {
-	Channel() Channel
+	Channel() channel.Channel
 }

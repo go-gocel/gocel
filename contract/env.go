@@ -2,6 +2,7 @@ package contract
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/channel"
 
 	"github.com/go-gocel/gocel/protocol"
 )
@@ -66,7 +67,7 @@ type RunContext interface {
 
 	// Channel returns the session's message channel.
 	// Channel 返回会话的消息通道。
-	Channel() Channel
+	Channel() channel.Channel
 
 	// Environment returns what the host knows about the run's surroundings
 	// that the framework cannot derive — a working directory outside the

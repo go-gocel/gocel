@@ -48,18 +48,6 @@ type InputResolver interface {
 	ResolveInput(ctx context.Context, runCtx RunContext, req protocol.PendingInput) (protocol.Inbound, error)
 }
 
-// InProcessResolver returns the degenerate blocking strategy: it publishes the
-// pending request as a frame so a UI can render it, then blocks on the run's
-// channel until the matching reply arrives (bounded by the request's Timeout,
-// which the channel layer turns into an error). It fails closed when no channel
-// is bound. It is the default strategy and the primary tier of an escalation
-// chain.
-//
-// InProcessResolver 返回退化的阻塞策略：把待决请求作为帧发布供 UI 渲染，然后在运行
-// 通道上阻塞直至匹配应答到达（受请求的 Timeout 约束，通道层把它变为错误）。无通道
-// 绑定时 fail-closed。它是默认策略，也是升级链的首层。
-func InProcessResolver() InputResolver { return inProcessResolver{} }
-
 // InputResolverFunc adapts a function to InputResolver.
 //
 // InputResolverFunc 把函数适配为 InputResolver。
@@ -69,23 +57,6 @@ type InputResolverFunc func(ctx context.Context, runCtx RunContext, req protocol
 // ResolveInput 调用 f。
 func (f InputResolverFunc) ResolveInput(ctx context.Context, runCtx RunContext, req protocol.PendingInput) (protocol.Inbound, error) {
 	return f(ctx, runCtx, req)
-}
-
-type inProcessResolver struct{}
-
-func (inProcessResolver) ResolveInput(ctx context.Context, runCtx RunContext, req protocol.PendingInput) (protocol.Inbound, error) {
-	if runCtx == nil || runCtx.Channel() == nil {
-		return protocol.Inbound{}, ErrInputUnavailable
-	}
-	runCtx.Emit(ctx, protocol.PendingInputFrame(req))
-
-	waitCtx := ctx
-	if req.Timeout > 0 {
-		var cancel context.CancelFunc
-		waitCtx, cancel = context.WithTimeout(ctx, req.Timeout)
-		defer cancel()
-	}
-	return runCtx.Channel().AwaitReply(waitCtx, req.RequestID)
 }
 
 // Escalate composes resolvers into an escalation chain: it tries each in order

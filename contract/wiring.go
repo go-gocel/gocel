@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/protocol"
 )
 
@@ -16,7 +17,7 @@ import (
 type Wiring interface {
 	// NewChannel builds the session message channel.
 	// NewChannel 构建会话消息通道。
-	NewChannel() Channel
+	NewChannel() channel.Channel
 
 	// NewRegistry builds the mutable callable set.
 	// NewRegistry 构建可变可调用集。
@@ -35,7 +36,7 @@ type Wiring interface {
 	// NewHooks 构建会话钩子集合，以交给扩展的注册面返回。ch 是会话通道；若接线的
 	// 注册器实现了 contract.FrameSource，则把 ch 交给它，使在其上注册的模块能观测会话的
 	// 生命周期帧。ch 可为 nil，得到一个不观测任何帧的注册器。
-	NewHooks(ch Channel) Registrar
+	NewHooks(ch channel.Channel) Registrar
 
 	// NewPorts builds the per-run mechanism set over the given session-level
 	// pieces.
@@ -82,7 +83,7 @@ type RunContextSpec struct {
 	RunPath     string
 	Workspace   Workspace
 	State       StateManager
-	Channel     Channel
+	Channel     channel.Channel
 	Environment func() map[string]any
 	Sampler     Sampler
 
