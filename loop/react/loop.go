@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/event"
+	inputpkg "github.com/go-gocel/gocel/input"
+	"github.com/go-gocel/gocel/loop/conversation"
+	loopports "github.com/go-gocel/gocel/loop/ports"
+	"github.com/go-gocel/gocel/loop/runctx"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/session"
 )
 
 // maxStepsUnset means the run has no step ceiling. A zero budget cannot mean
@@ -24,7 +27,7 @@ const maxStepsUnset = 0
 // cut short by a count the engine chose.
 //
 // The loop owns the conversation for the duration of a run: it appends every
-// produced message to the Conversation and reads the bounded context from it.
+// produced message to the conversation.Conversation and reads the bounded context from it.
 // It never reconstructs state from its own output - the conversation is the
 // single source.
 //
@@ -32,7 +35,7 @@ const maxStepsUnset = 0
 // 作答,或在设定了预算时步数预算耗尽。默认没有预算:健康的长任务绝不会被引擎
 // 自己选定的计数截断。
 //
-// 循环在一次运行期间拥有会话:把每条产出消息追加进 Conversation,并从其读取
+// 循环在一次运行期间拥有会话:把每条产出消息追加进 conversation.Conversation,并从其读取
 // 有界上下文;绝不从自己的输出反推状态--会话是唯一来源。
 type React struct {
 	maxSteps int
@@ -55,7 +58,7 @@ func WithMaxSteps(n int) ReactOption {
 
 // New builds a React, returning the public Kernel contract.
 // New 构建 React,返回公共 Kernel 契约。
-func NewReact(opts ...ReactOption) contract.Kernel {
+func NewReact(opts ...ReactOption) Kernel {
 	s := &React{maxSteps: maxStepsUnset}
 	for _, opt := range opts {
 		opt(s)
@@ -63,7 +66,7 @@ func NewReact(opts ...ReactOption) contract.Kernel {
 	return s
 }
 
-var _ contract.Kernel = (*React)(nil)
+var _ Kernel = (*React)(nil)
 
 // Run executes the ReAct loop and returns the result. Result.Messages carries
 // this run's trace (the new input plus everything the loop produced), not the
@@ -71,12 +74,12 @@ var _ contract.Kernel = (*React)(nil)
 //
 // Run 执行 ReAct 循环并返回结果。Result.Messages 携带本轮轨迹(新输入加上
 // 循环产出的一切),而非整段会话--会话仍是持久状态。
-func (s *React) Run(ctx context.Context, runCtx contract.RunContext, ports contract.Ports, input *contract.KernelInput) *protocol.Result {
+func (s *React) Run(ctx context.Context, runCtx runctx.RunContext, ports loopports.Ports, input *KernelInput) *session.Result {
 	if input == nil {
-		return runResult(nil, nil, protocol.TerminateError, errors.New("engine: nil input"))
+		return runResult(nil, nil, session.TerminateError, errors.New("engine: nil input"))
 	}
 	if input.Conversation == nil {
-		return runResult(nil, nil, protocol.TerminateError, errors.New("engine: nil conversation"))
+		return runResult(nil, nil, session.TerminateError, errors.New("engine: nil conversation"))
 	}
 	conv := input.Conversation
 
@@ -86,7 +89,7 @@ func (s *React) Run(ctx context.Context, runCtx contract.RunContext, ports contr
 	}
 	// Events leave through the single publish endpoint: the run context stamps
 	// run identity and forwards to the execution's bound Channel (D3).
-	emit := func(ctx context.Context, ev *protocol.Frame) {
+	emit := func(ctx context.Context, ev *event.Frame) {
 		if runCtx != nil {
 			runCtx.Emit(ctx, ev)
 		}
@@ -94,7 +97,7 @@ func (s *React) Run(ctx context.Context, runCtx contract.RunContext, ports contr
 
 	// cur carries the loop's mutable accumulators: this run's trace (the new
 	// input plus every message the loop appends) and the accumulated usage.
-	cur := &reactCursor{produced: make([]*protocol.Message, 0, len(input.Input)+4)}
+	cur := &reactCursor{produced: make([]*model.Message, 0, len(input.Input)+4)}
 	if len(input.Input) > 0 {
 		conv.Append(input.Input...)
 		cur.produced = append(cur.produced, input.Input...)
@@ -109,7 +112,7 @@ func (s *React) Run(ctx context.Context, runCtx contract.RunContext, ports contr
 	bounded := maxSteps > 0
 	for step := 0; !bounded || step < maxSteps; step++ {
 		var (
-			res  *protocol.Result
+			res  *session.Result
 			done bool
 		)
 		ctx, res, done = s.runOneStep(ctx, runCtx, ports, input, conv, emit, cur, step, maxSteps)
@@ -118,7 +121,7 @@ func (s *React) Run(ctx context.Context, runCtx contract.RunContext, ports contr
 		}
 	}
 
-	return runResult(cur.produced, cur.usage, protocol.TerminateMaxSteps, nil)
+	return runResult(cur.produced, cur.usage, session.TerminateMaxSteps, nil)
 }
 
 // reactCursor carries the loop's mutable accumulators between steps: the run
@@ -127,8 +130,8 @@ func (s *React) Run(ctx context.Context, runCtx contract.RunContext, ports contr
 // reactCursor 承载循环在步骤之间传递的可变累加器：迄今产出的运行轨迹与累计 token
 // 用量。
 type reactCursor struct {
-	produced []*protocol.Message
-	usage    *protocol.TokenUsage
+	produced []*model.Message
+	usage    *model.TokenUsage
 }
 
 // runOneStep executes a single loop step and reports whether the loop must end.
@@ -142,16 +145,16 @@ type reactCursor struct {
 // 返回结果恰在 done 为真时非 nil。
 func (s *React) runOneStep(
 	ctx context.Context,
-	runCtx contract.RunContext,
-	ports contract.Ports,
-	input *contract.KernelInput,
-	conv contract.Conversation,
-	emit func(context.Context, *protocol.Frame),
+	runCtx runctx.RunContext,
+	ports loopports.Ports,
+	input *KernelInput,
+	conv conversation.Conversation,
+	emit func(context.Context, *event.Frame),
 	cur *reactCursor,
 	step, maxSteps int,
-) (context.Context, *protocol.Result, bool) {
+) (context.Context, *session.Result, bool) {
 	if ctx.Err() != nil {
-		return ctx, runResult(cur.produced, cur.usage, protocol.TerminateCanceled, ctx.Err()), true
+		return ctx, runResult(cur.produced, cur.usage, session.TerminateCanceled, ctx.Err()), true
 	}
 
 	// Step-boundary safe point: consume steering inputs injected on the
@@ -177,21 +180,21 @@ func (s *React) runOneStep(
 		return s.runPendingToolPhase(ctx, runCtx, ports, conv, emit, cur, pending)
 	}
 
-	stepInfo := &protocol.StepInfo{
+	stepInfo := &loopports.StepInfo{
 		AgentName: input.AgentName,
 		Messages:  msgs,
 		StepIndex: step,
 		MaxSteps:  maxSteps,
 	}
-	var stepRes *protocol.Result
-	ctx, _, err := ports.RunStep(ctx, runCtx, stepInfo, func(ctx context.Context, info *protocol.StepInfo) (context.Context, *protocol.StepInfo, error) {
+	var stepRes *session.Result
+	ctx, _, err := ports.RunStep(ctx, runCtx, stepInfo, func(ctx context.Context, info *loopports.StepInfo) (context.Context, *loopports.StepInfo, error) {
 		outCtx, outInfo, res, err := s.runStepBody(ctx, runCtx, ports, input, conv, emit, cur, step, info)
 		stepRes = res
 		return outCtx, outInfo, err
 	})
 
-	if errors.Is(err, contract.ErrInputSuspended) {
-		return ctx, runResult(cur.produced, cur.usage, protocol.TerminateAwaitingInput, nil), true
+	if errors.Is(err, inputpkg.ErrInputSuspended) {
+		return ctx, runResult(cur.produced, cur.usage, session.TerminateAwaitingInput, nil), true
 	}
 	// An orderly stop is a control signal, not a failure: the loop halts and
 	// the reason reaches the caller as an abort, distinct from TerminateError.
@@ -213,9 +216,9 @@ func (s *React) runOneStep(
 		// 结束的上下文；这一个在请求中途结束，故只剩上下文本身作证据。报成错误会使
 		// 中止的运行与 provider 故障不可区分，重试策略随后就会重试调用方已取消的运行。
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return ctx, runResult(cur.produced, cur.usage, protocol.TerminateCanceled, ctxErr), true
+			return ctx, runResult(cur.produced, cur.usage, session.TerminateCanceled, ctxErr), true
 		}
-		return ctx, runResult(cur.produced, cur.usage, protocol.TerminateError, err), true
+		return ctx, runResult(cur.produced, cur.usage, session.TerminateError, err), true
 	}
 	if stepRes != nil {
 		return ctx, stepRes, true
@@ -233,26 +236,26 @@ func (s *React) runOneStep(
 // done 为真。
 func (s *React) runPendingToolPhase(
 	ctx context.Context,
-	runCtx contract.RunContext,
-	ports contract.Ports,
-	conv contract.Conversation,
-	emit func(context.Context, *protocol.Frame),
+	runCtx runctx.RunContext,
+	ports loopports.Ports,
+	conv conversation.Conversation,
+	emit func(context.Context, *event.Frame),
 	cur *reactCursor,
-	pending []protocol.Call,
-) (context.Context, *protocol.Result, bool) {
-	results, phaseErr := execToolPhase(ctx, runCtx, ports, &protocol.Message{ToolCalls: pending}, func(ev *protocol.Frame) { emit(ctx, ev) })
+	pending []model.Call,
+) (context.Context, *session.Result, bool) {
+	results, phaseErr := execToolPhase(ctx, runCtx, ports, &model.Message{ToolCalls: pending}, func(ev *event.Frame) { emit(ctx, ev) })
 	conv.Append(results...)
 	cur.produced = append(cur.produced, results...)
 	if phaseErr == nil {
 		return ctx, nil, false
 	}
-	if errors.Is(phaseErr, contract.ErrInputSuspended) {
-		return ctx, runResult(cur.produced, cur.usage, protocol.TerminateAwaitingInput, nil), true
+	if errors.Is(phaseErr, inputpkg.ErrInputSuspended) {
+		return ctx, runResult(cur.produced, cur.usage, session.TerminateAwaitingInput, nil), true
 	}
 	if r := stopResult(cur.produced, cur.usage, phaseErr); r != nil {
 		return ctx, r, true
 	}
-	return ctx, runResult(cur.produced, cur.usage, protocol.TerminateError, phaseErr), true
+	return ctx, runResult(cur.produced, cur.usage, session.TerminateError, phaseErr), true
 }
 
 // runStepBody is one model/tool step body: it performs the model call, appends
@@ -265,18 +268,18 @@ func (s *React) runPendingToolPhase(
 // 方映射的控制信号或失败。
 func (s *React) runStepBody(
 	ctx context.Context,
-	runCtx contract.RunContext,
-	ports contract.Ports,
-	input *contract.KernelInput,
-	conv contract.Conversation,
-	emit func(context.Context, *protocol.Frame),
+	runCtx runctx.RunContext,
+	ports loopports.Ports,
+	input *KernelInput,
+	conv conversation.Conversation,
+	emit func(context.Context, *event.Frame),
 	cur *reactCursor,
 	step int,
-	info *protocol.StepInfo,
-) (context.Context, *protocol.StepInfo, *protocol.Result, error) {
+	info *loopports.StepInfo,
+) (context.Context, *loopports.StepInfo, *session.Result, error) {
 	stepMsgs := info.Messages
 
-	resp, usage, modelErr := callModel(ctx, runCtx, ports, stepMsgs, input.InitialGenOpts, input.StreamMode, func(ev *protocol.Frame) { emit(ctx, ev) })
+	resp, usage, modelErr := callModel(ctx, runCtx, ports, stepMsgs, input.InitialGenOpts, input.StreamMode, func(ev *event.Frame) { emit(ctx, ev) })
 	if modelErr != nil {
 		return ctx, info, nil, fmt.Errorf("step %d: %w", step, modelErr)
 	}
@@ -305,7 +308,7 @@ func (s *React) runStepBody(
 
 	hasToolCalls := len(resp.ToolCalls) > 0
 	if hasToolCalls {
-		results, phaseErr := execToolPhase(ctx, runCtx, ports, resp, func(ev *protocol.Frame) { emit(ctx, ev) })
+		results, phaseErr := execToolPhase(ctx, runCtx, ports, resp, func(ev *event.Frame) { emit(ctx, ev) })
 		conv.Append(results...)
 		cur.produced = append(cur.produced, results...)
 		stepMsgs = append(stepMsgs, results...)
@@ -326,7 +329,7 @@ func (s *React) runStepBody(
 	info.HasToolCalls = hasToolCalls
 
 	if !hasToolCalls {
-		return ctx, info, runResult(cur.produced, cur.usage, protocol.TerminateFinished, nil), nil
+		return ctx, info, runResult(cur.produced, cur.usage, session.TerminateFinished, nil), nil
 	}
 	return ctx, info, nil, nil
 }

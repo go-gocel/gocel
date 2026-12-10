@@ -1,10 +1,14 @@
 package react
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/go-gocel/gocel/model"
+)
 
 func TestAgentInput(t *testing.T) {
 	in := &AgentInput{
-		Messages:     []*Message{NewUserMessage("hi")},
+		Messages:     []*model.Message{model.NewUserMessage("hi")},
 		SystemPrompt: "be helpful",
 		StreamMode:   true,
 		MaxSteps:     10,

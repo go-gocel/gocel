@@ -3,10 +3,13 @@ package react
 import (
 	"context"
 	"errors"
+	loopports "github.com/go-gocel/gocel/loop/ports"
+	"github.com/go-gocel/gocel/loop/runctx"
+	"github.com/go-gocel/gocel/loop/state"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/session"
+	"github.com/go-gocel/gocel/tools"
 	"testing"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // endlessPorts models a task that keeps calling tools: every model call asks
@@ -28,34 +31,34 @@ type endlessPorts struct {
 	stopAt int
 }
 
-func (p *endlessPorts) CallModel(context.Context, contract.RunContext, []*protocol.Message, ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error) {
+func (p *endlessPorts) CallModel(context.Context, runctx.RunContext, []*model.Message, ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	if p.stopAt > 0 && p.steps >= p.stopAt {
-		return nil, nil, contract.StopRun("test: enough steps")
+		return nil, nil, tools.StopRun("test: enough steps")
 	}
 	p.steps++
-	return &protocol.Message{
-		Role:      protocol.RoleAssistant,
-		ToolCalls: []protocol.Call{{ID: "call-1", Type: "function", Function: protocol.ToolCallFunction{Name: "work", Arguments: "{}"}}},
+	return &model.Message{
+		Role:      model.RoleAssistant,
+		ToolCalls: []model.Call{{ID: "call-1", Type: "function", Function: model.ToolCallFunction{Name: "work", Arguments: "{}"}}},
 	}, nil, nil
 }
 
-func (p *endlessPorts) CallModelStream(context.Context, contract.RunContext, []*protocol.Message, ...protocol.GenOption) (protocol.StreamReader, error) {
+func (p *endlessPorts) CallModelStream(context.Context, runctx.RunContext, []*model.Message, ...model.GenOption) (model.StreamReader, error) {
 	return nil, errors.New("stream not used")
 }
 
-func (p *endlessPorts) ExecTools(context.Context, contract.RunContext, []*protocol.Call) ([]*protocol.Message, error) {
-	return []*protocol.Message{protocol.NewToolMessage("done", "call-1", "work")}, nil
+func (p *endlessPorts) ExecTools(context.Context, runctx.RunContext, []*model.Call) ([]*model.Message, error) {
+	return []*model.Message{model.NewToolMessage("done", "call-1", "work")}, nil
 }
 
-func (p *endlessPorts) CountTokens(context.Context, []*protocol.Message, ...protocol.GenOption) (int, error) {
+func (p *endlessPorts) CountTokens(context.Context, []*model.Message, ...model.GenOption) (int, error) {
 	return 0, nil
 }
 
-func (p *endlessPorts) ListTools(context.Context) []contract.Callable { return nil }
+func (p *endlessPorts) ListTools(context.Context) []tools.Callable { return nil }
 
-func (p *endlessPorts) State() contract.StateManager { return nil }
+func (p *endlessPorts) State() state.StateManager { return nil }
 
-func (p *endlessPorts) RunStep(ctx context.Context, _ contract.RunContext, info *protocol.StepInfo, body func(context.Context, *protocol.StepInfo) (context.Context, *protocol.StepInfo, error)) (context.Context, *protocol.StepInfo, error) {
+func (p *endlessPorts) RunStep(ctx context.Context, _ runctx.RunContext, info *loopports.StepInfo, body func(context.Context, *loopports.StepInfo) (context.Context, *loopports.StepInfo, error)) (context.Context, *loopports.StepInfo, error) {
 	return body(ctx, info)
 }
 
@@ -85,18 +88,18 @@ func TestReact_UnsetBudgetHasNoStepCeiling(t *testing.T) {
 	const want = 45
 
 	ports := &endlessPorts{stopAt: want}
-	eng := New()
+	eng := NewReact()
 
-	res := eng.Run(context.Background(), nil, ports, &contract.KernelInput{
+	res := eng.Run(context.Background(), nil, ports, &KernelInput{
 		AgentName:    "t",
 		Conversation: newMemConversation(),
-		Input:        []*protocol.Message{protocol.NewUserMessage("go")},
+		Input:        []*model.Message{model.NewUserMessage("go")},
 	})
 
 	if ports.steps != want {
 		t.Fatalf("model was called %d times, want %d: an unset budget must not cap the run (got %v)", ports.steps, want, res.Reason)
 	}
-	if res.Reason != protocol.TerminateAborted {
+	if res.Reason != session.TerminateAborted {
 		t.Fatalf("Reason = %v, want TerminateAborted from the test's own stop", res.Reason)
 	}
 }
@@ -111,19 +114,19 @@ func TestReact_ExplicitBudgetStillBounds(t *testing.T) {
 	const budget = 5
 
 	ports := &endlessPorts{}
-	eng := New()
+	eng := NewReact()
 
-	res := eng.Run(context.Background(), nil, ports, &contract.KernelInput{
+	res := eng.Run(context.Background(), nil, ports, &KernelInput{
 		AgentName:    "t",
 		MaxSteps:     budget,
 		Conversation: newMemConversation(),
-		Input:        []*protocol.Message{protocol.NewUserMessage("go")},
+		Input:        []*model.Message{model.NewUserMessage("go")},
 	})
 
 	if ports.steps != budget {
 		t.Fatalf("model was called %d times, want exactly the %d-step budget", ports.steps, budget)
 	}
-	if res.Reason != protocol.TerminateMaxSteps {
+	if res.Reason != session.TerminateMaxSteps {
 		t.Fatalf("Reason = %v, want TerminateMaxSteps", res.Reason)
 	}
 }
@@ -144,13 +147,13 @@ func TestReact_ZeroBudgetMeansNoCeiling(t *testing.T) {
 	const want = 40
 
 	ports := &endlessPorts{stopAt: want}
-	eng := New()
+	eng := NewReact()
 
-	eng.Run(context.Background(), nil, ports, &contract.KernelInput{
+	eng.Run(context.Background(), nil, ports, &KernelInput{
 		AgentName:    "t",
 		MaxSteps:     0,
 		Conversation: newMemConversation(),
-		Input:        []*protocol.Message{protocol.NewUserMessage("go")},
+		Input:        []*model.Message{model.NewUserMessage("go")},
 	})
 
 	if ports.steps != want {

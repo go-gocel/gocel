@@ -3,6 +3,13 @@ package react
 import (
 	"context"
 	"errors"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/loop/exec"
+	"github.com/go-gocel/gocel/loop/registry"
+	"github.com/go-gocel/gocel/loop/runctx"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/session"
 	"io"
 	"strings"
 	"sync"
@@ -10,15 +17,13 @@ import (
 	"testing"
 	"time"
 
-	contract "github.com/go-gocel/gocel/contract"
-	internalchannel "github.com/go-gocel/gocel/channel"
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/channel"
 )
 
 // memConversation is a minimal engine.Conversation for loop tests.
 type memConversation struct {
 	mu   sync.Mutex
-	msgs []*protocol.Message
+	msgs []*model.Message
 }
 
 func newMemConversation() *memConversation { return &memConversation{} }
@@ -32,13 +37,13 @@ func (*memConversation) SetSystemPrompt(string) {}
 
 func (c *memConversation) Compact(context.Context) {}
 
-func (c *memConversation) Context(context.Context) []*protocol.Message {
+func (c *memConversation) Context(context.Context) []*model.Message {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return append([]*protocol.Message(nil), c.msgs...)
+	return append([]*model.Message(nil), c.msgs...)
 }
 
-func (c *memConversation) Append(msgs ...*protocol.Message) {
+func (c *memConversation) Append(msgs ...*model.Message) {
 	c.mu.Lock()
 	c.msgs = append(c.msgs, msgs...)
 	c.mu.Unlock()
@@ -46,13 +51,13 @@ func (c *memConversation) Append(msgs ...*protocol.Message) {
 
 // sliceStreamReader serves a fixed chunk sequence, then io.EOF.
 type sliceStreamReader struct {
-	chunks []*protocol.Message
+	chunks []*model.Message
 	i      int
 	done   chan struct{}
 	closed bool
 }
 
-func (r *sliceStreamReader) Recv() (*protocol.Message, error) {
+func (r *sliceStreamReader) Recv() (*model.Message, error) {
 	if r.i >= len(r.chunks) {
 		return nil, io.EOF
 	}
@@ -71,34 +76,34 @@ func (r *sliceStreamReader) Close() error {
 
 func (r *sliceStreamReader) Done() <-chan struct{} { return r.done }
 
-func newSliceStreamReader(chunks ...*protocol.Message) *sliceStreamReader {
+func newSliceStreamReader(chunks ...*model.Message) *sliceStreamReader {
 	return &sliceStreamReader{chunks: chunks, done: make(chan struct{})}
 }
 
 // streamModel is a ChatModel whose Stream returns a usage-bearing reader.
 type streamModel struct {
-	usage *protocol.TokenUsage
+	usage *model.TokenUsage
 }
 
-func (m *streamModel) CountTokens(_ context.Context, _ []*protocol.Message, _ ...protocol.GenOption) (int, error) {
+func (m *streamModel) CountTokens(_ context.Context, _ []*model.Message, _ ...model.GenOption) (int, error) {
 	return 0, nil
 }
 
-func (m *streamModel) Generate(_ context.Context, _ []*protocol.Message, _ ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error) {
+func (m *streamModel) Generate(_ context.Context, _ []*model.Message, _ ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	return nil, nil, errors.New("streamModel: Generate not expected")
 }
 
-func (m *streamModel) Stream(_ context.Context, _ []*protocol.Message, _ ...protocol.GenOption) (protocol.StreamReader, error) {
+func (m *streamModel) Stream(_ context.Context, _ []*model.Message, _ ...model.GenOption) (model.StreamReader, error) {
 	// Deliver text chunks, then a final usage-only chunk via Meta[MetaUsage]
 	// (the gocel-llms producer convention).
-	chunks := []*protocol.Message{
-		{Role: protocol.RoleAssistant, Content: "hello "},
-		{Role: protocol.RoleAssistant, Content: "world"},
+	chunks := []*model.Message{
+		{Role: model.RoleAssistant, Content: "hello "},
+		{Role: model.RoleAssistant, Content: "world"},
 	}
 	if m.usage != nil {
-		chunks = append(chunks, &protocol.Message{
-			Role: protocol.RoleAssistant,
-			Meta: map[string]any{protocol.MetaUsage: m.usage},
+		chunks = append(chunks, &model.Message{
+			Role: model.RoleAssistant,
+			Meta: map[string]any{model.MetaUsage: m.usage},
 		})
 	}
 	return newSliceStreamReader(chunks...), nil
@@ -108,16 +113,16 @@ func (m *streamModel) Stream(_ context.Context, _ []*protocol.Message, _ ...prot
 // streaming provider through Message.Meta[MetaUsage] reaches the final
 // Result.TokenUsage (previously lost — review item 5's root cause).
 func TestReact_StreamUsageAccumulated(t *testing.T) {
-	model := &streamModel{usage: &protocol.TokenUsage{
+	m := &streamModel{usage: &model.TokenUsage{
 		PromptTokens: 10, CompletionTokens: 20, TotalTokens: 30,
 	}}
-	rt := internalexecutor.New(model, internalregistry.New(nil))
-	eng := New()
+	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
+	eng := NewReact()
 
-	res := eng.Run(context.Background(), nil, rt, &contract.KernelInput{
+	res := eng.Run(context.Background(), nil, rt, &KernelInput{
 		AgentName:    "t",
 		Conversation: newMemConversation(),
-		Input:        []*protocol.Message{protocol.NewUserMessage("go")},
+		Input:        []*model.Message{model.NewUserMessage("go")},
 		StreamMode:   true,
 	})
 
@@ -133,19 +138,19 @@ func TestReact_StreamUsageAccumulated(t *testing.T) {
 }
 
 // TestReact_EmitsThroughRunContext pins D3: kernel events leave through the
-// per-run RunContext's Emit (stamped with run identity), not a separate
+// per-run runctx.RunContext's Emit (stamped with run identity), not a separate
 // emitter port.
 func TestReact_EmitsThroughRunContext(t *testing.T) {
-	model := &streamModel{}
-	rt := internalexecutor.New(model, internalregistry.New(nil))
-	ch := internalchannel.New()
-	runCtx := internalrunctx.New("sess", "inv-1", "agent", nil, nil, ch, nil)
-	eng := New()
+	m := &streamModel{}
+	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
+	ch := channel.New()
+	runCtx := runctx.NewRunContext("sess", "inv-1", "agent", nil, nil, ch, nil)
+	eng := NewReact()
 
-	res := eng.Run(context.Background(), runCtx, rt, &contract.KernelInput{
+	res := eng.Run(context.Background(), runCtx, rt, &KernelInput{
 		AgentName:    "t",
 		Conversation: newMemConversation(),
-		Input:        []*protocol.Message{protocol.NewUserMessage("go")},
+		Input:        []*model.Message{model.NewUserMessage("go")},
 		StreamMode:   true,
 	})
 	if res.Err != nil {
@@ -156,9 +161,11 @@ func TestReact_EmitsThroughRunContext(t *testing.T) {
 	// ctx is polled), so the assertion is deterministic.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	var frames []*protocol.Frame
+	var frames []*event.Frame
 	for ev := range ch.Events(ctx) {
-		frames = append(frames, ev)
+		if fr, ok := ev.Payload.(*event.Frame); ok {
+			frames = append(frames, fr)
+		}
 	}
 
 	var tokens int
@@ -168,12 +175,12 @@ func TestReact_EmitsThroughRunContext(t *testing.T) {
 			t.Fatalf("frame not stamped with run identity: %+v", ev)
 		}
 		switch ev.Mark {
-		case protocol.MarkStepStart:
+		case event.MarkStepStart:
 			sawStart = true
-		case protocol.MarkStepEnd:
+		case event.MarkStepEnd:
 			sawEnd = true
 		}
-		if ev.Kind == protocol.FrameOutput {
+		if ev.Kind == event.FrameOutput {
 			tokens++
 		}
 	}
@@ -188,14 +195,14 @@ func TestReact_EmitsThroughRunContext(t *testing.T) {
 // TestReact_StreamWithoutUsageLeavesUsageNil verifies the absence of a usage
 // chunk does not fabricate a TokenUsage.
 func TestReact_StreamWithoutUsageLeavesUsageNil(t *testing.T) {
-	model := &streamModel{usage: nil}
-	rt := internalexecutor.New(model, internalregistry.New(nil))
-	eng := New()
+	m := &streamModel{usage: nil}
+	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
+	eng := NewReact()
 
-	res := eng.Run(context.Background(), nil, rt, &contract.KernelInput{
+	res := eng.Run(context.Background(), nil, rt, &KernelInput{
 		AgentName:    "t",
 		Conversation: newMemConversation(),
-		Input:        []*protocol.Message{protocol.NewUserMessage("go")},
+		Input:        []*model.Message{model.NewUserMessage("go")},
 		StreamMode:   true,
 	})
 
@@ -215,11 +222,11 @@ func TestReact_StreamWithoutUsageLeavesUsageNil(t *testing.T) {
 // 截断的模型调用——HTTP 往返超时在引擎看来就是这样。
 type cancelingModel struct{ started chan struct{} }
 
-func (m *cancelingModel) CountTokens(_ context.Context, _ []*protocol.Message, _ ...protocol.GenOption) (int, error) {
+func (m *cancelingModel) CountTokens(_ context.Context, _ []*model.Message, _ ...model.GenOption) (int, error) {
 	return 0, nil
 }
 
-func (m *cancelingModel) Generate(ctx context.Context, _ []*protocol.Message, _ ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error) {
+func (m *cancelingModel) Generate(ctx context.Context, _ []*model.Message, _ ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	// Announce that the call is in flight, then wait for the context to end.
 	// The point of the test is that the context was still alive when the call
 	// started — only then is the cancellation invisible to the step-entry check.
@@ -231,7 +238,7 @@ func (m *cancelingModel) Generate(ctx context.Context, _ []*protocol.Message, _ 
 	return nil, nil, ctx.Err()
 }
 
-func (m *cancelingModel) Stream(context.Context, []*protocol.Message, ...protocol.GenOption) (protocol.StreamReader, error) {
+func (m *cancelingModel) Stream(context.Context, []*model.Message, ...model.GenOption) (model.StreamReader, error) {
 	return nil, nil
 }
 
@@ -247,22 +254,22 @@ func (m *cancelingModel) Stream(context.Context, []*protocol.Message, ...protoco
 // 的上下文会作为调用自身的错误浮出——把它报成 TerminateError 会使中止的运行与
 // provider 故障不可区分，于是重试策略会重试一个用户已取消的运行。
 func TestReact_CancellationDuringModelCallIsCanceledNotError(t *testing.T) {
-	model := &cancelingModel{started: make(chan struct{})}
-	rt := internalexecutor.New(model, internalregistry.New(nil))
-	eng := New()
+	m := &cancelingModel{started: make(chan struct{})}
+	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
+	eng := NewReact()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
-		<-model.started // cancel only once the model call is in flight
+		<-m.started // cancel only once the model call is in flight
 		cancel()
 	}()
-	res := eng.Run(ctx, nil, rt, &contract.KernelInput{
+	res := eng.Run(ctx, nil, rt, &KernelInput{
 		AgentName:    "t",
 		Conversation: newMemConversation(),
-		Input:        []*protocol.Message{protocol.NewUserMessage("go")},
+		Input:        []*model.Message{model.NewUserMessage("go")},
 	})
 
-	if res.Reason != protocol.TerminateCanceled {
+	if res.Reason != session.TerminateCanceled {
 		t.Fatalf("Reason = %v (err %v), want TerminateCanceled", res.Reason, res.Err)
 	}
 	if !errors.Is(res.Err, context.Canceled) {
@@ -277,19 +284,19 @@ func TestReact_CancellationDuringModelCallIsCanceledNotError(t *testing.T) {
 // TestReact_DeadlineDuringModelCallIsCanceled 为超时锁定同一规则，这是真实运行的
 // 形态：调用方的截止时间在 HTTP 请求尚未完成时到期。
 func TestReact_DeadlineDuringModelCallIsCanceled(t *testing.T) {
-	model := &cancelingModel{started: make(chan struct{})}
-	rt := internalexecutor.New(model, internalregistry.New(nil))
-	eng := New()
+	m := &cancelingModel{started: make(chan struct{})}
+	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
+	eng := NewReact()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	res := eng.Run(ctx, nil, rt, &contract.KernelInput{
+	res := eng.Run(ctx, nil, rt, &KernelInput{
 		AgentName:    "t",
 		Conversation: newMemConversation(),
-		Input:        []*protocol.Message{protocol.NewUserMessage("go")},
+		Input:        []*model.Message{model.NewUserMessage("go")},
 	})
 
-	if res.Reason != protocol.TerminateCanceled {
+	if res.Reason != session.TerminateCanceled {
 		t.Fatalf("Reason = %v (err %v), want TerminateCanceled", res.Reason, res.Err)
 	}
 	if !errors.Is(res.Err, context.DeadlineExceeded) {
@@ -308,15 +315,15 @@ type endlessStreamModel struct {
 	recvs   *atomic.Int32
 }
 
-func (m *endlessStreamModel) CountTokens(context.Context, []*protocol.Message, ...protocol.GenOption) (int, error) {
+func (m *endlessStreamModel) CountTokens(context.Context, []*model.Message, ...model.GenOption) (int, error) {
 	return 0, nil
 }
 
-func (m *endlessStreamModel) Generate(context.Context, []*protocol.Message, ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error) {
-	return protocol.NewAssistantMessage("generate path not used"), nil, nil
+func (m *endlessStreamModel) Generate(context.Context, []*model.Message, ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
+	return model.NewAssistantMessage("generate path not used"), nil, nil
 }
 
-func (m *endlessStreamModel) Stream(context.Context, []*protocol.Message, ...protocol.GenOption) (protocol.StreamReader, error) {
+func (m *endlessStreamModel) Stream(context.Context, []*model.Message, ...model.GenOption) (model.StreamReader, error) {
 	close(m.started)
 	return &endlessReader{m: m, done: make(chan struct{})}, nil
 }
@@ -327,9 +334,9 @@ type endlessReader struct {
 	once sync.Once
 }
 
-func (r *endlessReader) Recv() (*protocol.Message, error) {
+func (r *endlessReader) Recv() (*model.Message, error) {
 	r.m.recvs.Add(1)
-	return &protocol.Message{Role: protocol.RoleAssistant, Content: "tick "}, nil
+	return &model.Message{Role: model.RoleAssistant, Content: "tick "}, nil
 }
 
 func (r *endlessReader) Close() error          { r.once.Do(func() { close(r.done) }); return nil }
@@ -347,32 +354,32 @@ func (r *endlessReader) Done() <-chan struct{} { return r.done }
 // 提供方关闭流——对真实提供方而言那是「生成完毕」，而非「用户叫停」。
 func TestReact_CancelDuringStreamEndsTheRun(t *testing.T) {
 	recvs := &atomic.Int32{}
-	model := &endlessStreamModel{started: make(chan struct{}), recvs: recvs}
-	rt := internalexecutor.New(model, internalregistry.New(nil))
-	eng := New()
+	m := &endlessStreamModel{started: make(chan struct{}), recvs: recvs}
+	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
+	eng := NewReact()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
-		<-model.started
+		<-m.started
 		// Let a few chunks through, then cancel mid-stream.
 		time.Sleep(20 * time.Millisecond)
 		cancel()
 	}()
 
-	done := make(chan *protocol.Result, 1)
+	done := make(chan *session.Result, 1)
 	go func() {
-		done <- eng.Run(ctx, nil, rt, &contract.KernelInput{
+		done <- eng.Run(ctx, nil, rt, &KernelInput{
 			AgentName:    "t",
 			Conversation: newMemConversation(),
-			Input:        []*protocol.Message{protocol.NewUserMessage("go")},
+			Input:        []*model.Message{model.NewUserMessage("go")},
 			StreamMode:   true,
 		})
 	}()
 
 	select {
 	case res := <-done:
-		if res.Reason != protocol.TerminateCanceled {
+		if res.Reason != session.TerminateCanceled {
 			t.Fatalf("Reason = %v (err %v), want TerminateCanceled", res.Reason, res.Err)
 		}
 		if !errors.Is(res.Err, context.Canceled) {
@@ -386,7 +393,7 @@ func TestReact_CancelDuringStreamEndsTheRun(t *testing.T) {
 // TestCallModelStampsUsageOnTheMessage verifies the provider's token usage is
 // attached to the assistant message, not only returned beside it.
 //
-// The Conversation port is the only place a context-window policy can live,
+// The conversation.Conversation port is the only place a context-window policy can live,
 // and it is handed messages — never a TokenUsage. A policy that wanted to
 // measure the real context therefore had no way to learn it. Stamping the
 // message closes that gap at the point the usage is already known.
@@ -394,18 +401,18 @@ func TestReact_CancelDuringStreamEndsTheRun(t *testing.T) {
 // TestCallModelStampsUsageOnTheMessage 验证提供方的 token 用量挂在助手消息上，
 // 而不只是在其旁边返回。
 //
-// Conversation 端口是上下文窗口策略唯一能落脚之处，它拿到的是消息——从不是
+// conversation.Conversation 端口是上下文窗口策略唯一能落脚之处，它拿到的是消息——从不是
 // TokenUsage。故想测量真实上下文的策略无从得知。在用量已知之处把它挂到消息上，
 // 即补上该缺口。
 func TestCallModelStampsUsageOnTheMessage(t *testing.T) {
 	resp, got := streamOneCall(t)
 
-	stamped, ok := resp.Meta[protocol.MetaUsage].(*protocol.TokenUsage)
+	stamped, ok := resp.Meta[model.MetaUsage].(*model.TokenUsage)
 	if got == nil || got.PromptTokens != 10 {
 		t.Fatalf("returned usage = %+v, want PromptTokens 10", got)
 	}
 	if !ok || stamped == nil {
-		t.Fatalf("assistant message carries no %q in Meta: %+v", protocol.MetaUsage, resp.Meta)
+		t.Fatalf("assistant message carries no %q in Meta: %+v", model.MetaUsage, resp.Meta)
 	}
 	if stamped.PromptTokens != 10 || stamped.TotalTokens != 30 {
 		t.Fatalf("stamped usage = %+v, want the provider's report", stamped)
@@ -423,11 +430,11 @@ func TestCallModelStampsUsageOnTheMessage(t *testing.T) {
 //
 // streamOneCall 用会上报用量的提供方经 callModel 驱动一次流式模型调用，返回助手
 // 消息与用量。
-func streamOneCall(t *testing.T) (*protocol.Message, *protocol.TokenUsage) {
+func streamOneCall(t *testing.T) (*model.Message, *model.TokenUsage) {
 	t.Helper()
-	model := &streamModel{usage: &protocol.TokenUsage{PromptTokens: 10, CompletionTokens: 20, TotalTokens: 30}}
-	rt := internalexecutor.New(model, internalregistry.New(nil))
-	resp, usage, err := callModel(context.Background(), nil, rt, []*protocol.Message{protocol.NewUserMessage("go")}, nil, true, func(*protocol.Frame) {})
+	m := &streamModel{usage: &model.TokenUsage{PromptTokens: 10, CompletionTokens: 20, TotalTokens: 30}}
+	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
+	resp, usage, err := callModel(context.Background(), nil, rt, []*model.Message{model.NewUserMessage("go")}, nil, true, func(*event.Frame) {})
 	if err != nil {
 		t.Fatalf("callModel: %v", err)
 	}
@@ -436,16 +443,16 @@ func streamOneCall(t *testing.T) (*protocol.Message, *protocol.TokenUsage) {
 
 func TestConversationReadsUsageFromAppendedMessages(t *testing.T) {
 	conv := newMemConversation()
-	conv.Append(protocol.NewUserMessage("go"))
-	conv.Append(&protocol.Message{
-		Role:    protocol.RoleAssistant,
+	conv.Append(model.NewUserMessage("go"))
+	conv.Append(&model.Message{
+		Role:    model.RoleAssistant,
 		Content: "answer",
-		Meta:    map[string]any{protocol.MetaUsage: &protocol.TokenUsage{PromptTokens: 42, TotalTokens: 50}},
+		Meta:    map[string]any{model.MetaUsage: &model.TokenUsage{PromptTokens: 42, TotalTokens: 50}},
 	})
 
 	msgs := conv.Context(context.Background())
 	last := msgs[len(msgs)-1]
-	u, ok := last.Meta[protocol.MetaUsage].(*protocol.TokenUsage)
+	u, ok := last.Meta[model.MetaUsage].(*model.TokenUsage)
 	if !ok || u == nil || u.PromptTokens != 42 {
 		t.Fatalf("last message usage = %+v (ok=%v), want PromptTokens 42", last.Meta, ok)
 	}
@@ -456,18 +463,18 @@ func TestConversationReadsUsageFromAppendedMessages(t *testing.T) {
 //
 // nonStreamModel 以非流式提供方的方式上报用量：仅作返回值，消息上什么都没有。
 type nonStreamModel struct {
-	usage *protocol.TokenUsage
+	usage *model.TokenUsage
 }
 
-func (m *nonStreamModel) CountTokens(_ context.Context, _ []*protocol.Message, _ ...protocol.GenOption) (int, error) {
+func (m *nonStreamModel) CountTokens(_ context.Context, _ []*model.Message, _ ...model.GenOption) (int, error) {
 	return 0, nil
 }
 
-func (m *nonStreamModel) Generate(_ context.Context, _ []*protocol.Message, _ ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error) {
-	return &protocol.Message{Role: protocol.RoleAssistant, Content: "hi"}, m.usage, nil
+func (m *nonStreamModel) Generate(_ context.Context, _ []*model.Message, _ ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
+	return &model.Message{Role: model.RoleAssistant, Content: "hi"}, m.usage, nil
 }
 
-func (m *nonStreamModel) Stream(_ context.Context, _ []*protocol.Message, _ ...protocol.GenOption) (protocol.StreamReader, error) {
+func (m *nonStreamModel) Stream(_ context.Context, _ []*model.Message, _ ...model.GenOption) (model.StreamReader, error) {
 	return nil, errors.New("nonStreamModel: Stream not expected")
 }
 
@@ -477,17 +484,17 @@ func (m *nonStreamModel) Stream(_ context.Context, _ []*protocol.Message, _ ...p
 // TestCallModelStampsUsageWithoutStreaming 验证非流式路径同样被覆盖：策略不得依赖
 // 调用方是否流式。
 func TestCallModelStampsUsageWithoutStreaming(t *testing.T) {
-	model := &nonStreamModel{usage: &protocol.TokenUsage{PromptTokens: 7, CompletionTokens: 3, TotalTokens: 10}}
-	rt := internalexecutor.New(model, internalregistry.New(nil))
+	m := &nonStreamModel{usage: &model.TokenUsage{PromptTokens: 7, CompletionTokens: 3, TotalTokens: 10}}
+	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
 
-	resp, usage, err := callModel(context.Background(), nil, rt, []*protocol.Message{protocol.NewUserMessage("go")}, nil, false, func(*protocol.Frame) {})
+	resp, usage, err := callModel(context.Background(), nil, rt, []*model.Message{model.NewUserMessage("go")}, nil, false, func(*event.Frame) {})
 	if err != nil {
 		t.Fatalf("callModel: %v", err)
 	}
 	if usage == nil || usage.PromptTokens != 7 {
 		t.Fatalf("returned usage = %+v, want PromptTokens 7", usage)
 	}
-	stamped, ok := resp.Meta[protocol.MetaUsage].(*protocol.TokenUsage)
+	stamped, ok := resp.Meta[model.MetaUsage].(*model.TokenUsage)
 	if !ok || stamped == nil || stamped.PromptTokens != 7 {
 		t.Fatalf("non-streaming message carries no usage: %+v", resp.Meta)
 	}
@@ -498,12 +505,12 @@ func TestCallModelStampsUsageWithoutStreaming(t *testing.T) {
 type recordingStreamModel struct {
 	streamModel
 	mu    sync.Mutex
-	calls [][]*protocol.Message
+	calls [][]*model.Message
 }
 
-func (m *recordingStreamModel) Stream(ctx context.Context, msgs []*protocol.Message, opts ...protocol.GenOption) (protocol.StreamReader, error) {
+func (m *recordingStreamModel) Stream(ctx context.Context, msgs []*model.Message, opts ...model.GenOption) (model.StreamReader, error) {
 	m.mu.Lock()
-	m.calls = append(m.calls, append([]*protocol.Message(nil), msgs...))
+	m.calls = append(m.calls, append([]*model.Message(nil), msgs...))
 	m.mu.Unlock()
 	return m.streamModel.Stream(ctx, msgs, opts...)
 }
@@ -521,18 +528,18 @@ func (m *recordingStreamModel) Stream(ctx context.Context, msgs []*protocol.Mess
 // 每次调用刷新、绝不提交到持久会话。此前宿主须经 WithRuntimeFacts 描述框架自身
 // 的状态，而宿主不可能知道的东西（会话 id、真实权限）从未正确过。
 func TestReact_EnvironmentReachesTheModelOncePerCall(t *testing.T) {
-	model := &recordingStreamModel{}
-	rt := internalexecutor.New(model, internalregistry.New(nil))
-	runCtx := internalrunctx.New("sess", "inv-1", "agent", nil, nil, internalchannel.New(),
+	m := &recordingStreamModel{}
+	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
+	runCtx := runctx.NewRunContext("sess", "inv-1", "agent", nil, nil, channel.New(),
 		func() map[string]any { return map[string]any{"cwd": "/work", "deployment": "demo"} },
-		runctx.WithPolicy(contract.ReadOnly{}))
+		runctx.WithPolicy(admission.ReadOnly{}))
 	conv := newMemConversation()
-	eng := New()
+	eng := NewReact()
 
-	res := eng.Run(context.Background(), runCtx, rt, &contract.KernelInput{
+	res := eng.Run(context.Background(), runCtx, rt, &KernelInput{
 		AgentName:    "t",
 		Conversation: conv,
-		Input:        []*protocol.Message{protocol.NewSystemMessage("charter"), protocol.NewUserMessage("go")},
+		Input:        []*model.Message{model.NewSystemMessage("charter"), model.NewUserMessage("go")},
 		StreamMode:   true,
 		MaxSteps:     5,
 	})
@@ -540,14 +547,14 @@ func TestReact_EnvironmentReachesTheModelOncePerCall(t *testing.T) {
 		t.Fatalf("Run err = %v", res.Err)
 	}
 
-	if len(model.calls) == 0 {
+	if len(m.calls) == 0 {
 		t.Fatal("model was never called")
 	}
-	msgs := model.calls[0]
-	if len(msgs) < 3 || msgs[0].Role != protocol.RoleSystem || msgs[0].Content != "charter" {
+	msgs := m.calls[0]
+	if len(msgs) < 3 || msgs[0].Role != model.RoleSystem || msgs[0].Content != "charter" {
 		t.Fatalf("charter not first: %+v", msgs)
 	}
-	if msgs[1].Role != protocol.RoleSystem || !strings.HasPrefix(msgs[1].Content, environmentHeader) {
+	if msgs[1].Role != model.RoleSystem || !strings.HasPrefix(msgs[1].Content, environmentHeader) {
 		t.Fatalf("environment block not a system message at position 1: %+v", msgs[1])
 	}
 	block := msgs[1].Content
@@ -558,7 +565,7 @@ func TestReact_EnvironmentReachesTheModelOncePerCall(t *testing.T) {
 		}
 	}
 	// Exactly one block per call.
-	for i, call := range model.calls {
+	for i, call := range m.calls {
 		n := 0
 		for _, m := range call {
 			if strings.HasPrefix(m.Content, environmentHeader) {
@@ -595,17 +602,17 @@ func TestReact_EnvironmentReachesTheModelOncePerCall(t *testing.T) {
 // TestReact_EnvironmentOmitsWhatIsUnknown 固定未设置的事实被省略而非渲染为零：没有
 // 策略说明、没有环境、没有用量的运行完全不携带块；未设置的步数预算不被报告为 0。
 func TestReact_EnvironmentOmitsWhatIsUnknown(t *testing.T) {
-	model := &recordingStreamModel{}
-	rt := internalexecutor.New(model, internalregistry.New(nil))
-	runCtx := internalrunctx.New("sess", "inv-1", "agent", nil, nil, internalchannel.New(), nil)
-	_ = New().Run(context.Background(), runCtx, rt, &contract.KernelInput{
+	m := &recordingStreamModel{}
+	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
+	runCtx := runctx.NewRunContext("sess", "inv-1", "agent", nil, nil, channel.New(), nil)
+	_ = NewReact().Run(context.Background(), runCtx, rt, &KernelInput{
 		AgentName: "t", Conversation: newMemConversation(), StreamMode: true,
-		Input: []*protocol.Message{protocol.NewUserMessage("go")},
+		Input: []*model.Message{model.NewUserMessage("go")},
 	})
-	for _, m := range model.calls[0] {
-		if strings.HasPrefix(m.Content, environmentHeader) {
-			if strings.Contains(m.Content, "step") || strings.Contains(m.Content, "tokens_used") {
-				t.Fatalf("unset values rendered: %q", m.Content)
+	for _, msg := range m.calls[0] {
+		if strings.HasPrefix(msg.Content, environmentHeader) {
+			if strings.Contains(msg.Content, "step") || strings.Contains(msg.Content, "tokens_used") {
+				t.Fatalf("unset values rendered: %q", msg.Content)
 			}
 		}
 	}
@@ -617,8 +624,8 @@ func TestReact_EnvironmentOmitsWhatIsUnknown(t *testing.T) {
 // explainingPolicy 是带 Explain 的 Policy，供环境块测试使用。
 type explainingPolicy struct{ s string }
 
-func (e explainingPolicy) Decide(protocol.Request) protocol.Decision {
-	return protocol.Decision{Kind: protocol.Allow}
+func (e explainingPolicy) Decide(admission.Request) admission.Decision {
+	return admission.Decision{Kind: admission.Allow}
 }
 func (e explainingPolicy) Explain() string { return e.s }
 
@@ -632,7 +639,7 @@ func (e explainingPolicy) Explain() string { return e.s }
 // 宿主的环境先放入，框架自身的值随后覆盖。名为 "permission" 的宿主键必须被策略实际
 // 执行的值替换——否则该块会携带一份未被执行的声明，正是访问模型要消灭的东西。
 func TestEnvironment_HostCannotForgeFrameworkValues(t *testing.T) {
-	rc := runctx.New("s", "i", "a", nil, nil, nil,
+	rc := runctx.NewRunContext("s", "i", "a", nil, nil, nil,
 		func() map[string]any { return map[string]any{"permission": "everything allowed"} },
 		runctx.WithPolicy(explainingPolicy{"only reads"}))
 	got := renderEnvironment(rc, nil, 0, 0)

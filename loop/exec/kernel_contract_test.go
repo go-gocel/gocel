@@ -1,13 +1,13 @@
-package react
+package exec
 
 import (
 	"context"
 	"errors"
+	"github.com/go-gocel/gocel/loop/registry"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"strings"
 	"testing"
-
-	contract "github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // kernelSimpleTool is a no-op tool for tool-hook contract tests.
@@ -19,44 +19,44 @@ type kernelSimpleTool struct {
 func (t *kernelSimpleTool) Name() string           { return t.name }
 func (t *kernelSimpleTool) Description() string    { return t.desc }
 func (t *kernelSimpleTool) Schema() map[string]any { return map[string]any{"type": "object"} }
-func (t *kernelSimpleTool) Meta() protocol.ToolMeta {
-	return protocol.ToolMeta{}
+func (t *kernelSimpleTool) Meta() tools.ToolMeta {
+	return tools.ToolMeta{}
 }
-func (t *kernelSimpleTool) Run(context.Context, contract.RunContext, string) (string, error) {
+func (t *kernelSimpleTool) Run(context.Context, tools.Run, string) (string, error) {
 	return "ok", nil
 }
 
 // errModel always fails Generate; it drives the model-error propagation contract.
 type errModel struct{}
 
-func (m *errModel) Generate(context.Context, []*protocol.Message, ...protocol.GenOption) (*protocol.Message, *protocol.TokenUsage, error) {
+func (m *errModel) Generate(context.Context, []*model.Message, ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	return nil, nil, errors.New("model failure")
 }
-func (m *errModel) Stream(context.Context, []*protocol.Message, ...protocol.GenOption) (protocol.StreamReader, error) {
+func (m *errModel) Stream(context.Context, []*model.Message, ...model.GenOption) (model.StreamReader, error) {
 	return nil, errors.New("model failure")
 }
-func (m *errModel) CountTokens(context.Context, []*protocol.Message, ...protocol.GenOption) (int, error) {
+func (m *errModel) CountTokens(context.Context, []*model.Message, ...model.GenOption) (int, error) {
 	return 0, nil
 }
 
 // TestExecTools_InterceptorBeforeToolCall_Blocks: an interceptor error yields
 // a structured, identity-bearing blocked message.
 func TestExecTools_InterceptorBeforeToolCall_Blocks(t *testing.T) {
-	reg := registry.New([]contract.Callable{&kernelSimpleTool{name: "test_tool", desc: "a test tool"}})
-	rt := New(nil, reg)
+	reg := registry.NewRegistry([]tools.Callable{&kernelSimpleTool{name: "test_tool", desc: "a test tool"}})
+	rt := NewExecutor(nil, reg)
 
-	rt.OnInterceptor(func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
+	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
 		return nil, errors.New("blocked by test")
 	})
 
-	results, _ := rt.ExecTools(context.Background(), execCtx(), []*protocol.Call{
-		{ID: "call_1", Type: "function", Function: protocol.ToolCallFunction{Name: "test_tool", Arguments: "{}"}},
+	results, _ := rt.ExecTools(context.Background(), execCtx(), []*model.Call{
+		{ID: "call_1", Type: "function", Function: model.ToolCallFunction{Name: "test_tool", Arguments: "{}"}},
 	})
 	if len(results) != 1 || results[0] == nil {
 		t.Fatalf("expected 1 non-nil result, got %d", len(results))
 	}
 	msg := results[0]
-	if msg.Role != protocol.RoleTool {
+	if msg.Role != model.RoleTool {
 		t.Fatalf("role = %v, want tool", msg.Role)
 	}
 	if !strings.Contains(msg.Content, "blocked by test") {
@@ -71,10 +71,10 @@ func TestExecTools_InterceptorBeforeToolCall_Blocks(t *testing.T) {
 // the result after next and returns an error replaces it with a structured
 // rejection message.
 func TestExecTools_InterceptorAfterToolCall_Rejects(t *testing.T) {
-	reg := registry.New([]contract.Callable{&kernelSimpleTool{name: "test_tool", desc: "a test tool"}})
-	rt := New(nil, reg)
+	reg := registry.NewRegistry([]tools.Callable{&kernelSimpleTool{name: "test_tool", desc: "a test tool"}})
+	rt := NewExecutor(nil, reg)
 
-	rt.OnInterceptor(func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
+	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
 		res, err := next(ctx, call)
 		if err != nil {
 			return res, err
@@ -85,8 +85,8 @@ func TestExecTools_InterceptorAfterToolCall_Rejects(t *testing.T) {
 		return res, nil
 	})
 
-	results, _ := rt.ExecTools(context.Background(), execCtx(), []*protocol.Call{
-		{ID: "call_1", Type: "function", Function: protocol.ToolCallFunction{Name: "test_tool", Arguments: "{}"}},
+	results, _ := rt.ExecTools(context.Background(), execCtx(), []*model.Call{
+		{ID: "call_1", Type: "function", Function: model.ToolCallFunction{Name: "test_tool", Arguments: "{}"}},
 	})
 	if len(results) != 1 || results[0] == nil {
 		t.Fatalf("expected 1 non-nil result, got %d", len(results))
@@ -104,24 +104,24 @@ func TestExecTools_InterceptorAfterToolCall_Rejects(t *testing.T) {
 // (E1 deliberate change): a blocked call fails alone while its siblings still
 // execute, and every tool_call still receives a message.
 func TestExecTools_InterceptorBlocksPerCall(t *testing.T) {
-	reg := registry.New([]contract.Callable{
+	reg := registry.NewRegistry([]tools.Callable{
 		&kernelSimpleTool{name: "allowed"},
 		&kernelSimpleTool{name: "blocked1"},
 		&kernelSimpleTool{name: "blocked2"},
 	})
-	rt := New(nil, reg)
+	rt := NewExecutor(nil, reg)
 
-	rt.OnInterceptor(func(ctx context.Context, runCtx contract.RunContext, call *contract.Call, next contract.Next) (*contract.CallResult, error) {
+	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
 		if call.Name == "allowed" {
 			return next(ctx, call)
 		}
 		return nil, errors.New("blocked: " + call.Name)
 	})
 
-	results, _ := rt.ExecTools(context.Background(), execCtx(), []*protocol.Call{
-		{ID: "call_a", Type: "function", Function: protocol.ToolCallFunction{Name: "allowed", Arguments: "{}"}},
-		{ID: "call_b", Type: "function", Function: protocol.ToolCallFunction{Name: "blocked1", Arguments: "{}"}},
-		{ID: "call_c", Type: "function", Function: protocol.ToolCallFunction{Name: "blocked2", Arguments: "{}"}},
+	results, _ := rt.ExecTools(context.Background(), execCtx(), []*model.Call{
+		{ID: "call_a", Type: "function", Function: model.ToolCallFunction{Name: "allowed", Arguments: "{}"}},
+		{ID: "call_b", Type: "function", Function: model.ToolCallFunction{Name: "blocked1", Arguments: "{}"}},
+		{ID: "call_c", Type: "function", Function: model.ToolCallFunction{Name: "blocked2", Arguments: "{}"}},
 	})
 	if len(results) != 3 {
 		t.Fatalf("expected 3 results, got %d", len(results))
@@ -145,8 +145,8 @@ func TestExecTools_InterceptorBlocksPerCall(t *testing.T) {
 // TestCallModel_ErrorPropagates: a model error surfaces unchanged — there is
 // no result hook to wrap it; observation/rewrite lives on the interceptor.
 func TestCallModel_ErrorPropagatesUnwrapped(t *testing.T) {
-	rt := New(&errModel{}, nil)
-	_, _, err := rt.CallModel(context.Background(), nil, []*protocol.Message{protocol.NewUserMessage("test")})
+	rt := NewExecutor(&errModel{}, nil)
+	_, _, err := rt.CallModel(context.Background(), nil, []*model.Message{model.NewUserMessage("test")})
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}

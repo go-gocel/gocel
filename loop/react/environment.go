@@ -2,10 +2,10 @@ package react
 
 import (
 	"encoding/json"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/loop/runctx"
+	"github.com/go-gocel/gocel/model"
 	"strings"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // environmentHeader opens the environment block the model reads. It names the
@@ -24,7 +24,7 @@ const environmentHeader = "# Environment\n"
 //   - how much is left: tokens spent this run, and the step budget when one
 //     is set;
 //   - what the host knows about the surroundings, through
-//     RunContext.Environment — the part the framework cannot derive.
+//     runctx.RunContext.Environment — the part the framework cannot derive.
 //
 // Every value is read fresh per call and the block is per-call context, never
 // stored in the conversation: the model carries exactly one picture, and a
@@ -34,12 +34,12 @@ const environmentHeader = "# Environment\n"
 // renderEnvironment 为一次模型调用构建环境块，只取模型据以推理的三项内容：
 //   - 本次运行能做什么——读自执行它的策略，故模型所信的权限就是 Admit 的裁决；
 //   - 还剩多少——本次运行已花的 token，以及设定了的步数预算；
-//   - 宿主对环境的所知，经 RunContext.Environment——框架无法推导的那部分。
+//   - 宿主对环境的所知，经 runctx.RunContext.Environment——框架无法推导的那部分。
 //
 // 每个值每次调用重新读取，该块是逐次上下文，绝不存入会话：模型恰携带一份画面，
 // 运行自身造成的变化正是下一次调用所见。来源未提供的值被省略：未设置的事实是
 // 未知，而非零。
-func renderEnvironment(runCtx contract.RunContext, usage *protocol.TokenUsage, step, maxSteps int) string {
+func renderEnvironment(runCtx runctx.RunContext, usage *model.TokenUsage, step, maxSteps int) string {
 	// The host's environment goes in first and the framework's own values are
 	// written over it: a host key named "permission" or "tokens_used" is
 	// replaced by what is actually enforced, never the other way round.
@@ -51,7 +51,7 @@ func renderEnvironment(runCtx contract.RunContext, usage *protocol.TokenUsage, s
 		for k, v := range runCtx.Environment() {
 			m[k] = v
 		}
-		if ex, ok := runCtx.Policy().(contract.Explainer); ok {
+		if ex, ok := runCtx.Policy().(admission.Explainer); ok {
 			if s := ex.Explain(); s != "" {
 				m["permission"] = s
 			}
@@ -88,13 +88,13 @@ func renderEnvironment(runCtx contract.RunContext, usage *protocol.TokenUsage, s
 //
 // withEnvironment 把渲染后的块紧跟在首个 system 章程之后；无章程时置于首位。它是
 // 逐次上下文：绝不追加到持久会话。
-func withEnvironment(msgs []*protocol.Message, block string) []*protocol.Message {
+func withEnvironment(msgs []*model.Message, block string) []*model.Message {
 	if block == "" {
 		return msgs
 	}
-	envMsg := protocol.NewSystemMessage(block)
-	out := make([]*protocol.Message, 0, len(msgs)+1)
-	if len(msgs) > 0 && msgs[0].Role == protocol.RoleSystem && !strings.HasPrefix(msgs[0].Content, environmentHeader) {
+	envMsg := model.NewSystemMessage(block)
+	out := make([]*model.Message, 0, len(msgs)+1)
+	if len(msgs) > 0 && msgs[0].Role == model.RoleSystem && !strings.HasPrefix(msgs[0].Content, environmentHeader) {
 		out = append(out, msgs[0], envMsg)
 		return append(out, msgs[1:]...)
 	}

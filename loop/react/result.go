@@ -1,32 +1,28 @@
 package react
 
 import (
-	"context"
 	"errors"
-	"fmt"
-	"io"
-
-	"github.com/go-gocel/gocel/contract"
-	"github.com/go-gocel/gocel/protocol"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/session"
+	"github.com/go-gocel/gocel/tools"
 )
 
-
-func stopResult(produced []*protocol.Message, usage *protocol.TokenUsage, err error) *protocol.Result {
-	var stop *contract.StopError
+func stopResult(produced []*model.Message, usage *model.TokenUsage, err error) *session.Result {
+	var stop *tools.StopError
 	if !errors.As(err, &stop) {
 		return nil
 	}
 	reason := stop.Reason
 	if reason == "" {
-		reason = protocol.DefaultAbortReason
+		reason = session.DefaultAbortReason
 	}
-	return runResult(produced, usage, protocol.TerminateAborted, protocol.AbortError(reason))
+	return runResult(produced, usage, session.TerminateAborted, session.AbortError(reason))
 }
 
 // runResult builds a result whose Messages are the run's trace and whose
 // Content is its last assistant message.
-func runResult(produced []*protocol.Message, usage *protocol.TokenUsage, reason protocol.TerminateReason, err error) *protocol.Result {
-	return &protocol.Result{
+func runResult(produced []*model.Message, usage *model.TokenUsage, reason session.TerminateReason, err error) *session.Result {
+	return &session.Result{
 		Content:    lastContent(produced),
 		Messages:   produced,
 		TokenUsage: usage,
@@ -36,10 +32,10 @@ func runResult(produced []*protocol.Message, usage *protocol.TokenUsage, reason 
 }
 
 // lastContent returns the last assistant message's text content.
-func lastContent(msgs []*protocol.Message) string {
+func lastContent(msgs []*model.Message) string {
 	for i := len(msgs) - 1; i >= 0; i-- {
 		m := msgs[i]
-		if m != nil && m.Role == protocol.RoleAssistant && m.Content != "" {
+		if m != nil && m.Role == model.RoleAssistant && m.Content != "" {
 			return m.Content
 		}
 	}
@@ -56,12 +52,12 @@ func lastContent(msgs []*protocol.Message) string {
 //
 // 缓存字段同样累加：跨多次调用的一轮必须汇总每次的缓存流量，否则上报的命中率只描述
 // 最后一次调用。
-func accumulateUsage(total, add *protocol.TokenUsage) *protocol.TokenUsage {
+func accumulateUsage(total, add *model.TokenUsage) *model.TokenUsage {
 	if add == nil {
 		return total
 	}
 	if total == nil {
-		return &protocol.TokenUsage{
+		return &model.TokenUsage{
 			PromptTokens:     add.PromptTokens,
 			CompletionTokens: add.CompletionTokens,
 			TotalTokens:      add.TotalTokens,
@@ -76,4 +72,3 @@ func accumulateUsage(total, add *protocol.TokenUsage) *protocol.TokenUsage {
 	total.CacheWriteTokens += add.CacheWriteTokens
 	return total
 }
-

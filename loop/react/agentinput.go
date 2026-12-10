@@ -1,5 +1,7 @@
 package react
 
+import "github.com/go-gocel/gocel/model"
+
 // AgentInput is the input to an Agent's Run method: the messages to run, the
 // system prompt, and options.
 //
@@ -25,7 +27,7 @@ type AgentInput struct {
 	// single rule and its two cases.
 	//
 	// Messages 被追加到本次运行的 conversation；单一规则与两种情形见类型文档。
-	Messages     []*Message
+	Messages     []*model.Message
 	SystemPrompt string
 	// StreamMode requests per-token streaming generation from the engine.
 	// It is a generation-mode setting, not a transport concern: whether a
