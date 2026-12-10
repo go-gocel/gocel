@@ -36,7 +36,7 @@ type RunContextSpec struct {
 	State         state.StateManager
 	Channel       channel.Channel
 	Environment   func() map[string]any
-	Sampler       model.Sampler
+	Sampler       tools.Sampler
 	Policy        admission.Policy
 	InputResolver input.InputResolver
 }
