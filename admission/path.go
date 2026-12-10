@@ -25,10 +25,10 @@ func (p Path) InScope(s Scope) bool {
 
 // pathWithin reports whether child is root or nested under it, by path
 // components rather than string prefix so that /a/bc is not under /a/b.
-// The same semantics as builtin/workspace's containment check.
+// The same semantics as workspace's containment check.
 //
 // pathWithin 报告 child 是否为 root 或嵌套于其下——按路径分量而非字符串前缀判定，
-// 故 /a/bc 不在 /a/b 之下。与 builtin/workspace 的越界判定语义相同。
+// 故 /a/bc 不在 /a/b 之下。与 workspace 的越界判定语义相同。
 func pathWithin(root, child string) bool {
 	if child == root {
 		return true

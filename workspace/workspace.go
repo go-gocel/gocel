@@ -21,11 +21,11 @@ const (
 
 // Workspace is the single, immutable source of root and path-resolution facts
 // bound to one turn. It is the port every workspace
-// implementation satisfies: the default one in builtin/workspace, and any
+// implementation satisfies: the default one in workspace, and any
 // other a host supplies.
 //
 // Workspace 是一次 turn 绑定的根与路径解析的单一不可变来源。
-// 它是每个工作区实现都满足的端口：builtin/workspace 中的默认实现，以及宿主
+// 它是每个工作区实现都满足的端口：workspace 中的默认实现，以及宿主
 // 提供的任何其他实现。
 type Workspace interface {
 	// Root returns the absolute workspace root.

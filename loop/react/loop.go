@@ -76,10 +76,10 @@ var _ Kernel = (*React)(nil)
 // 循环产出的一切),而非整段会话--会话仍是持久状态。
 func (s *React) Run(ctx context.Context, runCtx runctx.RunContext, ports loopports.Ports, input *KernelInput) *session.Result {
 	if input == nil {
-		return runResult(nil, nil, session.TerminateError, errors.New("engine: nil input"))
+		return runResult(nil, nil, session.TerminateError, errors.New("react: nil input"))
 	}
 	if input.Conversation == nil {
-		return runResult(nil, nil, session.TerminateError, errors.New("engine: nil conversation"))
+		return runResult(nil, nil, session.TerminateError, errors.New("react: nil conversation"))
 	}
 	conv := input.Conversation
 

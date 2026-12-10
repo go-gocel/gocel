@@ -1,42 +1,26 @@
-// Package turn drives exactly one agent turn: it hands a prompt to a gocel
-// agent, streams the frames the run produces, and reports how the turn ended.
-// It knows nothing about conversations, sessions or clients, so every protocol
-// face can use it — including a stateless one whose caller keeps no session at
-// all.
+// Package turn 驱动恰好一轮：把一句用户消息交给已装配的 agent，按序流出这一轮的帧，
+// 报告这一轮如何结束。它不认识对话、会话或客户端，故每个协议面都能用它——包括完全不
+// 持有会话的无状态面。
 //
-// The caller owns the agent and the conversation; this package only sequences
-// them. That split is what lets a face choose its own lifetime model: a
-// long-lived session, a per-request execution, or anything else.
+// # 它是什么
 //
-// 包 turn 只驱动一轮 agent 运行：把提示交给 gocel agent，流式投递该轮产生的帧，
-// 并报告轮次如何结束。它不知道对话、会话或客户端的存在，故每个协议面都能用它——
-// 包括调用方完全不持有会话的无状态面。
+// 一轮的时序：读水位 → 跑一轮 → 回放新帧 → 归纳结果。
 //
-// 调用方拥有 agent 与会话，本包只负责它们的时序。这层切分使各协议面能自选生命周期
-// 模型：长驻会话、逐请求执行，或任何其他形态。
+// # 在项目中的位置
 //
-// Layer: beside assembly (L2), above contract and protocol. It imports neither
-// assembly nor internal/*: Driver and Runner are declared here so a face can be
-// tested with a fake agent and this package never names a concrete one.
+// 门面件。依赖 event、model、session、loop/conversation、loop/react 的契约；不认识
+// 内核实现。Driver 由 agent 实现（gocel 门面处有编译期断言）。
 //
-// 层：与 assembly（L2）并列，位于 contract 与 protocol 之上。它既不 import
-// assembly 也不 import internal/*：Driver 与 Runner 在此声明，故协议面可用 fake
-// agent 测试，而本包永不指名任何具体实现。
+// # 开放的 API
 //
-// Open surface: Driver, Runner, Run, Outcome and Sink — the minimum a face needs
-// to start a turn, receive its frames in order, and learn how it ended.
+//	Driver        一轮所需的 agent 形状：Events（帧流）、Seq（水位）、TurnInput
+//	Runner        RunTurn(ctx, conv, input) (*session.Result, error)
+//	Run(ctx, d, r, conv, text, start, sink) Outcome   驱动一轮；start 是调用前读的水位
+//	Outcome       一轮怎么结束的（原因、内容、用量、错误），不含协议词汇
+//	Sink          接收每一帧的函数
 //
-// 开放能力：Driver、Runner、Run、Outcome、Sink——一个协议面启动一轮、按序接收帧、
-// 得知如何结束所需的最小集合。
+// # 怎么用
 //
-// May depend on: contract, protocol, standard library.
-//
-// Must not: import assembly, a model implementation, or a transport. A face that
-// needs different sequencing (parallel turns, resumable turns, a different frame
-// policy) writes its own driver instead of importing this one.
-//
-// 允许依赖：contract、protocol、标准库。
-//
-// 禁止：import assembly、任何模型实现或传输层。需要不同时序（并行轮次、可恢复
-// 轮次、不同的帧策略）的协议面，自行实现驱动而不是使用本包。
+//	start := a.Seq()
+//	out := turn.Run(ctx, a, a, conv, "你好", start, func(f *event.Frame) { render(f) })
 package turn

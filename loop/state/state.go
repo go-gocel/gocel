@@ -6,13 +6,13 @@ import (
 
 // State is the default StateManager implementation: a
 // concurrency-safe key-value store with change observation. It is the
-// canonical default for Runtime.State() — shared across modules, agents,
+// canonical default for RunContext.State() — shared across modules, agents,
 // and graphs during a run. Watcher callbacks run OUTSIDE the store lock
 // (re-entrant mutations are safe); a nil OR empty key list watches every
 // key.
 //
 // State 是默认 StateManager 实现：并发安全的键值存储 + 变更观察。
-// 它是 Runtime.State() 的标准默认实现——在运行期间跨模块、跨 Agent、跨图
+// 它是 RunContext.State() 的标准默认实现——在运行期间跨模块、跨 Agent、跨图
 // 共享。观察者回调在锁外执行（可重入变更安全）；nil 或空键列表监听所有键。
 type State struct {
 	mu       sync.RWMutex

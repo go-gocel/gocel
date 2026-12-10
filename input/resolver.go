@@ -13,7 +13,7 @@ import (
 //
 // ErrInputUnavailable 在运行需要外部输入但无法取得时（无通道/无策略）由
 // RunContext.RequestInput 返回。它是 fail-closed 错误：无法应答的请求绝不静默放行。
-var ErrInputUnavailable = errors.New("runtime: input unavailable")
+var ErrInputUnavailable = errors.New("input: unavailable")
 
 // ErrInputSuspended is returned by RunContext.RequestInput when the run's
 // strategy hands control back instead of blocking — the persistent-suspension
@@ -26,7 +26,7 @@ var ErrInputUnavailable = errors.New("runtime: input unavailable")
 // RunContext.RequestInput 返回。它是控制信号而非失败：待决请求保持权威，运行
 // 停驻于 awaiting-input，待应答到达后由恢复继续（可能跨重启）。进程内策略
 // 从不返回它。
-var ErrInputSuspended = errors.New("runtime: input suspended")
+var ErrInputSuspended = errors.New("input: suspended")
 
 // InputResolver is the pluggable human-in-the-loop execution strategy. It is
 // the port behind RunContext.RequestInput: the in-process strategy blocks the

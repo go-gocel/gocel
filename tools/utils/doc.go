@@ -1,35 +1,28 @@
-// atomic file writes, file permissions, binary/text detection, glob matching,
-// workspace path resolution, .gitignore matching and version checks.
+// Package utils 是工具面的共享抽屉：内置工具都用、但不属于任何一个工具的无状态辅助。
+// 它有意是杂的——按主题拆到单一职责在这里只会制造更多的包，而不会让任何一个工具更清楚。
 //
-// Layer: L4 (extension). Used by ext/native/* only.
+// # 它是什么
 //
-// Open surface: WriteFileAtomic, FilePerm, DefaultPerm, IsTextFile,
-// IsBinaryFile, IsTextExt, TypeExts, GlobMatch, FileVersion, CheckVersion,
-// StaleVersionError, IsStaleVersion, FormatResult, IOWorkers, IsSkippedDir,
-// HideWindow, ToolResult, Gitignore with ParseGitignore and LoadGitignore.
+// 文件原子写与权限、文件锁、.gitignore 解析与匹配、文本/二进制判定、glob 匹配、
+// 版本探测、工具结果的 JSON 格式、进程窗口隐藏。
 //
-// May depend on: the standard library only.
+// # 在项目中的位置
 //
-// Must not: import any gocel package — in particular not runtime/contract.
-// ResolvePath, which needs a RunContext, lives in ext instead.
+// tools 能力面的叶子子包。只依赖标准库。被 tools/native/*、extension/evolve 使用。
 //
-// Status: implemented. Moved here from the retired utils package; the
-// package is now a leaf and no longer couples tool helpers to the kernel.
+// # 开放的 API
 //
-// 包 util 持有内置工具共享的无状态辅助：原子写文件、文件权限、二进制/文本
-// 判定、glob 匹配、工作区路径解析、.gitignore 匹配与版本检查。
+//	WriteFileAtomic / FilePerm / DefaultPerm     原子写与权限
+//	LockFile                                      进程内文件锁
+//	ParseGitignore / LoadGitignore / Gitignore    .gitignore 规则
+//	IsTextFile / IsBinaryFile / IsTextExt / TypeExts   文本与二进制判定
+//	GlobMatch                                     ** glob 匹配
+//	FileVersion / CheckVersion / StaleVersionError / IsStaleVersion   内容版本与过期判定
+//	FormatResult / FormatError / ToolResult       工具结果的 JSON 形态
+//	IOWorkers                                     文件读取的并发度
+//	HideWindow                                    子进程不弹窗（Windows）
 //
-// 层：L4（扩展），仅供 ext/native/* 使用。
+// # 怎么用
 //
-// 开放能力：WriteFileAtomic、FilePerm、DefaultPerm、IsTextFile、
-// IsBinaryFile、IsTextExt、TypeExts、GlobMatch、FileVersion、CheckVersion、
-// StaleVersionError、IsStaleVersion、FormatResult、IOWorkers、IsSkippedDir、
-// HideWindow、ToolResult、Gitignore 及 ParseGitignore、LoadGitignore。
-//
-// 允许依赖：仅标准库。
-//
-// 禁止：import 任何 gocel 包，尤其是 runtime/contract。需要 RunContext 的
-// ResolvePath 已移入 ext。
-//
-// 状态：已实现。已自退役的 utils 包迁入；本包现为叶子，工具辅助不再耦合内核。
+// 只被工具与扩展内部使用；使用方不直接接触。
 package utils

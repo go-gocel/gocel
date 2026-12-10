@@ -10,7 +10,7 @@
 //
 // # 在项目中的位置
 //
-// 词汇层 + 工具箱。向上被 internal/loop 调用、被根包安装；向下依赖 model
+// 词汇层 + 工具箱。向上被 loop 调用、被根包安装；向下依赖 model
 // （结果要说话）、workspace（要读写）、channel（要发事件）、admission（声明副作用）。
 // 不依赖 extension：工具不认识宿主。
 //

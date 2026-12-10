@@ -9,7 +9,7 @@ import (
 //
 // ErrStopRun 是每个 StopError 携带的哨兵，使拦截器既可经 errors.Is(err,
 // ErrStopRun) 也可经 errors.As 被识别。
-var ErrStopRun = errors.New("runtime: run stopped")
+var ErrStopRun = errors.New("tools: run stopped")
 
 // StopError is a control signal an Interceptor returns to end the run
 // orderly: the loop stops, the terminal reason becomes TerminateAborted, and
@@ -41,7 +41,7 @@ type StopError struct {
 // Error 渲染停止信号。
 func (e *StopError) Error() string {
 	if e.Reason == "" {
-		return "runtime: run stopped"
+		return "tools: run stopped"
 	}
 	return "runtime: run stopped: " + e.Reason
 }

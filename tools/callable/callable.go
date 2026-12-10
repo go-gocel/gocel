@@ -175,14 +175,14 @@ func (t *Func) ResolveResource(ctx context.Context, env tools.Run, effect admiss
 var _ tools.ResourceResolver = (*Func)(nil)
 
 // WithTimeout declares the tool's cooperative execution budget in
-// milliseconds (tools.ToolMeta.TimeoutMs). The Runtime enforces the
+// milliseconds (tools.ToolMeta.TimeoutMs). The executor enforces the
 // deadline per call while tools run concurrently; a timed-out call
 // surfaces as a structured TOOL_TIMEOUT error. Only signal-forwarding
 // tools should declare a budget — a tool that ignores context
 // cancellation will not stop on timeout.
 //
 // WithTimeout 声明工具的协作式执行预算（毫秒，
-// tools.ToolMeta.TimeoutMs）。Runtime 在工具并发执行时为每次调用强制
+// tools.ToolMeta.TimeoutMs）。执行器在工具并发执行时为每次调用强制
 // 截止时间；超时调用以结构化 TOOL_TIMEOUT 错误了结。只有转发信号的
 // 工具应声明预算——忽略 context 取消的工具不会在超时后停止。
 func WithTimeout(timeoutMs int64) Option {

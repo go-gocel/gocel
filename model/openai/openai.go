@@ -11,7 +11,7 @@
 //
 // May depend on: protocol, model/transport, standard library.
 //
-// Must not: import internal/*; import assembly or model (the factory above it);
+// Must not: import loop or the assembly root;
 // reach into another dialect.
 //
 // 包 openai 把 OpenAI Chat Completions API 适配到框架的 model.ChatModel 契约。
@@ -25,7 +25,7 @@
 //
 // 允许依赖：protocol、model/transport、标准库。
 //
-// 禁止：import internal/*；import assembly 或 model（其上的工厂）；触及另一个
+// 禁止：import loop 或装配根；触及另一个
 // 方言。
 package openai
 

@@ -117,10 +117,10 @@ type CallView struct {
 // ── Define options ──────────────────────────────────────────────────────
 
 // DefineOption configures a Define call. It is a type alias for the
-// framework's callable.Option so the user never imports ext/callable.
+// framework's callable.Option so the user never imports tools/callable.
 //
 // DefineOption 配置 Define 调用。它是框架 callable.Option 的类型别名，
-// 使用户无需导入 ext/callable。
+// 使用户无需导入 tools/callable。
 type DefineOption = extcallable.Option
 
 // Desc sets the tool's description sent to the model.

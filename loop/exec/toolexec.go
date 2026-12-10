@@ -2,10 +2,10 @@ package exec
 
 // ── Concurrent tool execution ───────────────────────────────────────────
 //
-// 工具并发执行是 Runtime 的私有机制（从编排层上移）：编排包
+// 工具并发执行是执行器的私有机制：循环
 // 只负责组合 Agent，"怎么执行工具调用"归执行层。独立调用并行（信号量
 // 控制），panic/超时/未找到均降级为结构化的 {"error": ...} 工具消息，
-// 绝不拖垮批次。唯一入口是 Runtime.ExecTools，故此处全部非导出。
+// 绝不拖垮批次。唯一入口是 Executor.ExecTools，故此处全部非导出。
 
 import (
 	"context"

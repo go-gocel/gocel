@@ -12,7 +12,7 @@
 // May depend on: protocol, standard library.
 //
 // Must not: import a dialect package, import model (its parent), import
-// internal/*, contain provider-specific field names.
+// loop, contain provider-specific field names.
 //
 // 包 transport 是每个提供方方言共享的、与方言无关的 HTTP 接缝：一条 POST/SSE
 // 路径、一份错误契约（model.ModelError）、一套重试策略、一个 SSE 帧切分器。
@@ -25,7 +25,7 @@
 //
 // 允许依赖：protocol、标准库。
 //
-// 禁止：import 方言包、import model（其父包）、import internal/*、出现提供方
+// 禁止：import 方言包、import model（其父包）、import loop、出现提供方
 // 专有字段名。
 package transport
 

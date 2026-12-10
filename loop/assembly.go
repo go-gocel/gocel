@@ -17,13 +17,13 @@ import (
 
 // Assemble materializes the session mechanisms and the per-run objects over
 // them. It is the upward-facing seam the public assembly layer calls; keeping
-// it here means the concrete types never leave internal/, while a
+// it here means the concrete types never leave loop/, while a
 // consumer outside the module can still wire a live session through assembly.
 //
 // Each method builds one session mechanism the agent assembles.
 //
 // Assemble 在其上物化会话机制与 per-run 对象。它是公开 assembly 层调用的上行缝隙；
-// 置于此处使具体类型不离开 internal/，而模块外的消费者仍可经 assembly
+// 置于此处使具体类型不离开 loop/，而模块外的消费者仍可经装配
 // 接线一个活会话。
 //
 // 各方法与装配所需的会话机制一一对应。
