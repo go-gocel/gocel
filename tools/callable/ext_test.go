@@ -2,14 +2,14 @@ package callable_test
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/tools"
 	"testing"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/tools/callable"
 )
 
 func TestNewCallableBuildsCallable(t *testing.T) {
-	c, err := callable.New("echo", func(ctx context.Context, env contract.RunContext, args struct {
+	c, err := callable.New("echo", func(ctx context.Context, env tools.Run, args struct {
 		Who string `json:"who"`
 	}) string {
 		return "echo: " + args.Who

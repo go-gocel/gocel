@@ -2,6 +2,7 @@ package exec
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/loop/step"
 
 	contract "github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/protocol"
@@ -28,7 +29,7 @@ func (rt *Executor) RunStep(
 	if info != nil {
 		step = info.StepIndex
 	}
-	ctx = withStep(ctx, step)
+	ctx = With(ctx, step)
 	if runCtx != nil {
 		runCtx.Emit(ctx, protocol.StepStartFrame(stepAgentName(info), step, stepMaxSteps(info)))
 	}

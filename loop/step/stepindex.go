@@ -10,11 +10,11 @@ import "context"
 // 模型/工具钩子关联到产生它们的步骤的执行游标。
 type stepKey struct{}
 
-func withStep(parent context.Context, n int) context.Context {
+func With(parent context.Context, n int) context.Context {
 	return context.WithValue(parent, stepKey{}, n)
 }
 
-func stepFromContext(ctx context.Context) (int, bool) {
+func FromContext(ctx context.Context) (int, bool) {
 	n, ok := ctx.Value(stepKey{}).(int)
 	return n, ok
 }

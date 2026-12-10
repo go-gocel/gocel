@@ -3,10 +3,10 @@ package callable
 import "errors"
 
 // New defines a callable from a Go function whose signature is
-// func(ctx context.Context, env contract.RunContext, args...) (...). The env
+// func(ctx context.Context, env tools.Run, args...) (...). The env
 // parameter is mandatory and never enters the JSON schema.
 //
-// New 从签名为 func(ctx context.Context, env contract.RunContext, args...) (...) 的 Go
+// New 从签名为 func(ctx context.Context, env tools.Run, args...) (...) 的 Go
 // 函数定义可调用。env 参数必选，且永不进入 JSON schema。
 func New(name string, fn any, opts ...Option) (*Func, error) {
 	if name == "" {

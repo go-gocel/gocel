@@ -2,35 +2,26 @@ package callable_test
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/workspace"
 	"testing"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/tools/callable"
-	"github.com/go-gocel/gocel/protocol"
 )
 
-// testEnv is a minimal contract.RunContext implementation for tool tests.
+// testEnv is a minimal tools.Run implementation for tool tests.
 type testEnv struct{}
 
-func (testEnv) Invocation() string              { return "inv" }
-func (testEnv) SessionID() string               { return "sess" }
-func (testEnv) RunPath() string                 { return "agent" }
-func (testEnv) Workspace() contract.Workspace { return nil }
-func (testEnv) State() contract.StateManager    { return nil }
-func (testEnv) Channel() contract.Channel       { return nil }
-func (testEnv) Environment() map[string]any { return nil }
-func (testEnv) Policy() contract.Policy         { return contract.AllowAll{} }
-func (testEnv) Sampler() contract.Sampler       { return nil }
-func (testEnv) Phase() contract.Phase           { return contract.PhaseRunning }
-func (testEnv) SetPhase(contract.Phase)         {}
-func (testEnv) RequestInput(context.Context, protocol.PendingInput) (protocol.Inbound, error) {
-	return protocol.Inbound{}, contract.ErrInputUnavailable
-}
-func (testEnv) Pending() (protocol.PendingInput, bool) { return protocol.PendingInput{}, false }
-func (testEnv) Emit(context.Context, *protocol.Frame) bool {
+func (testEnv) Invocation() string             { return "inv" }
+func (testEnv) RunPath() string                { return "agent" }
+func (testEnv) Workspace() workspace.Workspace { return nil }
+func (testEnv) Channel() channel.Channel       { return nil }
+func (testEnv) Sampler() tools.Sampler         { return nil }
+func (testEnv) Emit(context.Context, *event.Frame) bool {
 	return false
 }
-
 func TestNewRequiresEnvParameter(t *testing.T) {
 	if _, err := callable.New("bad", func(ctx context.Context) string { return "x" }); err == nil {
 		t.Fatal("expected error for missing env parameter")
@@ -38,9 +29,9 @@ func TestNewRequiresEnvParameter(t *testing.T) {
 }
 
 func TestNewInjectsEnvAndHidesItFromSchema(t *testing.T) {
-	var got contract.RunContext
+	var got tools.Run
 	ft, err := callable.New("probe",
-		func(ctx context.Context, env contract.RunContext, args struct {
+		func(ctx context.Context, env tools.Run, args struct {
 			N int `json:"n"`
 		}) string {
 			got = env
@@ -71,7 +62,7 @@ func TestNewInjectsEnvAndHidesItFromSchema(t *testing.T) {
 }
 
 func TestFuncMeta(t *testing.T) {
-	ft, err := callable.New("m", func(ctx context.Context, env contract.RunContext) string { return "" },
+	ft, err := callable.New("m", func(ctx context.Context, env tools.Run) string { return "" },
 		callable.WithDescription("desc"), callable.WithSource("go"))
 	if err != nil {
 		t.Fatal(err)

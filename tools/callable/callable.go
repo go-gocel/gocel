@@ -1,5 +1,5 @@
 // Package callable builds the model-callable tools an extension exposes: it
-// wraps a plain Go function as a contract.Callable, reads its signature, and
+// wraps a plain Go function as a Callable, reads its signature, and
 // derives the JSON Schema the model sees.
 //
 // One Func is one tool. Everything about a tool that the framework does not
@@ -7,7 +7,7 @@
 // consumer behaviour setting share a single, equal-rights slot.
 //
 // Package callable 构建扩展暴露的模型可调用工具：把普通 Go 函数包装成
-// contract.Callable，读取其签名，并推导模型看到的 JSON Schema。
+// Callable，读取其签名，并推导模型看到的 JSON Schema。
 //
 // 一个 Func 是一个工具。框架本身不需要的工具属性全部经 Option 表达，使作者属性
 // 与使用者行为配置共用单一、同权的插槽。
@@ -17,15 +17,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/tools"
 	"reflect"
 	"runtime"
 	"strings"
 	"sync"
 
-	"github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/tools/funcspec"
 	"github.com/go-gocel/gocel/workspace/pathspec"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 type Func struct {
@@ -43,10 +43,10 @@ type Func struct {
 	schema     map[string]any
 	schemaOnce sync.Once
 
-	kind      protocol.ToolKind
-	resolvers map[protocol.Effect]ResourceFunc
-	source    protocol.Host
-	effects   []protocol.Effect
+	kind      tools.ToolKind
+	resolvers map[admission.Effect]ResourceFunc
+	source    tools.Host
+	effects   []admission.Effect
 	timeout   int64
 }
 
@@ -68,10 +68,10 @@ type funcCfg struct {
 	description string
 	argNames    []string
 	argDescs    []string
-	kind        protocol.ToolKind
-	source      protocol.Host
-	effects     []protocol.Effect
-	resolvers   map[protocol.Effect]ResourceFunc
+	kind        tools.ToolKind
+	source      tools.Host
+	effects     []admission.Effect
+	resolvers   map[admission.Effect]ResourceFunc
 	timeout     int64
 }
 
@@ -106,27 +106,27 @@ func WithArgDescs(descs ...string) Option {
 // WithKind sets the tool kind classification.
 //
 // WithKind 设置工具的分类类型。
-func WithKind(kind protocol.ToolKind) Option {
+func WithKind(kind tools.ToolKind) Option {
 	return func(c *funcCfg) { c.kind = kind }
 }
 
 // WithSource sets the tool source identifier.
 //
 // WithSource 设置工具的来源标识。
-func WithSource(source protocol.Host) Option {
+func WithSource(source tools.Host) Option {
 	return func(c *funcCfg) { c.source = source }
 }
 
 // WithEffects declares the tool's side-effect classes for the
-// permission stack (protocol.ToolMeta.Effects). Absent declarations keep the
+// permission stack (tools.ToolMeta.Effects). Absent declarations keep the
 // fail-closed conservative default (write + exec) — read-only tools MUST
 // declare at least EffectRead.
 //
-// WithEffects 为权限栈声明工具的副作用类别（protocol.ToolMeta.Effects）。
+// WithEffects 为权限栈声明工具的副作用类别（tools.ToolMeta.Effects）。
 // 未声明时保持 fail-closed 保守默认（写 + 执行）——只读工具必须至少声明
 // EffectRead。
-func WithEffects(effects ...protocol.Effect) Option {
-	return func(c *funcCfg) { c.effects = append([]protocol.Effect(nil), effects...) }
+func WithEffects(effects ...admission.Effect) Option {
+	return func(c *funcCfg) { c.effects = append([]admission.Effect(nil), effects...) }
 }
 
 // ResourceFunc resolves the resource one effect of a call falls on, from the
@@ -135,7 +135,7 @@ func WithEffects(effects ...protocol.Effect) Option {
 //
 // ResourceFunc 按运行的 workspace 从调用参数解析某项作用所落的资源。返回 nil 表示
 // 本次调用中该作用没有可寻址目标。
-type ResourceFunc func(ctx context.Context, env contract.RunContext, argsJSON string) (protocol.Resource, error)
+type ResourceFunc func(ctx context.Context, env tools.Run, argsJSON string) (admission.Resource, error)
 
 // WithEffect declares one side-effect class together with the resource it
 // falls on. The permission system judges an effect and its resource as one
@@ -145,23 +145,23 @@ type ResourceFunc func(ctx context.Context, env contract.RunContext, argsJSON st
 // WithEffect 声明一项副作用类别及其所落的资源。权限系统把作用与其资源作为一个请求
 // 裁判，故写文件的工具在此指明文件。WithEffect 与 WithEffects 一样追加到 effect 列表，
 // 二者可混用。
-func WithEffect(effect protocol.Effect, resolve ResourceFunc) Option {
+func WithEffect(effect admission.Effect, resolve ResourceFunc) Option {
 	return func(c *funcCfg) {
 		c.effects = append(c.effects, effect)
 		if c.resolvers == nil {
-			c.resolvers = map[protocol.Effect]ResourceFunc{}
+			c.resolvers = map[admission.Effect]ResourceFunc{}
 		}
 		c.resolvers[effect] = resolve
 	}
 }
 
-// ResolveResource implements contract.ResourceResolver: the resource the
+// ResolveResource implements ResourceResolver: the resource the
 // given effect falls on for this call, or nil when the tool declared no
 // resolver for the effect.
 //
-// ResolveResource 实现 contract.ResourceResolver：本次调用中给定作用所落的资源；
+// ResolveResource 实现 ResourceResolver：本次调用中给定作用所落的资源；
 // 工具未为该作用声明解析器时返回 nil。
-func (t *Func) ResolveResource(ctx context.Context, env contract.RunContext, effect protocol.Effect, argsJSON string) (protocol.Resource, error) {
+func (t *Func) ResolveResource(ctx context.Context, env tools.Run, effect admission.Effect, argsJSON string) (admission.Resource, error) {
 	if t == nil {
 		return nil, nil
 	}
@@ -172,17 +172,17 @@ func (t *Func) ResolveResource(ctx context.Context, env contract.RunContext, eff
 	return resolve(ctx, env, argsJSON)
 }
 
-var _ contract.ResourceResolver = (*Func)(nil)
+var _ tools.ResourceResolver = (*Func)(nil)
 
 // WithTimeout declares the tool's cooperative execution budget in
-// milliseconds (protocol.ToolMeta.TimeoutMs). The Runtime enforces the
+// milliseconds (tools.ToolMeta.TimeoutMs). The Runtime enforces the
 // deadline per call while tools run concurrently; a timed-out call
 // surfaces as a structured TOOL_TIMEOUT error. Only signal-forwarding
 // tools should declare a budget — a tool that ignores context
 // cancellation will not stop on timeout.
 //
 // WithTimeout 声明工具的协作式执行预算（毫秒，
-// protocol.ToolMeta.TimeoutMs）。Runtime 在工具并发执行时为每次调用强制
+// tools.ToolMeta.TimeoutMs）。Runtime 在工具并发执行时为每次调用强制
 // 截止时间；超时调用以结构化 TOOL_TIMEOUT 错误了结。只有转发信号的
 // 工具应声明预算——忽略 context 取消的工具不会在超时后停止。
 func WithTimeout(timeoutMs int64) Option {
@@ -231,15 +231,15 @@ func FromFunc(fn any, opts ...Option) (*Func, error) {
 		ftool.name = extractFuncName(fv)
 	}
 	if ftool.kind == "" {
-		ftool.kind = protocol.ToolKindFunction
+		ftool.kind = tools.ToolKindFunction
 	}
 
 	numIn := ft.NumIn()
 	if numIn < 2 || ft.In(0) != contextType {
-		return nil, fmt.Errorf("tool: first parameter must be context.Context and second must be contract.RunContext")
+		return nil, fmt.Errorf("tool: first parameter must be context.Context and second must be tools.Run")
 	}
 	if ft.In(1) != runContextType {
-		return nil, fmt.Errorf("tool: second parameter must be contract.RunContext, got %s", ft.In(1))
+		return nil, fmt.Errorf("tool: second parameter must be tools.Run, got %s", ft.In(1))
 	}
 	paramStart := 2
 
@@ -344,7 +344,7 @@ func (t *Func) Schema() map[string]any {
 // Run invokes the wrapped Go function with the JSON arguments and
 // returns the formatted result.
 // Run 使用 JSON 参数调用被包装的 Go 函数，并返回格式化后的结果。
-func (t *Func) Run(ctx context.Context, env contract.RunContext, argsJSON string) (string, error) {
+func (t *Func) Run(ctx context.Context, env tools.Run, argsJSON string) (string, error) {
 	callArgs := make([]reflect.Value, 0, 2+len(t.argSpecs))
 	callArgs = append(callArgs, reflect.ValueOf(ctx), runContextValue(env))
 
@@ -367,7 +367,7 @@ func (t *Func) Run(ctx context.Context, env contract.RunContext, argsJSON string
 // runContextValue 返回可安全用于 Call 的 env 反射值，即使 env 是 nil 接口（运行外的
 // 裸调用，如工具单测）。reflect.ValueOf(nil) 是零值、在 Call 下 panic；对接口
 // 类型取 reflect.Zero 得到函数接收为 env == nil 的带类型 nil。
-func runContextValue(env contract.RunContext) reflect.Value {
+func runContextValue(env tools.Run) reflect.Value {
 	v := reflect.ValueOf(env)
 	if !v.IsValid() {
 		return reflect.Zero(runContextType)
@@ -377,8 +377,8 @@ func runContextValue(env contract.RunContext) reflect.Value {
 
 // Meta returns the tool metadata (kind, source, effects, timeout).
 // Meta 返回工具元数据（类型、来源、副作用、超时）。
-func (t *Func) Meta() protocol.ToolMeta {
-	return protocol.ToolMeta{
+func (t *Func) Meta() tools.ToolMeta {
+	return tools.ToolMeta{
 		Kind:      t.kind,
 		Source:    t.source,
 		Effects:   t.effects,
@@ -542,7 +542,7 @@ func (t *Func) buildSchema() map[string]any {
 
 var (
 	contextType    = reflect.TypeOf((*context.Context)(nil)).Elem()
-	runContextType = reflect.TypeOf((*contract.RunContext)(nil)).Elem()
+	runContextType = reflect.TypeOf((*tools.Run)(nil)).Elem()
 	errorType      = reflect.TypeOf((*error)(nil)).Elem()
 )
 
@@ -571,7 +571,7 @@ func extractFuncName(fn reflect.Value) string {
 // workspace 解析。它是每个编辑文件的工具都需要的解析器；框架约定此类工具把目标字段
 // 命名为 "path"。
 func PathFromArg(name string) ResourceFunc {
-	return func(ctx context.Context, env contract.RunContext, argsJSON string) (protocol.Resource, error) {
+	return func(ctx context.Context, env tools.Run, argsJSON string) (admission.Resource, error) {
 		var args map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(argsJSON), &args); err != nil {
 			return nil, fmt.Errorf("resolve %q: %w", name, err)
@@ -591,6 +591,6 @@ func PathFromArg(name string) ResourceFunc {
 		if err != nil {
 			return nil, err
 		}
-		return protocol.Path(abs), nil
+		return admission.Path(abs), nil
 	}
 }

@@ -1,5 +1,10 @@
 package contract
 
+import (
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/tools"
+)
+
 // ── Registration ─────────────────────────────────────────────────────────
 
 // Registrar is the interface through which modules register the single
@@ -14,7 +19,7 @@ type Registrar interface {
 	// first registered interceptor is outermost (D8).
 	//
 	// OnInterceptor 注册唯一的扩展回调机制。先注册者居最外层（D8）。
-	OnInterceptor(fn Interceptor) func()
+	OnInterceptor(fn tools.Interceptor) func()
 }
 
 // FrameSource is the optional capability a Registrar exposes so a module

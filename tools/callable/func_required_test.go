@@ -2,12 +2,11 @@ package callable_test
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/tools"
 	"strings"
 	"testing"
 
 	"github.com/go-gocel/gocel/tools/callable"
-
-	"github.com/go-gocel/gocel/contract"
 )
 
 // TestRequiredArg_EmptyArgsMustFail is the C6 regression: a tool with
@@ -15,7 +14,7 @@ import (
 // zero-filling them.
 func TestRequiredArg_EmptyArgsMustFail(t *testing.T) {
 	tool := callable.MustFromFunc(
-		func(ctx context.Context, env contract.RunContext, name string) (string, error) {
+		func(ctx context.Context, env tools.Run, name string) (string, error) {
 			return "hi " + name, nil
 		},
 		callable.WithName("greet"),
@@ -34,7 +33,7 @@ func TestRequiredArg_EmptyArgsMustFail(t *testing.T) {
 // "required" means a non-null value is present.
 func TestRequiredArg_ExplicitNullMustFail(t *testing.T) {
 	tool := callable.MustFromFunc(
-		func(ctx context.Context, env contract.RunContext, name string) (string, error) {
+		func(ctx context.Context, env tools.Run, name string) (string, error) {
 			return "hi " + name, nil
 		},
 		callable.WithName("greet"),
@@ -55,7 +54,7 @@ func TestStructArgs_EmptyArgsPass(t *testing.T) {
 		B string `json:"b,omitempty"`
 	}
 	optional := callable.MustFromFunc(
-		func(ctx context.Context, env contract.RunContext, o opts) (string, error) { return o.A + o.B, nil },
+		func(ctx context.Context, env tools.Run, o opts) (string, error) { return o.A + o.B, nil },
 		callable.WithName("concat"),
 		callable.WithDescription("concat"),
 	)

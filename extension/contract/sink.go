@@ -2,6 +2,7 @@ package contract
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/tools"
 )
 
 // CallableSink is the consumer-side port a compiled extension uses to hot-
@@ -19,5 +20,5 @@ type CallableSink interface {
 	//
 	// ReplaceExtensionCallables 原子替换具名扩展的可调用成员，丢弃它不再暴露的
 	// 可调用。
-	ReplaceExtensionCallables(ctx context.Context, name string, callables []Callable) error
+	ReplaceExtensionCallables(ctx context.Context, name string, callables []tools.Callable) error
 }

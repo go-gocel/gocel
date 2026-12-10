@@ -2,11 +2,13 @@ package hooks
 
 import (
 	"context"
+	extcontract "github.com/go-gocel/gocel/extension/contract"
+	"github.com/go-gocel/gocel/loop/step"
+	"github.com/go-gocel/gocel/session"
+	"github.com/go-gocel/gocel/tools"
 	"sync"
 
-	contract "github.com/go-gocel/gocel/contract"
 	"github.com/go-gocel/gocel/channel"
-	"github.com/go-gocel/gocel/protocol"
 )
 
 // ── Interceptor set storage ─────────────────────────────────────────────
@@ -58,20 +60,20 @@ func (s *hookSet[T]) snapshot() []T {
 }
 
 // Hooks is the concrete interceptor collection used by the Executor. It
-// implements contract.Registrar, so the mechanism lives entirely inside this
-// package and the rest of the tree sees it only as contract.Registrar.
+// implements extcontract.Registrar, so the mechanism lives entirely inside this
+// package and the rest of the tree sees it only as extcontract.Registrar.
 //
-// Hooks 是 Executor 使用的具体拦截器集合。它实现 contract.Registrar，使机制完全留在
-// 本包，树中其余部分只以 contract.Registrar 看见它。它也实现 contract.FrameSource：
+// Hooks 是 Executor 使用的具体拦截器集合。它实现 extcontract.Registrar，使机制完全留在
+// 本包，树中其余部分只以 extcontract.Registrar 看见它。它也实现 extcontract.FrameSource：
 // 构造时传入的会话通道，就是模块 on_event 观测生命周期帧所用的通道。
 type Hooks struct {
-	interceptors hookSet[contract.Interceptor]
+	interceptors hookSet[tools.Interceptor]
 	channel      channel.Channel
 }
 
 var (
-	_ contract.Registrar   = (*Hooks)(nil)
-	_ contract.FrameSource = (*Hooks)(nil)
+	_ extcontract.Registrar   = (*Hooks)(nil)
+	_ extcontract.FrameSource = (*Hooks)(nil)
 )
 
 // New creates an empty interceptor collection over the session channel ch.
@@ -102,8 +104,8 @@ func (h *Hooks) Channel() channel.Channel {
 // 模型/工具派发读取的有序快照。它声明在消费侧（executor）以非导出需求的形式
 // 表达；*Hooks 是树内实现。
 type HookRegistry interface {
-	contract.Registrar
-	Interceptors() []contract.Interceptor
+	extcontract.Registrar
+	Interceptors() []tools.Interceptor
 }
 
 // correlation reads run/step identity from the explicit runCtx and the step
@@ -113,21 +115,21 @@ type HookRegistry interface {
 // correlation 从显式 runCtx 读取运行/步身份，步骤序号取自 ctx 的步骤游标
 // （step 循环外为 -1）。agent 名是 run path 的末段（根运行的 path 等于其
 // agent 名）。
-func correlation(ctx context.Context, runCtx contract.RunContext) (invocationID, agentName string, stepIndex int) {
+func correlation(ctx context.Context, runCtx tools.Run) (invocationID, agentName string, stepIndex int) {
 	stepIndex = -1
 	if runCtx != nil {
 		invocationID = runCtx.Invocation()
-		agentName = protocol.AgentNameFromRunPath(runCtx.RunPath())
+		agentName = session.AgentNameFromRunPath(runCtx.RunPath())
 	}
-	if n, ok := stepFromContext(ctx); ok {
+	if n, ok := step.FromContext(ctx); ok {
 		stepIndex = n
 	}
 	return invocationID, agentName, stepIndex
 }
 
-// ── Registration (contract.Registrar) ───────────────────────────────────────
+// ── Registration (extcontract.Registrar) ───────────────────────────────────────
 
-func (h *Hooks) OnInterceptor(fn contract.Interceptor) func() {
+func (h *Hooks) OnInterceptor(fn tools.Interceptor) func() {
 	return h.interceptors.add(fn)
 }
 
@@ -135,7 +137,7 @@ func (h *Hooks) OnInterceptor(fn contract.Interceptor) func() {
 // first registered is outermost.
 //
 // Interceptors 返回当前拦截器快照，按洋葱顺序：先注册者居最外层。
-func (h *Hooks) Interceptors() []contract.Interceptor {
+func (h *Hooks) Interceptors() []tools.Interceptor {
 	if h == nil {
 		return nil
 	}
@@ -148,7 +150,7 @@ func (h *Hooks) Interceptors() []contract.Interceptor {
 //
 // StampCall 在拦截器链触发前把运行/步身份盖上 Call 信封，使拦截器读取身份而非
 // 重建。
-func StampCall(ctx context.Context, runCtx contract.RunContext, call *contract.Call) {
+func StampCall(ctx context.Context, runCtx tools.Run, call *tools.Call) {
 	if call == nil {
 		return
 	}
