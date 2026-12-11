@@ -7,8 +7,8 @@
 //
 // # 在项目中的位置
 //
-// 顶层。依赖 tools/native/*、extension/host/*、model/*。被 agent（默认工具箱）与
-// gocel 门面使用；不依赖它们。
+// 顶层。依赖 tools/native/*、extension/host/*、model/*。被 agent（默认工具箱）使用；
+// 不依赖它。
 //
 // # 开放的 API
 //

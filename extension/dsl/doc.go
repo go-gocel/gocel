@@ -1,5 +1,5 @@
 // Package extension/dsl 是写扩展的人用的 DSL：几行代码把 Go 函数、现成工具与钩子
-// 组装成一个 extension/contract.Extension。根门面 gocel 以别名重新导出这里的一切。
+// 组装成一个 extension/contract.Extension。扩展作者直接 import 本包。
 //
 // # 它是什么
 //

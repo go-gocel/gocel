@@ -8,9 +8,9 @@
 //
 // # 在项目中的位置
 //
-// 顶层。依赖 loop（内核）、model、tools、extension/contract、extension/set、admission、
-// input、workspace，以及 bundle（默认工具箱）。任何模块都不得 import 本包；对外只经
-// 根门面 gocel 暴露。
+// 顶层。依赖 loop（内核）、turn（一轮）、model、tools、extension/contract、
+// extension/set、admission、input、workspace，以及 bundle（默认工具箱）。本包即对外
+// 装配入口；任何模块都不得 import 本包。
 //
 // # 开放的 API
 //

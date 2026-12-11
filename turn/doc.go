@@ -9,7 +9,7 @@
 // # 在项目中的位置
 //
 // 门面件。依赖 event、model、session、loop/conversation、loop/react 的契约；不认识
-// 内核实现。Driver 由 agent 实现（gocel 门面处有编译期断言）。
+// 内核实现。Driver 由 agent 实现（agent 包内有编译期断言）。
 //
 // # 开放的 API
 //

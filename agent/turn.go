@@ -10,6 +10,7 @@ import (
 	"github.com/go-gocel/gocel/session"
 
 	"github.com/go-gocel/gocel/loop"
+	"github.com/go-gocel/gocel/turn"
 )
 
 // ── Turn execution ────────────────────────────────────────────────────────
@@ -70,3 +71,11 @@ func (a *Agent) newRunContext(m loop.Assemble) runctx.RunContext {
 		InputResolver: a.inputResolver,
 	})
 }
+
+// Agent satisfies turn.Driver — the shape a call to turn.Run drives. The
+// assertion lives here so the two stay pinned: turn owns the interface, agent
+// owns the implementation, and neither knows the other's inside.
+//
+// Agent 满足 turn.Driver —— turn.Run 驱动的形状。断言放在这里，使二者钉在一起：
+// turn 拥有接口，agent 拥有实现，双方都不必知道对方内部。
+var _ turn.Driver = (*Agent)(nil)
