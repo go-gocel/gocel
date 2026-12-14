@@ -252,20 +252,24 @@ func TestNewTransport_RequiresBaseURL(t *testing.T) {
 // TestSSEScan_ReadsDataLines pins the SSE frame splitter both dialects share:
 // it yields the payload of each data: line and stops at EOF.
 //
-// TestSSEScan_ReadsDataLines 锁定两方言共享的 SSE 帧切分：产出每条 data: 行的
-// 载荷并在 EOF 处停止。
+// TestSSEScan_ReadsDataLines 锁定三方言共享的 SSE 帧切分：产出每帧的
+// (event, data) 对并在 EOF 处停止。
 func TestSSEScan_ReadsDataLines(t *testing.T) {
 	src := "event: message_start\ndata: {\"a\":1}\n\n" +
 		"data: {\"b\":2}\n\n" +
 		": comment\n\n" +
 		"data: [DONE]\n\n"
+	sc := NewSSEScanner(strings.NewReader(src))
 	var got []string
-	err := ScanSSE(strings.NewReader(src), func(event, data string) bool {
+	for {
+		event, data, err := sc.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("Next: %v", err)
+		}
 		got = append(got, event+"|"+data)
-		return true
-	})
-	if err != nil {
-		t.Fatalf("ScanSSE: %v", err)
 	}
 	want := []string{`message_start|{"a":1}`, `|{"b":2}`, `|[DONE]`}
 	if len(got) != len(want) {

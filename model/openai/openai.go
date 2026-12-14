@@ -30,7 +30,6 @@
 package openai
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -330,8 +329,8 @@ func (p *Provider) encode(msgs []*model.Message, opts []model.GenOption, stream 
 // 在 [DONE] 哨兵或响应体结束时结束，取先到者。读取按帧进行，故提前停止的调用方
 // 不会读完剩余响应体。
 type streamReader struct {
-	body  io.ReadCloser
-	lines *bufio.Reader
+	body io.ReadCloser
+	sc   *transport.SSEScanner
 
 	// doneCh is created once and closed when the stream ends or is closed, so
 	// a caller can select on completion instead of blocking in Recv.
@@ -353,7 +352,7 @@ var _ model.StreamReader = (*streamReader)(nil)
 func newStreamReader(body io.ReadCloser) *streamReader {
 	return &streamReader{
 		body:   body,
-		lines:  bufio.NewReaderSize(body, 64*1024),
+		sc:     transport.NewSSEScanner(body),
 		doneCh: make(chan struct{}),
 	}
 }
@@ -362,8 +361,11 @@ func newStreamReader(body io.ReadCloser) *streamReader {
 // Recv 返回下一个分片；流完成时返回 io.EOF。
 func (r *streamReader) Recv() (*model.Message, error) {
 	for {
-		data, err := r.nextFrame()
+		_, data, err := r.sc.Next()
 		if err != nil {
+			if errors.Is(err, io.EOF) {
+				r.finish()
+			}
 			return nil, err
 		}
 		if data == "" {
@@ -382,39 +384,6 @@ func (r *streamReader) Recv() (*model.Message, error) {
 			continue
 		}
 		return chunk, nil
-	}
-}
-
-// nextFrame returns the next SSE data payload, io.EOF at the body's end, or
-// "" for a frame carrying no data (a comment, an event name).
-//
-// nextFrame 返回下一个 SSE 数据载荷，响应体结束时返回 io.EOF，无数据的帧
-// （注释、事件名）返回 ""。
-func (r *streamReader) nextFrame() (string, error) {
-	var data []string
-	for {
-		line, err := r.lines.ReadString('\n')
-		if err != nil && err != io.EOF {
-			return "", err
-		}
-		line = strings.TrimRight(line, "\r\n")
-		switch {
-		case strings.HasPrefix(line, "data:"):
-			data = append(data, strings.TrimPrefix(strings.TrimPrefix(line, "data:"), " "))
-		case line == "":
-			// Blank line terminates a frame: emit what accumulated.
-			//
-			// 空行终结一帧：产出已累积的内容。
-			if len(data) > 0 {
-				return strings.Join(data, "\n"), nil
-			}
-		}
-		if err == io.EOF {
-			if len(data) > 0 {
-				return strings.Join(data, "\n"), nil
-			}
-			return "", io.EOF
-		}
 	}
 }
 

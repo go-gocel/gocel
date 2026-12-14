@@ -14,7 +14,7 @@
 //	Transport / NewTransport(TransportConfig)   一个可复用的传输
 //	Do                                        发一次请求，返回响应体
 //	DoStream                                  发一次流式请求，返回可逐行读取的流
-//	ScanSSE                                   解析 SSE 流
+//	SSEScanner                                解析 SSE 流（拉取式）
 //	TransportConfig                           超时、代理、鉴权头等
 //
 // # 怎么用
