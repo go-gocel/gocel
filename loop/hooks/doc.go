@@ -6,7 +6,7 @@
 //
 // # 在项目中的位置
 //
-// loop 的叶子子包。依赖 channel、tools、session、loop/step、extension/contract。
+// loop 的叶子子包。依赖 channel、tools、session、extension/contract。
 // 被 loop/exec 消费；经 agent.Registrar() 暴露给扩展。
 //
 // # 开放的 API

@@ -29,7 +29,7 @@ func TestModuleBoundaries(t *testing.T) {
 		"model": true, "model/transport": true, "channel": true, "admission": true,
 		"input": true, "workspace": true, "workspace/pathspec": true, "session": true,
 		"event": true, "tools/funcspec": true, "tools/utils": true,
-		"loop/step": true, "loop/registry": true, "loop/state": true,
+		"loop/registry": true, "loop/state": true,
 		"loop/conversation": true, "loop/ports": true,
 	}
 	// The areas a non-leaf area may import, besides its own area.

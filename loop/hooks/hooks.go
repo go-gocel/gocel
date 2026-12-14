@@ -3,7 +3,6 @@ package hooks
 import (
 	"context"
 	extcontract "github.com/go-gocel/gocel/extension/contract"
-	"github.com/go-gocel/gocel/loop/step"
 	"github.com/go-gocel/gocel/session"
 	"github.com/go-gocel/gocel/tools"
 	"iter"
@@ -140,7 +139,7 @@ func correlation(ctx context.Context, runCtx tools.Run) (invocationID, agentName
 		invocationID = runCtx.Invocation()
 		agentName = session.AgentNameFromRunPath(runCtx.RunPath())
 	}
-	if n, ok := step.FromContext(ctx); ok {
+	if n, ok := StepFromContext(ctx); ok {
 		stepIndex = n
 	}
 	return invocationID, agentName, stepIndex
