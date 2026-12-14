@@ -39,7 +39,7 @@ func TestModuleBoundaries(t *testing.T) {
 		"window":    {"model", "session", "loop/conversation"},
 		"turn":      {"event", "model", "session", "loop/conversation", "loop/react"},
 		"loop":      {"model", "channel", "admission", "input", "workspace", "session", "event", "tools", "extension"},
-		"agent":     {"loop", "turn", "model", "tools", "extension", "admission", "input", "workspace", "channel", "event", "session", "bundle"},
+		"agent":     {"loop", "turn", "model", "tools", "extension", "admission", "input", "workspace", "channel", "event", "session", "bundle", "window"},
 		"bundle":    {"tools", "extension", "model", "admission"},
 	}
 	// Inside loop: the subpackages may import one another's leaves, never up

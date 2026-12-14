@@ -1,8 +1,9 @@
-// Package conversation 是会话历史：循环往里追加产出，从它读取有界上下文。
+// Package conversation 是会话状态的契约：内核往实现里追加产出，从它读取有界上下文。
 //
 // # 它是什么
 //
-// 内存中的活对话，以及"一段对话"的契约。window.Window 实现同一契约，装配时可互换。
+// 一个端口：Append、Context、SetSystemPrompt。它不拥有实现——实现方拥有持久化
+// 与上下文窗口策略。默认实现是 window.Window，由 agent 装配时构建。
 //
 // # 在项目中的位置
 //
@@ -11,10 +12,9 @@
 // # 开放的 API
 //
 //	Conversation          契约：Append、Context、SetSystemPrompt
-//	Memory                内存实现
-//	NewConversation() *Memory
 //
 // # 怎么用
 //
-//	a.NewConversation() 由 agent 提供；需要压缩时改用 window.NewWindow。
+//	a.NewConversation() 由 agent 提供，默认即 window 策略；需要自定义时实现本
+//	契约并把实例传给 RunTurn。
 package conversation

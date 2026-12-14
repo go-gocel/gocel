@@ -3,7 +3,6 @@ package loop
 import (
 	"github.com/go-gocel/gocel/channel"
 	extcontract "github.com/go-gocel/gocel/extension/contract"
-	"github.com/go-gocel/gocel/loop/conversation"
 	"github.com/go-gocel/gocel/loop/exec"
 	"github.com/go-gocel/gocel/loop/hooks"
 	"github.com/go-gocel/gocel/loop/ports"
@@ -71,10 +70,6 @@ func (a Assemble) NewPorts(spec PortsSpec) ports.Ports {
 		exec.WithStateManager(spec.State),
 	)
 }
-
-// NewConversation builds the in-memory conversation the agent loop drives.
-// NewConversation 构建 Agent 循环驱动的内存会话历史。
-func (Assemble) NewConversation() conversation.Conversation { return conversation.NewConversation() }
 
 // NewKernel builds the built-in ReAct loop. It takes no options: the loop's
 // step budget is the per-run kernel input's, so the assembler has nothing to
