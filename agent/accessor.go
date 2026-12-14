@@ -7,7 +7,6 @@ import (
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
 	extcontract "github.com/go-gocel/gocel/extension/contract"
-	"github.com/go-gocel/gocel/loop"
 	"github.com/go-gocel/gocel/loop/conversation"
 	"github.com/go-gocel/gocel/loop/react"
 	"github.com/go-gocel/gocel/model"
@@ -16,9 +15,10 @@ import (
 
 // ── Accessors ──────────────────────────────────────────────────────────────
 
-// NewConversation creates a fresh in-memory conversation.
+// NewConversation creates the conversation state a turn drives: the window
+// policy, derived from the agent's model and toolset.
 func (a *Agent) NewConversation() conversation.Conversation {
-	return loop.Assemble{}.NewConversation()
+	return a.newConversation()
 }
 
 // Registry returns the agent's callable set.
