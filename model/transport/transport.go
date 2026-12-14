@@ -499,53 +499,73 @@ func sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// ScanSSE feeds the (event, data) pair of every Server-Sent Events frame to fn
-// and stops when fn returns false. It is the one frame splitter both dialects
-// share: OpenAI sends bare data: lines terminated by [DONE], Anthropic sends
-// event: lines naming the delta type. Comment lines and blank separators are
-// skipped; multi-line data is joined with newlines per the SSE spec.
+// SSEScanner splits a Server-Sent Events stream into frames, pull-style: each
+// Next returns the (event, data) pair of one frame, or io.EOF at the end of
+// the stream. It is the one frame splitter all three dialects share: OpenAI
+// sends bare data: lines terminated by [DONE], Anthropic names the delta type
+// on event: lines, Gemini sends bare data: lines. Comment lines are skipped;
+// multi-line data is joined with newlines per the SSE spec; a frame still
+// pending at EOF is delivered before the EOF.
 //
-// ScanSSE 把每个 Server-Sent Events 帧的 (event, data) 对交给 fn，fn 返回 false
-// 时停止。它是两方言共享的唯一帧切分器：OpenAI 发以 [DONE] 终结的裸 data: 行，
-// Anthropic 发命名增量类型的 event: 行。注释行与空分隔行被跳过；按 SSE 规范
-// 多行 data 以换行连接。
-func ScanSSE(r io.Reader, fn func(event, data string) bool) error {
+// SSEScanner 把 Server-Sent Events 流切分为帧，拉取式：每次 Next 返回一帧的
+// (event, data) 对，流结束时返回 io.EOF。它是三个方言共享的唯一帧切分器：OpenAI
+// 发以 [DONE] 终结的裸 data: 行，Anthropic 在 event: 行上命名增量类型，Gemini 发
+// 裸 data: 行。注释行被跳过；按 SSE 规范多行 data 以换行连接；EOF 时仍挂起的帧
+// 先于 EOF 投递。
+type SSEScanner struct {
+	sc    *bufio.Scanner
+	event string
+	data  []string
+}
+
+// NewSSEScanner wraps an open stream. The scanner owns the reader from here:
+// read it only through Next.
+//
+// NewSSEScanner 包裹一个已打开的流。扫描器自此拥有该 reader：只能经 Next 读取。
+func NewSSEScanner(r io.Reader) *SSEScanner {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
-	var (
-		event string
-		data  []string
-	)
-	flush := func() bool {
-		if len(data) == 0 && event == "" {
-			return true
-		}
-		payload := strings.Join(data, "\n")
-		ev := event
-		event, data = "", nil
-		return fn(ev, payload)
-	}
-	for sc.Scan() {
-		line := sc.Text()
+	return &SSEScanner{sc: sc}
+}
+
+// Next returns the next frame. A read error is returned as-is; io.EOF marks
+// the end of the stream.
+//
+// Next 返回下一帧。读错误原样返回；io.EOF 标记流结束。
+func (s *SSEScanner) Next() (event, data string, err error) {
+	for s.sc.Scan() {
+		line := s.sc.Text()
 		switch {
 		case line == "":
-			if !flush() {
-				return nil
+			if s.event == "" && len(s.data) == 0 {
+				continue
 			}
+			ev, payload := s.event, strings.Join(s.data, "\n")
+			s.event, s.data = "", nil
+			return ev, payload, nil
 		case strings.HasPrefix(line, ":"):
 			continue
 		case strings.HasPrefix(line, "event:"):
-			event = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
+			s.event = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
 		case strings.HasPrefix(line, "data:"):
 			v := strings.TrimPrefix(line, "data:")
 			// A single leading space after the colon is part of the framing,
 			// not the payload.
-			data = append(data, strings.TrimPrefix(v, " "))
+			s.data = append(s.data, strings.TrimPrefix(v, " "))
 		}
 	}
-	if err := sc.Err(); err != nil {
-		return err
+	if err := s.sc.Err(); err != nil {
+		return "", "", err
 	}
-	flush()
-	return nil
+	// A frame pending at EOF is still delivered: the stream ended without a
+	// blank separator, and dropping it would lose a real event.
+	//
+	// EOF 时仍挂起的帧照常投递：流在没有空行分隔的情况下结束，丢弃它会丢失一个
+	// 真实事件。
+	if s.event != "" || len(s.data) > 0 {
+		ev, payload := s.event, strings.Join(s.data, "\n")
+		s.event, s.data = "", nil
+		return ev, payload, nil
+	}
+	return "", "", io.EOF
 }

@@ -1,7 +1,6 @@
 package gemini
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -660,8 +659,8 @@ func toWireResponseFormat(f *model.ResponseFormat) *wireFormat {
 // 裸 data: 行，携带部分 generateResponse。函数调用整块到达而非分片，故无需按索引
 // 合并。
 type streamReader struct {
-	body  io.ReadCloser
-	lines *bufio.Reader
+	body io.ReadCloser
+	sc   *transport.SSEScanner
 	model string
 
 	doneCh   chan struct{}
@@ -675,7 +674,7 @@ var _ model.StreamReader = (*streamReader)(nil)
 func newStreamReader(body io.ReadCloser, model string) *streamReader {
 	return &streamReader{
 		body:   body,
-		lines:  bufio.NewReaderSize(body, 64*1024),
+		sc:     transport.NewSSEScanner(body),
 		model:  model,
 		doneCh: make(chan struct{}),
 	}
@@ -685,7 +684,7 @@ func newStreamReader(body io.ReadCloser, model string) *streamReader {
 // Recv 返回下一个分片；响应体结束时返回 io.EOF。
 func (r *streamReader) Recv() (*model.Message, error) {
 	for {
-		data, err := r.nextFrame()
+		_, data, err := r.sc.Next()
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				r.finish()
@@ -746,33 +745,6 @@ func (r *streamReader) decode(data string) (*model.Message, error) {
 		return nil, nil
 	}
 	return msg, nil
-}
-
-// nextFrame returns the next SSE data payload, io.EOF at the body's end.
-// nextFrame 返回下一个 SSE 数据载荷，响应体结束时返回 io.EOF。
-func (r *streamReader) nextFrame() (string, error) {
-	var data []string
-	for {
-		line, readErr := r.lines.ReadString('\n')
-		if readErr != nil && readErr != io.EOF {
-			return "", readErr
-		}
-		line = strings.TrimRight(line, "\r\n")
-		switch {
-		case strings.HasPrefix(line, "data:"):
-			data = append(data, strings.TrimPrefix(strings.TrimPrefix(line, "data:"), " "))
-		case line == "":
-			if len(data) > 0 {
-				return strings.Join(data, "\n"), nil
-			}
-		}
-		if readErr == io.EOF {
-			if len(data) > 0 {
-				return strings.Join(data, "\n"), nil
-			}
-			return "", io.EOF
-		}
-	}
 }
 
 // finish marks the stream complete and closes Done.

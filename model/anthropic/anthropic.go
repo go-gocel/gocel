@@ -1,7 +1,6 @@
 package anthropic
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -565,8 +564,8 @@ func toWireTools(tools []*model.ToolInfo) []wireTool {
 // streamReader 把 Anthropic 的具名 SSE 事件解码为规范消息。与 OpenAI 不同，每帧
 // 都命名其增量类型，故由事件名（而非仅载荷）决定映射。
 type streamReader struct {
-	body  io.ReadCloser
-	lines *bufio.Reader
+	body io.ReadCloser
+	sc   *transport.SSEScanner
 	model string
 
 	doneCh   chan struct{}
@@ -580,7 +579,7 @@ var _ model.StreamReader = (*streamReader)(nil)
 func newStreamReader(body io.ReadCloser, model string) *streamReader {
 	return &streamReader{
 		body:   body,
-		lines:  bufio.NewReaderSize(body, 64*1024),
+		sc:     transport.NewSSEScanner(body),
 		model:  model,
 		doneCh: make(chan struct{}),
 	}
@@ -590,7 +589,7 @@ func newStreamReader(body io.ReadCloser, model string) *streamReader {
 // Recv 返回下一个分片；在 message_stop 或响应体结束时返回 io.EOF。
 func (r *streamReader) Recv() (*model.Message, error) {
 	for {
-		event, data, err := r.nextFrame()
+		event, data, err := r.sc.Next()
 		if err != nil {
 			if errors.Is(err, io.EOF) {
 				r.finish()
@@ -746,35 +745,6 @@ type streamEvent struct {
 		Type    string `json:"type"`
 		Message string `json:"message"`
 	} `json:"error"`
-}
-
-// nextFrame returns the next (event, data) pair, io.EOF at the body's end.
-// nextFrame 返回下一个 (event, data) 对，响应体结束时返回 io.EOF。
-func (r *streamReader) nextFrame() (event, data string, err error) {
-	var dataLines []string
-	for {
-		line, readErr := r.lines.ReadString('\n')
-		if readErr != nil && readErr != io.EOF {
-			return "", "", readErr
-		}
-		line = strings.TrimRight(line, "\r\n")
-		switch {
-		case strings.HasPrefix(line, "event:"):
-			event = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
-		case strings.HasPrefix(line, "data:"):
-			dataLines = append(dataLines, strings.TrimPrefix(strings.TrimPrefix(line, "data:"), " "))
-		case line == "":
-			if len(dataLines) > 0 || event != "" {
-				return event, strings.Join(dataLines, "\n"), nil
-			}
-		}
-		if readErr == io.EOF {
-			if len(dataLines) > 0 || event != "" {
-				return event, strings.Join(dataLines, "\n"), nil
-			}
-			return "", "", io.EOF
-		}
-	}
 }
 
 // finish marks the stream complete and closes Done.
