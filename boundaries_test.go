@@ -38,8 +38,7 @@ func TestModuleBoundaries(t *testing.T) {
 		"extension": {"tools", "event", "channel", "admission", "model", "session", "input", "workspace"},
 		"window":    {"model", "session", "loop/conversation"},
 		"loop":      {"model", "channel", "admission", "input", "workspace", "session", "event", "tools", "extension"},
-		"agent":     {"loop", "model", "tools", "extension", "admission", "input", "workspace", "channel", "event", "session", "bundle", "window"},
-		"bundle":    {"tools", "extension", "model", "admission"},
+		"agent":     {"loop", "model", "tools", "extension", "admission", "input", "workspace", "channel", "event", "session", "window"},
 	}
 	// Inside loop: the subpackages may import one another's leaves, never up
 	// the chain react <- exec <- (hooks, runctx).

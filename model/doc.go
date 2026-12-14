@@ -3,8 +3,8 @@
 // 它是消息词汇的唯一拥有者：一次模型调用的输入（Message、GenOption）、输出
 // （Message、TokenUsage、StreamReader）、以及对提供方的统一要求（ChatModel）。
 // 具体 HTTP/SSE 传输在 model/transport，各提供方的线协议在 model/openai、
-// model/anthropic、model/gemini。挑选哪家提供方是装配的事（bundle.NewModel），
-// 本包不认识任何一家。
+// model/anthropic、model/gemini。挑选哪家提供方是客户的事（客户自行 import 并
+// 选择），本包不认识任何一家。
 //
 // # 在项目中的位置
 //
@@ -60,6 +60,6 @@
 //
 // 实现一个提供方：实现 ChatModel，用 transport 发请求，把线协议翻译成本包的
 // Message。装配一个 agent：把 ChatModel 交给 agent.WithModel，默认工具箱里的
-// 提供方用 bundle.NewModel 选。调用模型永远经循环（loop/exec），不直接调
+// 提供方由客户 import 选择。调用模型永远经循环（loop/exec），不直接调
 // Generate/Stream。
 package model

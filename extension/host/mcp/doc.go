@@ -15,5 +15,5 @@
 //
 // # 怎么用
 //
-// 由 bundle.BundledHosts() 登记为随附宿主；需要单独使用时直接调用 Compiler。
+// 由宿主名册按需登记；需要单独使用时直接调用 Compiler。
 package mcp

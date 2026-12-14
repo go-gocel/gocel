@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"github.com/go-gocel/gocel/admission"
-	"github.com/go-gocel/gocel/bundle"
 	"github.com/go-gocel/gocel/channel"
 	extcontract "github.com/go-gocel/gocel/extension/contract"
 	"github.com/go-gocel/gocel/input"
@@ -57,11 +56,6 @@ func New(opts ...Option) (*Agent, error) {
 	}
 	if cfg.model == nil {
 		return nil, errors.New("gocel: model is required")
-	}
-	if len(cfg.extensions) == 0 {
-		cfg.extensions = []extcontract.Extension{
-			extcontract.NewExtension("builtin", bundle.DefaultTools(), nil),
-		}
 	}
 
 	m := loop.Assemble{}

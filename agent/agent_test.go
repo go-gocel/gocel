@@ -136,7 +136,7 @@ func (c nameCallable) Run(context.Context, tools.Run, string) (string, error) {
 // all; Close is the seam that finally runs the set's teardown.
 func TestAgentCloseReleasesExtensions(t *testing.T) {
 	ext := &releaseRecordingExtension{name: "rec", tools: []tools.Callable{nameCallable{name: "rec-tool"}}}
-	a, err := New(WithModel(&recordingModel{}), With(ext))
+	a, err := New(WithModel(&recordingModel{}), WithExtension(ext))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -155,9 +155,39 @@ func TestAgentNewRejectsCallableNameConflict(t *testing.T) {
 	mk := func(name string) extcontract.Extension {
 		return extcontract.NewExtension(name, []tools.Callable{nameCallable{name: "dup"}}, nil)
 	}
-	_, err := New(WithModel(&recordingModel{}), With(mk("one"), mk("two")))
+	_, err := New(WithModel(&recordingModel{}), WithExtension(mk("one"), mk("two")))
 	if err == nil {
 		t.Fatal("New: want error for colliding callable names, got nil")
+	}
+}
+
+// TestNewInstallsNoDefaultTools pins that choice belongs to the caller: an
+// agent built without WithExtension has an empty callable set. The framework
+// ships no toolset of its own — a host imports the tools it wants and names
+// the extension.
+//
+// TestNewInstallsNoDefaultTools 固定：选择权归调用方。未传 WithExtension 构建的 agent
+// 可调用集为空。框架不自带工具集——宿主自己 import 想要的工具并为扩展命名。
+func TestNewInstallsNoDefaultTools(t *testing.T) {
+	a := mustAgent(t, &recordingModel{})
+	if got := a.Registry().List(context.Background()); len(got) != 0 {
+		t.Fatalf("registry holds %d callables; the framework decided for the caller", len(got))
+	}
+}
+
+// TestWithExtensionInstallsCallables pins the caller's path: import the
+// tools, fold them into an extension, install it with WithExtension.
+//
+// TestWithExtensionInstallsCallables 固定调用方的路径：import 工具，折成扩展，经
+// WithExtension 安装。
+func TestWithExtensionInstallsCallables(t *testing.T) {
+	ext := extcontract.NewExtension("mine", []tools.Callable{nameCallable{name: "mine-tool"}}, nil)
+	a, err := New(WithModel(&recordingModel{}), WithExtension(ext))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if a.Registry().Get(context.Background(), "mine-tool") == nil {
+		t.Fatal("WithExtension did not install the extension's callables")
 	}
 }
 

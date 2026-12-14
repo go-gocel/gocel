@@ -9,13 +9,13 @@
 // # 在项目中的位置
 //
 // 顶层。依赖 loop（内核）、model、tools、extension/contract、
-// extension/set、admission、input、workspace，以及 bundle（默认工具箱）。本包即对外
+// extension/set、admission、input、workspace。本包即对外
 // 装配入口；任何模块都不得 import 本包。
 //
 // # 开放的 API
 //
-//	New(opts ...Option) (*Agent, error)   装配；只有 WithModel 必填，无扩展时装默认工具箱
-//	Option / With*                        配置：WithName、WithModel、With（扩展）、
+//	New(opts ...Option) (*Agent, error)   装配；只有 WithModel 必填；装什么全由调用方决定
+//	Option / With*                        配置：WithName、WithModel、WithExtension（扩展）、
 //	                                      WithWorkspace、WithPolicy、WithSystemPrompt、
 //	                                      WithMaxSteps、WithEnvironment、WithInputResolver
 //	Agent.RunTurn(ctx, conv, input)       跑一轮，返回 session.Result
@@ -29,5 +29,5 @@
 //	a, _ := agent.New(agent.WithModel(m), agent.WithPolicy(p))
 //	res, _ := a.RunTurn(ctx, a.NewConversation(), a.TurnInput("你好"))
 //
-// 订阅事件用 a.Channel() 或 a.Events()；装扩展用 agent.With(ext…)。
+// 订阅事件用 a.Channel() 或 a.Events()；装扩展用 agent.WithExtension(ext…)。
 package agent

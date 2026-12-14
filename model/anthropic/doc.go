@@ -16,5 +16,5 @@
 //
 // # 怎么用
 //
-// 一般经 bundle.NewModel 选方言；需要方言专有选项时直接 New(Config{…})。
+// 客户 import 本方言后直接 New(Config{…})；方言间切换即换 import。
 package anthropic
