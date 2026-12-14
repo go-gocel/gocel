@@ -12,7 +12,6 @@ import (
 	"errors"
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/input"
 	"github.com/go-gocel/gocel/loop/runctx"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
@@ -649,11 +648,11 @@ func TestExecTools_AskPausesForHuman(t *testing.T) {
 	ask := admission.Rules{List: []admission.Rule{{Effect: admission.EffectWrite, Decision: admission.Ask, Reason: "confirm"}}}
 
 	run := func(reply string) {
-		res := input.InputResolverFunc(func(ctx context.Context, runCtx input.Run, req input.PendingInput) (input.Inbound, error) {
+		res := runctx.InputResolverFunc(func(ctx context.Context, runCtx runctx.Run, req event.PendingInput) (event.Inbound, error) {
 			if req.Kind != ApprovalKind {
 				t.Fatalf("pending kind = %q, want approval", req.Kind)
 			}
-			return input.Inbound{Kind: input.InboundApproval, Content: reply}, nil
+			return event.Inbound{Kind: event.InboundApproval, Content: reply}, nil
 		})
 		_, _ = NewExecutor(nil, newExecRegistry(tool)).ExecTools(context.Background(),
 			runctx.NewRunContext("s", "i", "a", nil, nil, nil, nil, runctx.WithPolicy(ask), runctx.WithInputResolver(res)),
@@ -671,24 +670,24 @@ func TestExecTools_AskPausesForHuman(t *testing.T) {
 }
 
 // TestExecTools_AskSuspendsRun pins that an Ask whose resolver suspends the
-// run reaches ExecTools' error return as input.ErrInputSuspended. Before, only
+// run reaches ExecTools' error return as runctx.ErrInputSuspended. Before, only
 // StopError was surfaced from the batch; the suspension stayed folded into a
 // per-call result and the kernel never saw it, so a parked run ended instead.
 //
-// TestExecTools_AskSuspendsRun 固定：resolver 挂起运行的 Ask 以 input.ErrInputSuspended
+// TestExecTools_AskSuspendsRun 固定：resolver 挂起运行的 Ask 以 runctx.ErrInputSuspended
 // 抵达 ExecTools 的错误返回。此前批次只浮出 StopError；挂起被折进单次调用结果，内核
 // 从未看见它，于是本该停驻的运行结束了。
 func TestExecTools_AskSuspendsRun(t *testing.T) {
 	tool := callable.MustNew("w", func(ctx context.Context, e tools.Run) (string, error) { return "ok", nil },
 		callable.WithName("w"), callable.WithEffects(admission.EffectWrite))
 	ask := admission.Rules{List: []admission.Rule{{Effect: admission.EffectWrite, Decision: admission.Ask}}}
-	res := input.InputResolverFunc(func(context.Context, input.Run, input.PendingInput) (input.Inbound, error) {
-		return input.Inbound{}, input.ErrInputSuspended
+	res := runctx.InputResolverFunc(func(context.Context, runctx.Run, event.PendingInput) (event.Inbound, error) {
+		return event.Inbound{}, runctx.ErrInputSuspended
 	})
 	_, err := NewExecutor(nil, newExecRegistry(tool)).ExecTools(context.Background(),
 		runctx.NewRunContext("s", "i", "a", nil, nil, nil, nil, runctx.WithPolicy(ask), runctx.WithInputResolver(res)),
 		[]*model.Call{{ID: "c", Type: "function", Function: model.ToolCallFunction{Name: "w", Arguments: "{}"}}})
-	if !errors.Is(err, input.ErrInputSuspended) {
-		t.Fatalf("ExecTools err = %v, want input.ErrInputSuspended", err)
+	if !errors.Is(err, runctx.ErrInputSuspended) {
+		t.Fatalf("ExecTools err = %v, want runctx.ErrInputSuspended", err)
 	}
 }

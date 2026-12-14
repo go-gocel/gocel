@@ -5,7 +5,6 @@ import (
 	"errors"
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/input"
 	"github.com/go-gocel/gocel/loop/state"
 	"github.com/go-gocel/gocel/session"
 	"github.com/go-gocel/gocel/tools"
@@ -34,7 +33,7 @@ type runContext struct {
 	// resolver is the human-in-the-loop execution strategy behind
 	// RequestInput; nil means the in-process strategy.
 	// resolver 是 RequestInput 背后的人工介入执行策略；nil 表示进程内策略。
-	resolver input.InputResolver
+	resolver InputResolver
 	// phase is shared across WithCall copies so a call-scoped view and the base
 	// view agree on the run's lifecycle state.
 	// phase 在 WithCall 拷贝间共享，使 call-scoped 视图与基础视图对运行生命周期
@@ -93,7 +92,7 @@ func WithSampler(s tools.Sampler) RunContextOption {
 //
 // WithInputResolver 安装本运行的人工介入执行策略。未提供时，RequestInput 使用
 // 进程内策略（发布请求、在通道上阻塞等待应答）。
-func WithInputResolver(r input.InputResolver) RunContextOption {
+func WithInputResolver(r InputResolver) RunContextOption {
 	return func(e *runContext) {
 		if r != nil {
 			e.resolver = r
@@ -140,11 +139,11 @@ func (c *phaseCell) set(p Phase) {
 // 是指针，使基础视图与 call-scoped 拷贝看到同一请求。
 type pendingCell struct {
 	mu  sync.RWMutex
-	req input.PendingInput
+	req event.PendingInput
 	set bool
 }
 
-func (c *pendingCell) put(req input.PendingInput) {
+func (c *pendingCell) put(req event.PendingInput) {
 	if c == nil {
 		return
 	}
@@ -159,14 +158,14 @@ func (c *pendingCell) clear() {
 		return
 	}
 	c.mu.Lock()
-	c.req = input.PendingInput{}
+	c.req = event.PendingInput{}
 	c.set = false
 	c.mu.Unlock()
 }
 
-func (c *pendingCell) get() (input.PendingInput, bool) {
+func (c *pendingCell) get() (event.PendingInput, bool) {
 	if c == nil {
-		return input.PendingInput{}, false
+		return event.PendingInput{}, false
 	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -203,7 +202,7 @@ func NewRunContext(sessionID, invocation, runPath string, ws workspace.Workspace
 var (
 	_ RunContext = (*runContext)(nil)
 	_ tools.Run  = RunContext(nil)
-	_ input.Run  = RunContext(nil)
+	_ Run  = RunContext(nil)
 )
 
 // WithCall returns a copy of this run context scoped to one tool call: Emit
@@ -272,9 +271,9 @@ func (e *runContext) SetPhase(p Phase) {
 // Pending returns the request the run is parked on, if any; a nil context
 // reports none.
 // Pending 返回运行停驻于其上的请求（若有）；nil 上下文报告无。
-func (e *runContext) Pending() (input.PendingInput, bool) {
+func (e *runContext) Pending() (event.PendingInput, bool) {
 	if e == nil {
-		return input.PendingInput{}, false
+		return event.PendingInput{}, false
 	}
 	return e.pending.get()
 }
@@ -285,9 +284,9 @@ func (e *runContext) Pending() (input.PendingInput, bool) {
 //
 // RequestInput 是唯一的人工介入入口：权威记录待决请求、把运行翻到
 // awaiting-input、把等待委托给运行的策略，随后恢复 running 并清除记录。
-func (e *runContext) RequestInput(ctx context.Context, req input.PendingInput) (input.Inbound, error) {
+func (e *runContext) RequestInput(ctx context.Context, req event.PendingInput) (event.Inbound, error) {
 	if e == nil {
-		return input.Inbound{}, input.ErrInputUnavailable
+		return event.Inbound{}, ErrInputUnavailable
 	}
 	if req.RequestID == "" {
 		req.RequestID = session.NewInvocationID()
@@ -299,14 +298,14 @@ func (e *runContext) RequestInput(ctx context.Context, req input.PendingInput) (
 	e.recordPending(req)
 	e.phase.set(PhaseAwaitingInput)
 	in, err := e.inputResolver().ResolveInput(ctx, e, req)
-	if errors.Is(err, input.ErrInputSuspended) {
+	if errors.Is(err, ErrInputSuspended) {
 		// A suspending strategy keeps the run parked: the pending record stays
 		// authoritative and the phase stays awaiting-input, so a later resume
 		// (possibly in another process) can read what the run waits on.
 		//
 		// 挂起策略使运行保持停驻：待决记录保持权威、相位保持 awaiting-input，
 		// 使日后的恢复（可能在另一进程）能读到运行在等什么。
-		return input.Inbound{}, err
+		return event.Inbound{}, err
 	}
 	e.clearPending(req.RequestID)
 	e.phase.set(PhaseRunning)
@@ -317,16 +316,16 @@ func (e *runContext) RequestInput(ctx context.Context, req input.PendingInput) (
 // no State port still proceeds (the frame remains the only record).
 //
 // recordPending 写入权威待决请求记录；无 State 端口的运行仍可继续（帧是唯一记录）。
-func (e *runContext) recordPending(req input.PendingInput) {
+func (e *runContext) recordPending(req event.PendingInput) {
 	if e.state != nil {
-		e.state.Set(input.PendingInputStateKey(req.RequestID), req)
+		e.state.Set(event.PendingInputStateKey(req.RequestID), req)
 	}
 	e.pending.put(req)
 }
 
 func (e *runContext) clearPending(requestID string) {
 	if e.state != nil {
-		e.state.Delete(input.PendingInputStateKey(requestID))
+		e.state.Delete(event.PendingInputStateKey(requestID))
 	}
 	e.pending.clear()
 }
@@ -335,11 +334,11 @@ func (e *runContext) clearPending(requestID string) {
 // one.
 //
 // inputResolver 返回本运行的 HITL 策略，默认进程内策略。
-func (e *runContext) inputResolver() input.InputResolver {
+func (e *runContext) inputResolver() InputResolver {
 	if e.resolver != nil {
 		return e.resolver
 	}
-	return input.InProcessResolver()
+	return InProcessResolver()
 }
 func (e *runContext) Environment() map[string]any {
 	if e == nil || e.environment == nil {

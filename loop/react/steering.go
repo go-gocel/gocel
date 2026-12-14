@@ -3,29 +3,29 @@ package react
 import (
 	"context"
 	"fmt"
-	inputpkg "github.com/go-gocel/gocel/input"
+			"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/loop/conversation"
 	"github.com/go-gocel/gocel/loop/runctx"
 	"github.com/go-gocel/gocel/model"
 )
 
 // applySteering consumes the steering inputs queued on the channel at the
-// step boundary. An envelope that does not carry an input.Inbound is a
-// programming error on the injector's side (it did not use input.Wrap): the
+// step boundary. An envelope that does not carry an event.Inbound is a
+// programming error on the injector's side (it did not use event.WrapInbound): the
 // run ends with that error rather than continuing with an input silently
 // missing.
 //
-// applySteering 在步骤边界消费通道上排队的转向输入。不携带 input.Inbound 的信封是
-// 注入方的编程错误（没有用 input.Wrap）：运行以该错误结束，而不是带着悄悄丢失的
+// applySteering 在步骤边界消费通道上排队的转向输入。不携带 event.Inbound 的信封是
+// 注入方的编程错误（没有用 event.WrapInbound）：运行以该错误结束，而不是带着悄悄丢失的
 // 输入继续。
 func applySteering(ctx context.Context, runCtx runctx.RunContext, conv conversation.Conversation, produced *[]*model.Message) error {
 	if runCtx == nil || runCtx.Channel() == nil {
 		return nil
 	}
 	for _, raw := range runCtx.Channel().Drain() {
-		in, ok := inputpkg.Unwrap(raw)
+		in, ok := event.UnwrapInbound(raw)
 		if !ok {
-			return fmt.Errorf("steering input %d: envelope carries %T, not input.Inbound (inject with input.Wrap)", raw.At.UnixNano(), raw.Payload)
+			return fmt.Errorf("steering input %d: envelope carries %T, not event.Inbound (inject with event.WrapInbound)", raw.At.UnixNano(), raw.Payload)
 		}
 		msg := inboundMessage(in)
 		conv.Append(msg)
@@ -36,7 +36,7 @@ func applySteering(ctx context.Context, runCtx runctx.RunContext, conv conversat
 
 // inboundMessage builds a user message from one steering input, carrying
 // multimodal parts when present.
-func inboundMessage(in inputpkg.Inbound) *model.Message {
+func inboundMessage(in event.Inbound) *model.Message {
 	if len(in.Parts) > 0 {
 		return model.NewUserMultimodalMessage(in.Parts...)
 	}

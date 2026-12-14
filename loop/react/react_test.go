@@ -652,12 +652,12 @@ func TestEnvironment_HostCannotForgeFrameworkValues(t *testing.T) {
 }
 
 // TestReact_SteeringEnvelopeMustCarryInbound pins the fail-closed rule for
-// steering: an envelope that does not carry an input.Inbound (the injector
-// did not use input.Wrap) ends the run with an error naming the payload type,
+// steering: an envelope that does not carry an event.Inbound (the injector
+// did not use event.WrapInbound) ends the run with an error naming the payload type,
 // instead of being dropped silently.
 //
 // TestReact_SteeringEnvelopeMustCarryInbound 固定转向输入的 fail-closed 规则：不携带
-// input.Inbound 的信封（注入方没有用 input.Wrap）使运行以指明载荷类型的错误结束，
+// event.Inbound 的信封（注入方没有用 event.WrapInbound）使运行以指明载荷类型的错误结束，
 // 而不是被静默丢弃。
 func TestReact_SteeringEnvelopeMustCarryInbound(t *testing.T) {
 	m := &streamModel{}
@@ -674,7 +674,7 @@ func TestReact_SteeringEnvelopeMustCarryInbound(t *testing.T) {
 	if res.Reason != session.TerminateError || res.Err == nil {
 		t.Fatalf("want TerminateError with an error, got reason=%v err=%v", res.Reason, res.Err)
 	}
-	if !strings.Contains(res.Err.Error(), "string") || !strings.Contains(res.Err.Error(), "input.Wrap") {
+	if !strings.Contains(res.Err.Error(), "string") || !strings.Contains(res.Err.Error(), "event.WrapInbound") {
 		t.Fatalf("error should name the payload type and the fix: %v", res.Err)
 	}
 }

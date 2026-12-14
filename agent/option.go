@@ -3,7 +3,7 @@ package agent
 import (
 	"github.com/go-gocel/gocel/admission"
 	extcontract "github.com/go-gocel/gocel/extension/contract"
-	"github.com/go-gocel/gocel/input"
+	"github.com/go-gocel/gocel/loop/runctx"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/workspace"
 )
@@ -63,6 +63,6 @@ func WithEnvironment(f func() map[string]any) Option {
 }
 
 // WithInputResolver supplies the human-in-the-loop strategy.
-func WithInputResolver(r input.InputResolver) Option {
+func WithInputResolver(r runctx.InputResolver) Option {
 	return func(c *agentConfig) { c.inputResolver = r }
 }

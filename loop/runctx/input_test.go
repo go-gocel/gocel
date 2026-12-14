@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/input"
 	"github.com/go-gocel/gocel/loop/state"
 	"testing"
 
@@ -46,18 +45,18 @@ func TestRequestInputRecordsPendingAndFlipsPhase(t *testing.T) {
 			if fr.Kind != event.FrameMark || fr.Mark != event.MarkInterrupt {
 				continue
 			}
-			_, pending := st.Get(input.PendingInputStateKey(fr.RequestID))
+			_, pending := st.Get(event.PendingInputStateKey(fr.RequestID))
 			seen <- observed{phase: env.Phase(), pending: pending, requestID: fr.RequestID}
-			_ = ch.Send(context.Background(), input.Wrap(input.Inbound{
+			_ = ch.Send(context.Background(), event.WrapInbound(event.Inbound{
 				ReplyTo: fr.RequestID,
-				Kind:    input.InboundApproval,
+				Kind:    event.InboundApproval,
 				Content: "approve",
 			}))
 			return
 		}
 	}()
 
-	in, err := env.RequestInput(context.Background(), input.PendingInput{
+	in, err := env.RequestInput(context.Background(), event.PendingInput{
 		Kind:   "approval",
 		Prompt: "approve tool call",
 	})
@@ -78,7 +77,7 @@ func TestRequestInputRecordsPendingAndFlipsPhase(t *testing.T) {
 	if got := env.Phase(); got != PhaseRunning {
 		t.Fatalf("phase after reply = %q, want running", got)
 	}
-	if _, ok := st.Get(input.PendingInputStateKey(obs.requestID)); ok {
+	if _, ok := st.Get(event.PendingInputStateKey(obs.requestID)); ok {
 		t.Fatal("pending record must be cleared once the reply arrives")
 	}
 }
@@ -114,12 +113,12 @@ func TestRequestInputExposesPendingOnContext(t *testing.T) {
 				t.Errorf("Pending() must report the request while the run awaits input")
 			}
 			close(released)
-			_ = ch.Send(context.Background(), input.Wrap(input.Inbound{ReplyTo: fr.RequestID, Kind: input.InboundApproval, Content: "approve"}))
+			_ = ch.Send(context.Background(), event.WrapInbound(event.Inbound{ReplyTo: fr.RequestID, Kind: event.InboundApproval, Content: "approve"}))
 			return
 		}
 	}()
 
-	if _, err := env.RequestInput(context.Background(), input.PendingInput{Kind: "approval", Tool: "shell"}); err != nil {
+	if _, err := env.RequestInput(context.Background(), event.PendingInput{Kind: "approval", Tool: "shell"}); err != nil {
 		t.Fatalf("RequestInput: %v", err)
 	}
 	<-released
@@ -135,21 +134,21 @@ func TestRequestInputExposesPendingOnContext(t *testing.T) {
 // 而非静默放行。
 func TestRequestInputWithoutChannelFailsClosed(t *testing.T) {
 	env := NewRunContext("s", "inv", "agent", nil, nil, nil, nil)
-	_, err := env.RequestInput(context.Background(), input.PendingInput{Kind: "approval"})
-	if !errors.Is(err, input.ErrInputUnavailable) {
-		t.Fatalf("err = %v, want input.ErrInputUnavailable", err)
+	_, err := env.RequestInput(context.Background(), event.PendingInput{Kind: "approval"})
+	if !errors.Is(err, ErrInputUnavailable) {
+		t.Fatalf("err = %v, want ErrInputUnavailable", err)
 	}
 }
 
 // recordingResolver is a fake InputResolver pinning that the port is the
 // strategy seam RequestInput delegates to.
 type recordingResolver struct {
-	got input.PendingInput
-	in  input.Inbound
+	got event.PendingInput
+	in  event.Inbound
 	err error
 }
 
-func (r *recordingResolver) ResolveInput(_ context.Context, _ input.Run, req input.PendingInput) (input.Inbound, error) {
+func (r *recordingResolver) ResolveInput(_ context.Context, _ Run, req event.PendingInput) (event.Inbound, error) {
 	r.got = req
 	return r.in, r.err
 }
@@ -160,11 +159,11 @@ func (r *recordingResolver) ResolveInput(_ context.Context, _ input.Run, req inp
 // TestRequestInputDelegatesToResolver 钉住可插拔策略端口：进程内求解器只是默认；
 // 宿主策略会被改用。
 func TestRequestInputDelegatesToResolver(t *testing.T) {
-	res := &recordingResolver{in: input.Inbound{Content: "allow"}}
+	res := &recordingResolver{in: event.Inbound{Content: "allow"}}
 	env := NewRunContext("s", "inv", "agent", nil, state.NewStateManager(), channel.New(), nil,
 		WithInputResolver(res))
 
-	in, err := env.RequestInput(context.Background(), input.PendingInput{Kind: "approval", Prompt: "p"})
+	in, err := env.RequestInput(context.Background(), event.PendingInput{Kind: "approval", Prompt: "p"})
 	if err != nil {
 		t.Fatalf("RequestInput: %v", err)
 	}

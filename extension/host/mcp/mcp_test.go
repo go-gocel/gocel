@@ -9,8 +9,7 @@ import (
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/input"
-	"github.com/go-gocel/gocel/model"
+		"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
 	"net"
 	"os"
@@ -838,7 +837,7 @@ func answerElicitation(ch channel.Channel, answer string) <-chan *event.Frame {
 				case saw <- fr:
 				default:
 				}
-				_ = ch.Send(context.Background(), channel.Inbound{ReplyTo: fr.RequestID, Payload: input.Inbound{ReplyTo: fr.RequestID, Kind: input.InboundApproval, Content: answer}})
+				_ = ch.Send(context.Background(), channel.Inbound{ReplyTo: fr.RequestID, Payload: event.Inbound{ReplyTo: fr.RequestID, Kind: event.InboundApproval, Content: answer}})
 				return
 			}
 		}

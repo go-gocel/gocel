@@ -3,7 +3,6 @@ package exec
 import (
 	"context"
 	"errors"
-	"github.com/go-gocel/gocel/input"
 	"github.com/go-gocel/gocel/loop/runctx"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
@@ -61,12 +60,12 @@ func toolResultMessages(results []toolExecResult) []*model.Message {
 
 // stopFromResults returns the first control signal a call raised, so the
 // batch can hand it to the kernel: an orderly stop (StopError) or a
-// suspension (input.ErrInputSuspended, from an Ask that parked for a human). nil
+// suspension (runctx.ErrInputSuspended, from an Ask that parked for a human). nil
 // when neither. Ordinary per-call failures stay folded into the messages and
 // are not reported here.
 //
 // stopFromResults 返回某次调用抛出的首个控制信号，使批次能把它交给内核：有序停止
-// （StopError）或挂起（input.ErrInputSuspended，来自为人停驻的 Ask）。二者皆无时返回 nil。
+// （StopError）或挂起（runctx.ErrInputSuspended，来自为人停驻的 Ask）。二者皆无时返回 nil。
 // 普通的单次调用失败折入消息，不在此报告。
 func stopFromResults(results []toolExecResult) error {
 	for _, r := range results {
@@ -74,7 +73,7 @@ func stopFromResults(results []toolExecResult) error {
 		if errors.As(r.Err, &stop) {
 			return r.Err
 		}
-		if errors.Is(r.Err, input.ErrInputSuspended) {
+		if errors.Is(r.Err, runctx.ErrInputSuspended) {
 			return r.Err
 		}
 	}

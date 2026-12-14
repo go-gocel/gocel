@@ -5,8 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/go-gocel/gocel/event"
-	inputpkg "github.com/go-gocel/gocel/input"
-	"github.com/go-gocel/gocel/loop/conversation"
+		"github.com/go-gocel/gocel/loop/conversation"
 	loopports "github.com/go-gocel/gocel/loop/ports"
 	"github.com/go-gocel/gocel/loop/runctx"
 	"github.com/go-gocel/gocel/model"
@@ -195,7 +194,7 @@ func (s *React) runOneStep(
 		return outCtx, outInfo, err
 	})
 
-	if errors.Is(err, inputpkg.ErrInputSuspended) {
+	if errors.Is(err, runctx.ErrInputSuspended) {
 		return ctx, runResult(cur.produced, cur.usage, session.TerminateAwaitingInput, nil), true
 	}
 	// An orderly stop is a control signal, not a failure: the loop halts and
@@ -251,7 +250,7 @@ func (s *React) runPendingToolPhase(
 	if phaseErr == nil {
 		return ctx, nil, false
 	}
-	if errors.Is(phaseErr, inputpkg.ErrInputSuspended) {
+	if errors.Is(phaseErr, runctx.ErrInputSuspended) {
 		return ctx, runResult(cur.produced, cur.usage, session.TerminateAwaitingInput, nil), true
 	}
 	if r := stopResult(cur.produced, cur.usage, phaseErr); r != nil {

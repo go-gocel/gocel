@@ -4,7 +4,7 @@ import (
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/channel"
 	extensioncontract "github.com/go-gocel/gocel/extension/contract"
-	"github.com/go-gocel/gocel/input"
+	"github.com/go-gocel/gocel/loop/runctx"
 	"github.com/go-gocel/gocel/loop/state"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
@@ -38,5 +38,5 @@ type RunContextSpec struct {
 	Environment   func() map[string]any
 	Sampler       tools.Sampler
 	Policy        admission.Policy
-	InputResolver input.InputResolver
+	InputResolver runctx.InputResolver
 }

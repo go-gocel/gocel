@@ -27,7 +27,7 @@ func TestModuleBoundaries(t *testing.T) {
 	// Leaves import only the standard library and other leaves.
 	leaves := map[string]bool{
 		"model": true, "model/transport": true, "channel": true, "admission": true,
-		"input": true, "workspace": true, "workspace/pathspec": true, "session": true,
+		"workspace": true, "workspace/pathspec": true, "session": true,
 		"event": true, "tools/funcspec": true, "tools/utils": true,
 		"loop/registry": true, "loop/state": true,
 		"loop/conversation": true, "loop/ports": true,
@@ -35,10 +35,10 @@ func TestModuleBoundaries(t *testing.T) {
 	// The areas a non-leaf area may import, besides its own area.
 	mayImport := map[string][]string{
 		"tools":     {"model", "workspace", "admission", "channel", "event", "session"},
-		"extension": {"tools", "event", "channel", "admission", "model", "session", "input", "workspace"},
+		"extension": {"tools", "event", "channel", "admission", "model", "session", "workspace"},
 		"window":    {"model", "session", "loop/conversation"},
-		"loop":      {"model", "channel", "admission", "input", "workspace", "session", "event", "tools", "extension"},
-		"agent":     {"loop", "model", "tools", "extension", "admission", "input", "workspace", "channel", "event", "session", "window"},
+		"loop":      {"model", "channel", "admission", "workspace", "session", "event", "tools", "extension"},
+		"agent":     {"loop", "model", "tools", "extension", "admission", "workspace", "channel", "event", "session", "window"},
 	}
 	// Inside loop: the subpackages may import one another's leaves, never up
 	// the chain react <- exec <- (hooks, runctx).

@@ -5,7 +5,6 @@ import (
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/input"
 	"github.com/go-gocel/gocel/loop/state"
 	"github.com/go-gocel/gocel/tools"
 	"github.com/go-gocel/gocel/workspace"
@@ -143,7 +142,7 @@ type RunContext interface {
 	// 记录请求（State）并在等待期间把运行翻到 awaiting-input，随后恢复 running 并
 	// 清除记录。实际等待委托给运行的 InputResolver 策略；无通道/策略的运行以
 	// ErrInputUnavailable fail-closed。
-	RequestInput(ctx context.Context, req input.PendingInput) (input.Inbound, error)
+	RequestInput(ctx context.Context, req event.PendingInput) (event.Inbound, error)
 
 	// Pending returns the request the run is currently parked on, if any. It is
 	// the in-process handle of the authoritative State record, so a caller
@@ -153,5 +152,5 @@ type RunContext interface {
 	// Pending 返回运行当前停驻于其上的请求（若有）。它是权威 State 记录的进程内
 	// 句柄，使持有运行（会话的 Run）的调用方能作答——即 Resume 的读侧。nil 上下文
 	// 报告无。
-	Pending() (input.PendingInput, bool)
+	Pending() (event.PendingInput, bool)
 }
