@@ -115,10 +115,20 @@ func executeToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Ca
 		if callRctx != nil && callRctx.Policy() != nil {
 			policy = callRctx.Policy()
 		}
-		of := requestOf(ctx, callRctx, selected, tc.Function.Name, c.Args)
-		args, err := Admit(ctx, callRctx, policy, provided, required, of)
+		of := requestOf(ctx, callRctx, selected, tc.Function.Name)
+		args, modified, err := Admit(ctx, callRctx, policy, provided, required, c.Args, of)
 		if err != nil {
 			return nil, err
+		}
+		// Admit reports modified only when a human edited the arguments while
+		// approving — an explicit edit to empty included — so the tool runs
+		// with exactly what the human approved; otherwise the call's own
+		// arguments run the tool.
+		//
+		// 仅当人批准时改过参数（显式改为空串亦算）Admit 才报告 modified，
+		// 故工具以人所批准的参数原样运行；否则以调用自身的参数运行工具。
+		if !modified {
+			args = c.Args
 		}
 		content, parts, err := runToolResult(ctx, callRctx, selected, args)
 		if err != nil {
