@@ -21,7 +21,9 @@ func (a *Agent) NewConversation() conversation.Conversation {
 	return a.newConversation()
 }
 
-// Registry returns the agent's callable set.
+// Registry returns the agent's callable set — the runtime mutation handle:
+// Apply atomically replaces membership, and the next model call sees the new
+// set.
 func (a *Agent) Registry() tools.Registry { return a.registry }
 
 // Registrar returns the agent's hook collection.

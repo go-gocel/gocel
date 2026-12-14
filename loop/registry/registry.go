@@ -9,9 +9,14 @@ import (
 	"sync"
 )
 
-// Registry is the default in-memory tool registry.
+// Registry is the run-view owner of the current callable set: the landing
+// spot of "register this tool". It serves four roles - dispatch lookup by
+// name, the per-call model tool list, atomic runtime mutation, and the
+// schema-token budget input.
 //
-// Registry 是默认的工具内存注册表。
+// Registry 是运行视图下当前可调用集的所有者："把这个工具注册进来"的落点。
+// 它承担四个角色——按名的派发查找、逐次调用的模型工具单、原子的运行时增删、
+// 以及 schema token 预算的输入。
 type Registry struct {
 	mu           sync.RWMutex
 	tools        map[string]tools.Callable
