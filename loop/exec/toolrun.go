@@ -4,7 +4,6 @@ import (
 	"context"
 	"github.com/go-gocel/gocel/loop/runctx"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/tools"
 	"time"
 )
 
@@ -34,18 +33,17 @@ func (rt *Executor) execTools(ctx context.Context, runCtx runctx.RunContext, too
 // control signal (tools.StopError). Ordinary per-call failures stay folded
 // into the messages, as before — the error is a control signal, never a
 // general failure. Call observation/rewrite lives on the interceptor chain,
-// which execTools composes per call; the batch only normalizes identities here.
+// which execTools composes per call; call normalization happens once, where
+// each call is first consumed (resolveToolCall).
 //
 // ExecTools 执行一批工具调用，返回产生的工具消息；仅当拦截器抛出停止控制信号
 // （tools.StopError）时错误非 nil。普通的单次调用失败仍折入消息，与从前一样
 // ——错误是控制信号，绝不是一般性失败。调用观测/改写归拦截器链，execTools 为
-// 每次调用组合它；批次在此只规范身份。
+// 每次调用组合它；调用规范化只发生一次——在调用首次被消费的地方
+// （resolveToolCall）。
 func (rt *Executor) ExecTools(ctx context.Context, runCtx runctx.RunContext, toolCalls []*model.Call) ([]*model.Message, error) {
 	if rt == nil || len(toolCalls) == 0 {
 		return nil, nil
-	}
-	for i := range toolCalls {
-		tools.NormalizeToolCall(toolCalls[i])
 	}
 	return rt.execTools(ctx, runCtx, toolCalls)
 }
