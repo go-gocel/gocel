@@ -17,6 +17,9 @@
 //	Set.Release() error                               按安装的逆序释放全部扩展
 //	Set 实现 contract.CallableSink                   按扩展名替换其工具（供 evolve）
 //
+// set 与 registry 是两层而非两份：本包是管理单位（装/卸的单位），registry 是
+// 运行视图（扁平集合）；Install 经 registry.Apply 落地。
+//
 // # 怎么用
 //
 // 由 agent 构造并持有；一般不直接使用。需要运行时演化时，把 Set 作为 CallableSink
