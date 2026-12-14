@@ -7,8 +7,8 @@ import (
 	"github.com/go-gocel/gocel/tools"
 )
 
-func requestOf(ctx context.Context, runCtx runctx.RunContext, selected tools.Callable, tool, args string) RequestOf {
-	return func(e admission.Effect) admission.Request {
+func requestOf(ctx context.Context, runCtx runctx.RunContext, selected tools.Callable, tool string) RequestOf {
+	return func(e admission.Effect, args string) admission.Request {
 		r := admission.Request{Effect: e, Resource: admission.NoResource{}, Tool: tool, Args: args}
 		if rr, ok := selected.(tools.ResourceResolver); ok && runCtx != nil {
 			res, err := rr.ResolveResource(ctx, runCtx, e, args)

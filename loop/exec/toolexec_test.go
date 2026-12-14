@@ -691,3 +691,62 @@ func TestExecTools_AskSuspendsRun(t *testing.T) {
 		t.Fatalf("ExecTools err = %v, want runctx.ErrInputSuspended", err)
 	}
 }
+
+// TestExecTools_PassesTheCallArgumentsToTheTool pins that a call's arguments
+// reach the tool: with no human edit the call's own arguments run the tool,
+// never empty ones.
+//
+// TestExecTools_PassesTheCallArgumentsToTheTool 固定调用的参数送达工具：无人改动时以调用
+// 自身的参数运行工具，绝非空参数。
+func TestExecTools_PassesTheCallArgumentsToTheTool(t *testing.T) {
+	var got atomic.Value
+	tool := &execMockTool{name: "echo", fn: func(_ context.Context, args string) (string, error) {
+		got.Store(args)
+		return "ok", nil
+	}}
+	rt := NewExecutor(nil, newExecRegistry(tool))
+	rc := runctx.NewRunContext("s", "i", "a", nil, nil, nil, nil, runctx.WithPolicy(admission.AllowAll{}))
+	_, err := rt.ExecTools(context.Background(), rc, []*model.Call{
+		{ID: "c1", Type: "function", Function: model.ToolCallFunction{Name: "echo", Arguments: `{"path":"a.txt"}`}},
+	})
+	if err != nil {
+		t.Fatalf("ExecTools: %v", err)
+	}
+	if v, _ := got.Load().(string); v != `{"path":"a.txt"}` {
+		t.Fatalf("tool args = %q, want the call's own arguments", v)
+	}
+}
+
+// TestExecTools_RunsTheToolWithTheModifiedArguments pins the executor side of
+// the approval contract: arguments a human edited while approving reach the
+// tool verbatim — including through the empty-sentinel-free Admit return.
+//
+// TestExecTools_RunsTheToolWithTheModifiedArguments 固定审批契约的执行器一侧：人在批准时
+// 改过的参数原样送达工具——即使该参数会撞上旧的空串哨兵。
+func TestExecTools_RunsTheToolWithTheModifiedArguments(t *testing.T) {
+	var got atomic.Value
+	tool := &execMockTool{name: "echo", effects: []admission.Effect{admission.EffectWrite},
+		fn: func(_ context.Context, args string) (string, error) {
+			got.Store(args)
+			return "ok", nil
+		}}
+	ask := admission.Rules{List: []admission.Rule{{Effect: admission.EffectWrite, Decision: admission.Ask}}}
+	res := runctx.InputResolverFunc(func(_ context.Context, _ runctx.Run, req event.PendingInput) (event.Inbound, error) {
+		if req.Kind != ApprovalKind {
+			t.Fatalf("pending kind = %q, want approval", req.Kind)
+		}
+		return event.Inbound{Kind: event.InboundApproval, Content: InboundApprovalModified,
+			Meta: map[string]any{ApprovalModifiedArgs: `""`}}, nil
+	})
+	rt := NewExecutor(nil, newExecRegistry(tool))
+	rc := runctx.NewRunContext("s", "i", "a", nil, nil, nil, nil, runctx.WithPolicy(ask), runctx.WithInputResolver(res))
+	_, err := rt.ExecTools(context.Background(), rc, []*model.Call{
+		{ID: "c1", Type: "function", Function: model.ToolCallFunction{Name: "echo", Arguments: `{"path":"a.txt"}`}},
+	})
+	if err != nil {
+		t.Fatalf("ExecTools: %v", err)
+	}
+	if v, _ := got.Load().(string); v != `""` {
+		t.Fatalf("tool args = %q, want the human's edited arguments", v)
+	}
+}

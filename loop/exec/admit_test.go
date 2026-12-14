@@ -17,20 +17,20 @@ import (
 // 组装根的显式选择），工具无法指明的资源即使 AllowAll 也拒绝。
 func TestAdmitFailClosed(t *testing.T) {
 	read := admission.NewEffectSet(admission.EffectRead)
-	plain := func(e admission.Effect) admission.Request {
+	plain := func(e admission.Effect, _ string) admission.Request {
 		return admission.Request{Effect: e, Resource: admission.NoResource{}, Tool: "t"}
 	}
-	if _, err := Admit(context.Background(), nil, nil, admission.AllEffects(), read, plain); err == nil {
+	if _, _, err := Admit(context.Background(), nil, nil, admission.AllEffects(), read, "", plain); err == nil {
 		t.Fatal("Admit(nil policy) must refuse")
 	}
-	lost := func(e admission.Effect) admission.Request {
+	lost := func(e admission.Effect, _ string) admission.Request {
 		return admission.Request{Effect: e, Resource: admission.Unresolved{Err: "x"}, Tool: "t"}
 	}
 	var nae *NotAuthorizedError
-	if _, err := Admit(context.Background(), nil, admission.AllowAll{}, admission.AllEffects(), read, lost); !errors.As(err, &nae) {
+	if _, _, err := Admit(context.Background(), nil, admission.AllowAll{}, admission.AllEffects(), read, "", lost); !errors.As(err, &nae) {
 		t.Fatalf("Admit(unresolved under AllowAll) err = %v, want NotAuthorizedError", err)
 	}
-	if _, err := Admit(context.Background(), nil, admission.AllowAll{}, admission.AllEffects(), read, plain); err != nil {
+	if _, _, err := Admit(context.Background(), nil, admission.AllowAll{}, admission.AllEffects(), read, "", plain); err != nil {
 		t.Fatalf("plain request under AllowAll refused: %v", err)
 	}
 }
@@ -46,8 +46,8 @@ func TestAdmitFailClosed(t *testing.T) {
 func TestAdmitPropagatesSuspension(t *testing.T) {
 	ask := admission.Rules{List: []admission.Rule{{Effect: admission.EffectWrite, Decision: admission.Ask}}}
 	rc := &suspendingRunCtx{}
-	_, err := Admit(context.Background(), rc, ask, admission.AllEffects(), admission.NewEffectSet(admission.EffectWrite),
-		func(e admission.Effect) admission.Request {
+	_, _, err := Admit(context.Background(), rc, ask, admission.AllEffects(), admission.NewEffectSet(admission.EffectWrite), "",
+		func(e admission.Effect, _ string) admission.Request {
 			return admission.Request{Effect: e, Resource: admission.NoResource{}, Tool: "w"}
 		})
 	if !errors.Is(err, runctx.ErrInputSuspended) {
@@ -88,8 +88,8 @@ func TestAdmitMatrix(t *testing.T) {
 	all := admission.AllEffects()
 	write := admission.NewEffectSet(admission.EffectWrite)
 	req := func(res admission.Resource) RequestOf {
-		return func(e admission.Effect) admission.Request {
-			return admission.Request{Effect: e, Resource: res, Tool: "w", Args: `{"path":"x"}`}
+		return func(e admission.Effect, args string) admission.Request {
+			return admission.Request{Effect: e, Resource: res, Tool: "w", Args: args}
 		}
 	}
 	inside := admission.Path("/w/f")
@@ -102,8 +102,9 @@ func TestAdmitMatrix(t *testing.T) {
 	modified := event.Inbound{Kind: event.InboundApproval, Content: InboundApprovalModified, Meta: map[string]any{ApprovalModifiedArgs: `{"path":"y"}`}}
 
 	type want struct {
-		err      error // nil = admitted
-		modified string
+		err      error  // nil = admitted
+		modArgs  string // non-empty = the human's edited arguments
+		modified bool
 	}
 	type row struct {
 		name     string
@@ -132,7 +133,7 @@ func TestAdmitMatrix(t *testing.T) {
 		{"ask reject denies", askPolicy(), all, nores, &rc{reply: reject}, want{err: &NotAuthorizedError{}}},
 		{"ask empty reply denies", askPolicy(), all, nores, &rc{reply: empty}, want{err: &NotAuthorizedError{}}},
 		{"ask wrong-kind reply denies", askPolicy(), all, nores, &rc{reply: event.Inbound{Kind: event.InboundMessage, Content: InboundApprovalApprove}}, want{err: &NotAuthorizedError{}}},
-		{"ask modified admits with args", askPolicy(), all, nores, &rc{reply: modified}, want{modified: `{"path":"y"}`}},
+		{"ask modified admits with args", askPolicy(), all, nores, &rc{reply: modified}, want{modArgs: `{"path":"y"}`, modified: true}},
 		{"ask resolver suspends propagates", askPolicy(), all, nores, &rc{err: runctx.ErrInputSuspended}, want{err: runctx.ErrInputSuspended}},
 		{"ask resolver other error", askPolicy(), all, nores, &rc{err: errors.New("boom")}, want{err: errors.New("boom")}},
 		{"ask with nil runCtx", askPolicy(), all, nores, nil, want{err: &NotAuthorizedError{}}},
@@ -144,7 +145,7 @@ func TestAdmitMatrix(t *testing.T) {
 		if r.rc != nil {
 			rc = r.rc
 		}
-		mod, err := Admit(context.Background(), rc, r.policy, r.provided, write, req(r.res))
+		mod, changed, err := Admit(context.Background(), rc, r.policy, r.provided, write, `{"path":"x"}`, req(r.res))
 		if r.want.err == nil {
 			if err != nil {
 				t.Errorf("%s: err = %v, want admitted", r.name, err)
@@ -162,8 +163,11 @@ func TestAdmitMatrix(t *testing.T) {
 				t.Errorf("%s: err = %v, want runctx.ErrInputSuspended", r.name, err)
 			}
 		}
-		if mod != r.want.modified {
-			t.Errorf("%s: modified = %q, want %q", r.name, mod, r.want.modified)
+		if mod != r.want.modArgs {
+			t.Errorf("%s: modArgs = %q, want %q", r.name, mod, r.want.modArgs)
+		}
+		if changed != r.want.modified {
+			t.Errorf("%s: modified flag = %v, want %v", r.name, changed, r.want.modified)
 		}
 		if r.rc != nil && r.rc.tool != "" && r.name == "ask approve admits" && r.rc.tool != "w" {
 			t.Errorf("%s: PendingInput.Tool = %q, want w", r.name, r.rc.tool)
@@ -173,4 +177,94 @@ func TestAdmitMatrix(t *testing.T) {
 
 func askPolicy() admission.Policy {
 	return admission.Rules{List: []admission.Rule{{Effect: admission.EffectWrite, Decision: admission.Ask}}}
+}
+
+// TestAdmitModifiedCarriesEmptyArgs pins that an explicit edit to empty
+// arguments still counts as a modification: the tool runs with what the human
+// approved, never with the silently restored originals.
+//
+// TestAdmitModifiedCarriesEmptyArgs 固定：显式把参数改为空串仍是修改：工具以人所批准的
+// 内容运行，绝非静默换回原始参数。
+func TestAdmitModifiedCarriesEmptyArgs(t *testing.T) {
+	r := &rc{reply: event.Inbound{Kind: event.InboundApproval, Content: InboundApprovalModified, Meta: map[string]any{ApprovalModifiedArgs: ""}}}
+	args, changed, err := Admit(context.Background(), r, askPolicy(), admission.AllEffects(), admission.NewEffectSet(admission.EffectWrite), `{"path":"x"}`,
+		func(e admission.Effect, args string) admission.Request {
+			return admission.Request{Effect: e, Resource: admission.NoResource{}, Tool: "w", Args: args}
+		})
+	if err != nil {
+		t.Fatalf("Admit: %v", err)
+	}
+	if !changed || args != "" {
+		t.Fatalf("Admit = (%q, %v), want (\"\", true) for an explicit edit to empty", args, changed)
+	}
+}
+
+// TestAdmitModifiedWithoutArgsRefuses pins that a "modified" reply carrying no
+// modified_args is malformed and refuses the call: running the tool with the
+// original arguments would silently discard the human's verdict.
+//
+// TestAdmitModifiedWithoutArgsRefuses 固定：未携带 modified_args 的 "modified" 回复是畸形
+// 回复，拒绝该调用：以原始参数运行工具会无声丢弃人的裁决。
+func TestAdmitModifiedWithoutArgsRefuses(t *testing.T) {
+	ask := askPolicy()
+	r := &rc{reply: event.Inbound{Kind: event.InboundApproval, Content: InboundApprovalModified}}
+	_, _, err := Admit(context.Background(), r, ask, admission.AllEffects(), admission.NewEffectSet(admission.EffectWrite), `{"path":"x"}`,
+		func(e admission.Effect, args string) admission.Request {
+			return admission.Request{Effect: e, Resource: admission.NoResource{}, Tool: "w", Args: args}
+		})
+	var nae *NotAuthorizedError
+	if !errors.As(err, &nae) {
+		t.Fatalf("Admit err = %v, want NotAuthorizedError for a malformed modified reply", err)
+	}
+}
+
+// seqRunCtx answers each RequestInput with the next inbound and records every
+// pending question, so a test can pin what later effects were asked.
+//
+// seqRunCtx 依次以下一个 inbound 回答每次 RequestInput，并记录每个待决问题，
+// 使测试能固定后续 effect 被问了什么。
+type seqRunCtx struct {
+	runctx.RunContext
+	replies []event.Inbound
+	asked   []event.PendingInput
+}
+
+func (s *seqRunCtx) RequestInput(_ context.Context, req event.PendingInput) (event.Inbound, error) {
+	if len(s.replies) == 0 {
+		return event.Inbound{}, errors.New("no reply prepared")
+	}
+	s.asked = append(s.asked, req)
+	r := s.replies[0]
+	s.replies = s.replies[1:]
+	return r, nil
+}
+
+// TestAdmitModifiedContinuesRemainingEffects pins that a "modified" verdict does
+// not end adjudication: the remaining effects are still asked, with requests
+// rebuilt from the modified arguments.
+//
+// TestAdmitModifiedContinuesRemainingEffects 固定："modified" 裁决不终结准入：其余 effect
+// 仍被逐个询问，且请求以修改后的参数重建。
+func TestAdmitModifiedContinuesRemainingEffects(t *testing.T) {
+	ask := admission.Rules{List: []admission.Rule{
+		{Effect: admission.EffectWrite, Decision: admission.Ask},
+		{Effect: admission.EffectExec, Decision: admission.Ask},
+	}}
+	s := &seqRunCtx{replies: []event.Inbound{
+		{Kind: event.InboundApproval, Content: InboundApprovalModified, Meta: map[string]any{ApprovalModifiedArgs: `{"path":"y"}`}},
+		{Kind: event.InboundApproval, Content: InboundApprovalApprove},
+	}}
+	_, _, err := Admit(context.Background(), s, ask, admission.AllEffects(), admission.NewEffectSet(admission.EffectWrite, admission.EffectExec), `{"path":"x"}`,
+		func(e admission.Effect, args string) admission.Request {
+			return admission.Request{Effect: e, Resource: admission.NoResource{}, Tool: "w", Args: args}
+		})
+	if err != nil {
+		t.Fatalf("Admit: %v", err)
+	}
+	if len(s.asked) != 2 {
+		t.Fatalf("asked %d questions, want 2 (the effect after a modified verdict must still be adjudicated)", len(s.asked))
+	}
+	if got := s.asked[1].Args; got != `{"path":"y"}` {
+		t.Fatalf("second ask args = %q, want the modified arguments", got)
+	}
 }

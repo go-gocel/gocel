@@ -21,8 +21,10 @@ import (
 //
 // An admission.Ask verdict pauses for a human through the run's RequestInput. A reply
 // whose content is "approve" admits the request; "modified" admits it with the
-// modified arguments (returned so the caller runs the tool with them); any
-// other reply, including none, refuses it. A suspending resolver propagates
+// arguments under modified_args — adjudication then continues over the remaining
+// effects with requests rebuilt from the edited arguments; a "modified" reply
+// without modified_args is malformed and refuses; any other reply, including
+// none, refuses it. A suspending resolver propagates
 // runctx.ErrInputSuspended so the run parks and resumes on the pending record.
 //
 // Admit 以运行的策略裁判一次工具调用：按工具声明的每个 effect 各一个 admission.Request，逐个
@@ -34,45 +36,60 @@ import (
 // 无法对着「无」检查。
 //
 // admission.Ask 裁决经运行的 RequestInput 为人暂停。内容为 "approve" 的回复放行请求；"modified"
-// 以修改后的参数放行（返回之，使调用方以之运行工具）；其他任何回复——包括没有
+// 以 modified_args 下的参数放行——裁决随后以修改后的参数重建请求，继续对其余 effect 逐个
+// 裁决；未携带 modified_args 的 "modified" 回复是畸形回复，拒绝之；其他任何回复——包括没有
 // 回复——拒绝之。挂起型 resolver 传播 runctx.ErrInputSuspended，使运行停驻并凭待决记录恢复。
-// admission.Ask 裁决经运行的 RequestInput 为人暂停。内容为 "approve" 的回复放行请求；"modified"
-// 以修改后的参数放行（返回之，使调用方以之运行工具）；其他任何回复——包括没有
-// 回复——拒绝之。挂起型 resolver 传播 runctx.ErrInputSuspended，使运行停驻并凭待决记录恢复。
-func Admit(ctx context.Context, runCtx runctx.RunContext, policy admission.Policy, provided admission.EffectSet, required admission.EffectSet, req RequestOf) (modified string, err error) {
+func Admit(ctx context.Context, runCtx runctx.RunContext, policy admission.Policy, provided admission.EffectSet, required admission.EffectSet, args string, of RequestOf) (modified string, changed bool, err error) {
 	if policy == nil {
-		return "", &NotAuthorizedError{Reason: "no policy"}
+		return "", false, &NotAuthorizedError{Reason: "no policy"}
 	}
 	full := admission.Intersect(admission.Provided(provided), policy)
 	for _, e := range required.Effects() {
-		r := req(e)
+		r := of(e, args)
 		if _, unresolved := r.Resource.(admission.Unresolved); unresolved {
-			return "", &NotAuthorizedError{Tool: r.Tool, Reason: r.Tool + " could not name the target of " + r.Effect.String()}
+			return "", false, &NotAuthorizedError{Tool: r.Tool, Reason: r.Tool + " could not name the target of " + r.Effect.String()}
 		}
 		d := full.Decide(r)
 		switch d.Kind {
 		case admission.Deny:
-			return "", &NotAuthorizedError{Tool: r.Tool, Reason: d.Reason}
+			return "", false, &NotAuthorizedError{Tool: r.Tool, Reason: d.Reason}
 		case admission.Ask:
-			verdict, modified, err := askHuman(ctx, runCtx, r)
+			verdict, reply, hasArgs, err := askHuman(ctx, runCtx, r)
 			if err != nil {
 				if errors.Is(err, runctx.ErrInputUnavailable) {
 					// Nobody to ask is a refusal, same shape as "reject":
 					// the call is not authorized, not broken.
-					return "", &NotAuthorizedError{Tool: r.Tool, Reason: "ask: " + err.Error()}
+					return "", false, &NotAuthorizedError{Tool: r.Tool, Reason: "ask: " + err.Error()}
 				}
-				return "", err // runctx.ErrInputSuspended and transport errors reach the kernel as themselves
+				return "", false, err // runctx.ErrInputSuspended and transport errors reach the kernel as themselves
 			}
 			if verdict == InboundApprovalApprove {
 				continue
 			}
 			if verdict == InboundApprovalModified {
-				return modified, nil
+				if !hasArgs {
+					// A "modified" reply without arguments is malformed:
+					// running the original arguments would silently discard
+					// the human's verdict.
+					//
+					// 无参数的 "modified" 回复是畸形回复：以原始参数运行会
+					// 无声丢弃人的裁决。
+					return "", false, &NotAuthorizedError{Tool: r.Tool, Reason: "human replied modified without " + ApprovalModifiedArgs}
+				}
+				// The human rewrote the arguments while approving this effect
+				// (an explicit edit to empty included); adjudication continues
+				// over the remaining effects with requests rebuilt from the
+				// edited arguments.
+				//
+				// 人在批准该 effect 时改写了参数（显式改为空串亦然）；裁决以
+				// 修改后的参数重建请求，继续对其余 effect 逐个裁决。
+				args, modified, changed = reply, reply, true
+				continue
 			}
-			return "", &NotAuthorizedError{Tool: r.Tool, Reason: "human refused: " + d.Reason}
+			return "", false, &NotAuthorizedError{Tool: r.Tool, Reason: "human refused: " + d.Reason}
 		}
 	}
-	return "", nil
+	return modified, changed, nil
 }
 
 // NotAuthorizedError is Admit's refusal. The executor renders it as the
@@ -87,10 +104,14 @@ type NotAuthorizedError struct {
 
 func (e *NotAuthorizedError) Error() string { return "tool " + e.Tool + " not authorized: " + e.Reason }
 
-// RequestOf builds the admission.Request for one effect of the call being judged.
+// RequestOf builds the admission.Request for one effect of the call being
+// judged, from the arguments currently in force — the call's own arguments at
+// first, the human's edited arguments after a "modified" verdict.
 //
+// RequestOf 以当前生效的参数为被裁判调用的一项作用构建 admission.Request——最初是调用
+// 自身的参数，出现 "modified" 裁决后是人改过的参数。
 // RequestOf 为被裁判调用的一项作用构建 admission.Request。
-type RequestOf func(admission.Effect) admission.Request
+type RequestOf func(admission.Effect, string) admission.Request
 
 // ApprovalKind is the event.PendingInput.Kind of an approval request.
 //
@@ -98,14 +119,14 @@ type RequestOf func(admission.Effect) admission.Request
 const ApprovalKind = "approval"
 
 // askHuman routes one admission.Ask verdict through the run's RequestInput and returns
-// the human's answer: "approve", "modified" (with the modified arguments) or
-// anything else as a refusal.
+// the human's answer: "approve", "modified" (with the modified arguments and
+// hasArgs set — an explicit edit to empty counts) or anything else as a refusal.
 //
 // askHuman 把一个 admission.Ask 裁决经运行的 RequestInput 路由，返回人的答复："approve"、
-// "modified"（附修改后的参数）或其他任何值（视为拒绝）。
-func askHuman(ctx context.Context, runCtx runctx.RunContext, r admission.Request) (verdict string, modified string, err error) {
+// "modified"（附修改后的参数并置 hasArgs——显式改为空串亦算）或其他任何值（视为拒绝）。
+func askHuman(ctx context.Context, runCtx runctx.RunContext, r admission.Request) (verdict string, args string, hasArgs bool, err error) {
 	if runCtx == nil {
-		return "", "", runctx.ErrInputUnavailable
+		return "", "", false, runctx.ErrInputUnavailable
 	}
 	pending := event.PendingInput{
 		Kind:   ApprovalKind,
@@ -115,17 +136,17 @@ func askHuman(ctx context.Context, runCtx runctx.RunContext, r admission.Request
 	}
 	in, err := runCtx.RequestInput(ctx, pending)
 	if err != nil {
-		return "", "", err
+		return "", "", false, err
 	}
 	if in.Kind != event.InboundApproval {
-		return "", "", nil
+		return "", "", false, nil
 	}
 	if in.Meta != nil {
 		if m, ok := in.Meta[ApprovalModifiedArgs].(string); ok {
-			return InboundApprovalModified, m, nil
+			return in.Content, m, true, nil
 		}
 	}
-	return in.Content, "", nil
+	return in.Content, "", false, nil
 }
 
 // ApprovalModifiedArgs is the event.Inbound.Meta key carrying the arguments a
