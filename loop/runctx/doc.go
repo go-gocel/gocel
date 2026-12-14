@@ -27,5 +27,5 @@
 //
 // # 怎么用
 //
-// 由 loop.Assemble 构造并交给 Kernel；扩展只读，不构造。
+// 由装配根（agent）构造并交给 Kernel；扩展只读，不构造。
 package runctx

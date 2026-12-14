@@ -17,5 +17,5 @@
 //
 // # 怎么用
 //
-// 由 loop.Assemble 构造；经 agent.Registry() 暴露。
+// 由装配根（agent）构造；经 agent.Registry() 暴露。
 package registry

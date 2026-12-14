@@ -28,9 +28,14 @@ var _ tools.Sampler = (*sampler)(nil)
 
 // NewSampler builds the tools.Sampler over the agent's model and hook collection.
 //
-// NewSampler 在 agent 的模型与钩子集合之上构建 tools.Sampler。
-func NewSampler(model model.ChatModel, h extcontract.Registrar) tools.Sampler {
-	return &sampler{model: model, hooks: h.(hooks.HookRegistry)}
+// NewSampler 在 agent 的模型与钩子集合之上构建 tools.Sampler。外来注册器在此
+// 显式失败——这是 Registrar 收窄的唯一一处，与 WithHooks 同规。
+func NewSampler(model model.ChatModel, r extcontract.Registrar) tools.Sampler {
+	h, ok := r.(hooks.HookRegistry)
+	if !ok {
+		panic("exec: NewSampler: registrar must be the collection returned by hooks.NewHooks")
+	}
+	return &sampler{model: model, hooks: h}
 }
 
 // Name returns the model's identifier.

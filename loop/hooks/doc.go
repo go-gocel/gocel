@@ -18,5 +18,5 @@
 //
 // # 怎么用
 //
-// 由 loop.Assemble 构造；扩展经 Registrar 注册，不自建。
+// 由装配根（agent）构造；扩展经 Registrar 注册，不自建。
 package hooks

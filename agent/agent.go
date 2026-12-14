@@ -3,18 +3,19 @@ package agent
 import (
 	"context"
 	"errors"
+
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/channel"
 	extcontract "github.com/go-gocel/gocel/extension/contract"
+	"github.com/go-gocel/gocel/extension/set"
+	"github.com/go-gocel/gocel/loop/hooks"
 	react "github.com/go-gocel/gocel/loop/react"
+	"github.com/go-gocel/gocel/loop/registry"
+	"github.com/go-gocel/gocel/loop/runctx"
 	"github.com/go-gocel/gocel/loop/state"
+	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
 	"github.com/go-gocel/gocel/workspace"
-
-	"github.com/go-gocel/gocel/extension/set"
-	"github.com/go-gocel/gocel/loop"
-	"github.com/go-gocel/gocel/loop/runctx"
-	"github.com/go-gocel/gocel/model"
 )
 
 type Agent struct {
@@ -58,20 +59,16 @@ func New(opts ...Option) (*Agent, error) {
 		return nil, errors.New("gocel: model is required")
 	}
 
-	m := loop.Assemble{}
-	// The channel exists before the hook collection: the registrar handed to
-	// extensions observes lifecycle frames on it, so it must be built over
-	// the session's own channel.
-	channel := m.NewChannel()
+	ch := channel.New()
 	a := &Agent{
 		name:  cfg.name,
 		model: cfg.model,
 
-		kernel:   m.NewKernel(),
-		registry: m.NewRegistry(),
-		hooks:    m.NewHooks(channel),
-		state:    m.NewStateManager(),
-		channel:  channel,
+		kernel:   react.NewReact(),
+		registry: registry.NewRegistry(nil),
+		hooks:    hooks.NewHooks(ch),
+		state:    state.NewStateManager(),
+		channel:  ch,
 
 		workspace:     cfg.workspace,
 		policy:        cfg.policy,

@@ -2,6 +2,7 @@ package exec
 
 import (
 	"context"
+	extcontract "github.com/go-gocel/gocel/extension/contract"
 	"github.com/go-gocel/gocel/loop/hooks"
 	"github.com/go-gocel/gocel/loop/ports"
 	"github.com/go-gocel/gocel/loop/state"
@@ -46,9 +47,17 @@ func NewExecutor(m model.ChatModel, tools tools.Registry, opts ...ExecutorOption
 // ExecutorOption 在构造期间配置 Executor。
 type ExecutorOption func(*Executor)
 
-// WithHooks attaches the session's hook collection.
-// WithHooks 附加会话的钩子集合。
-func WithHooks(h hooks.HookRegistry) ExecutorOption {
+// WithHooks attaches the session's hook collection. It takes the Registrar
+// modules see and narrows it here — the one place — so a foreign registrar
+// fails loudly instead of silently dropping every registered interceptor.
+//
+// WithHooks 附加会话的钩子集合。它接收模块看到的 Registrar 并在此收窄——仅此一处
+// ——使外来注册器显式失败，而不是无声丢弃全部已注册拦截器。
+func WithHooks(r extcontract.Registrar) ExecutorOption {
+	h, ok := r.(hooks.HookRegistry)
+	if !ok && r != nil {
+		panic("exec: WithHooks: registrar must be the collection returned by hooks.NewHooks")
+	}
 	return func(rt *Executor) {
 		if h != nil {
 			rt.hooks = h

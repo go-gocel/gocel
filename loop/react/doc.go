@@ -17,7 +17,7 @@
 //
 //	Kernel / KernelInput   一次运行的入口：会话、本轮输入、步数预算、流式开关
 //	AgentInput             一轮的用户输入（消息、系统提示、预算、流式）
-//	NewReact / WithMaxSteps  构造循环；无预算为默认
+//	NewReact                构造循环；无预算为默认
 //
 // # 怎么用
 //

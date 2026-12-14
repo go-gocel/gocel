@@ -24,5 +24,5 @@
 //
 // # 怎么用
 //
-// 由 loop.Assemble 构造并注入 react；使用方不直接构造。
+// 由装配根（agent）构造并注入 react。
 package exec
