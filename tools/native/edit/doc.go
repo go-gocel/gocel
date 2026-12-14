@@ -15,5 +15,5 @@
 //
 // # 怎么用
 //
-// 经 bundle.DefaultTools() 随默认工具箱装入；或 agent.With(extension.NewExtension("x", edit.Tools(), nil))。
+// 宿主自行组合：agent.WithExtension(extension.NewExtension("x", edit.Tools(), nil))。
 package edit

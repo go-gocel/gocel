@@ -20,9 +20,11 @@ func WithModel(m model.ChatModel) Option {
 	return func(c *agentConfig) { c.model = m }
 }
 
-// With installs extensions. When none are given, the general toolset is
-// installed by default.
-func With(exts ...extcontract.Extension) Option {
+// WithExtension installs extensions — named bundles of callables (tools the
+// model can call) plus optional lifecycle hooks. The framework installs
+// nothing on its own: what runs is exactly what the caller imports and names
+// here.
+func WithExtension(exts ...extcontract.Extension) Option {
 	return func(c *agentConfig) { c.extensions = append(c.extensions, exts...) }
 }
 

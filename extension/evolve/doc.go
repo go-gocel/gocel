@@ -19,5 +19,5 @@
 // # 怎么用
 //
 //	ext, _ := evolve.New(hosts, set)
-//	a, _ := agent.New(agent.WithModel(m), agent.With(ext))
+//	a, _ := agent.New(agent.WithModel(m), agent.WithExtension(ext))
 package evolve

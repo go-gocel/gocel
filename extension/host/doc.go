@@ -19,5 +19,5 @@
 //
 // # 怎么用
 //
-// 使用方经 bundle.BundledHosts() 取全套；写新宿主时实现 CompileFunc 并登记。
+// 使用方自建 host.NewRegistry() 并登记所需宿主；写新宿主时实现 CompileFunc。
 package host
