@@ -31,8 +31,8 @@ func (a *Agent) Registrar() extcontract.Registrar { return a.hooks }
 // stream. Frames travel inside its envelopes; Events unwraps them.
 func (a *Agent) Channel() channel.Channel { return a.channel }
 
-// Events streams the session's frames (the shape turn.Driver asks for): what the
-// channel still replays, then live. Envelopes carrying anything else are skipped.
+// Events streams the session's frames: what the channel still replays, then
+// live. Envelopes carrying anything else are skipped.
 func (a *Agent) Events(ctx context.Context) iter.Seq[*event.Frame] {
 	return func(yield func(*event.Frame) bool) {
 		if a.channel == nil {
