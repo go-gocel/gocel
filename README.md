@@ -88,6 +88,28 @@ The framework no longer installs a default toolset: an agent without
 框架不再自带默认工具集：不带 `WithExtension` 的 agent 是合法的无工具对话 agent。
 选择权归调用方。
 
+## v0.5.1 release notes (from v0.5.0)
+
+One fix: the human-approval "modified" verdict is now lossless.
+
+- `exec.Admit` returns `(edited string, modified bool, err)`. The empty string no
+  longer doubles as the "unchanged" sentinel, so an explicit edit to empty
+  arguments reaches the tool verbatim instead of being silently replaced by the
+  originals.
+- A "modified" reply without `modified_args` is malformed and refuses the call
+  (fail-closed) instead of degrading to approve-with-original-arguments.
+- A "modified" verdict no longer ends adjudication: the remaining declared
+  effects are still judged, with requests rebuilt from the edited arguments.
+  `exec.RequestOf` gains an arguments parameter and `exec.Admit` takes the
+  call's own arguments.
+
+Only callers of `exec.Admit`/`exec.RequestOf` are affected; the
+approve/refuse/suspend paths are unchanged.
+
+一处修复：人工审批的 "modified" 裁决不再丢信息。`exec.Admit` 返回
+`(edited string, modified bool, err)`；畸形回复拒绝之；其余 effect 以修改后的
+参数重建请求继续裁决。仅 `exec.Admit`/`exec.RequestOf` 的调用方受影响。
+
 ## Development
 
 - Tests: `go test ./...` — a boundary test pins who may import whom.
