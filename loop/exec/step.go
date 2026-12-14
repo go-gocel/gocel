@@ -3,9 +3,9 @@ package exec
 import (
 	"context"
 	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/loop/hooks"
 	"github.com/go-gocel/gocel/loop/ports"
 	"github.com/go-gocel/gocel/loop/runctx"
-	loopstep "github.com/go-gocel/gocel/loop/step"
 )
 
 // RunStep runs one loop step inside its lifecycle: it injects the step cursor
@@ -29,7 +29,7 @@ func (rt *Executor) RunStep(
 	if info != nil {
 		step = info.StepIndex
 	}
-	ctx = loopstep.With(ctx, step)
+	ctx = hooks.WithStep(ctx, step)
 	if runCtx != nil {
 		runCtx.Emit(ctx, event.StepStartFrame(stepAgentName(info), step, stepMaxSteps(info)))
 	}
