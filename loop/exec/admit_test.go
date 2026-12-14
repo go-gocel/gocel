@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/go-gocel/gocel/admission"
-	"github.com/go-gocel/gocel/input"
+	"github.com/go-gocel/gocel/event"
 )
 
 // denies everything (the permissive default is the assembly root's explicit
@@ -36,11 +36,11 @@ func TestAdmitFailClosed(t *testing.T) {
 }
 
 // TestAdmitPropagatesSuspension pins that an Ask whose resolver suspends the
-// run surfaces as input.ErrInputSuspended, not as a refusal: the kernel parks on
+// run surfaces as runctx.ErrInputSuspended, not as a refusal: the kernel parks on
 // that error and resumes from the pending record, so folding it into Deny
 // would end the run instead of pausing it.
 //
-// TestAdmitPropagatesSuspension 固定：resolver 挂起运行的 Ask 以 input.ErrInputSuspended
+// TestAdmitPropagatesSuspension 固定：resolver 挂起运行的 Ask 以 runctx.ErrInputSuspended
 // 浮出，而非拒绝：内核凭该错误停驻并从待决记录恢复，若把它折成 Deny，运行会结束而
 // 不是暂停。
 func TestAdmitPropagatesSuspension(t *testing.T) {
@@ -50,8 +50,8 @@ func TestAdmitPropagatesSuspension(t *testing.T) {
 		func(e admission.Effect) admission.Request {
 			return admission.Request{Effect: e, Resource: admission.NoResource{}, Tool: "w"}
 		})
-	if !errors.Is(err, input.ErrInputSuspended) {
-		t.Fatalf("Admit err = %v, want input.ErrInputSuspended", err)
+	if !errors.Is(err, runctx.ErrInputSuspended) {
+		t.Fatalf("Admit err = %v, want runctx.ErrInputSuspended", err)
 	}
 }
 
@@ -60,18 +60,18 @@ func TestAdmitPropagatesSuspension(t *testing.T) {
 // suspendingRunCtx 是 RequestInput 挂起运行的 runctx.RunContext。
 type suspendingRunCtx struct{ runctx.RunContext }
 
-func (*suspendingRunCtx) RequestInput(context.Context, input.PendingInput) (input.Inbound, error) {
-	return input.Inbound{}, input.ErrInputSuspended
+func (*suspendingRunCtx) RequestInput(context.Context, event.PendingInput) (event.Inbound, error) {
+	return event.Inbound{}, runctx.ErrInputSuspended
 }
 
 type rc struct {
 	runctx.RunContext
-	reply input.Inbound
+	reply event.Inbound
 	err   error
 	tool  string
 }
 
-func (r *rc) RequestInput(_ context.Context, req input.PendingInput) (input.Inbound, error) {
+func (r *rc) RequestInput(_ context.Context, req event.PendingInput) (event.Inbound, error) {
 	r.tool = req.Tool
 	return r.reply, r.err
 }
@@ -96,10 +96,10 @@ func TestAdmitMatrix(t *testing.T) {
 	outside := admission.Path("/etc/f")
 	nores := admission.NoResource{}
 	lost := admission.Unresolved{Err: "x"}
-	approve := input.Inbound{Kind: input.InboundApproval, Content: InboundApprovalApprove}
-	reject := input.Inbound{Kind: input.InboundApproval, Content: InboundApprovalReject}
-	empty := input.Inbound{}
-	modified := input.Inbound{Kind: input.InboundApproval, Content: InboundApprovalModified, Meta: map[string]any{ApprovalModifiedArgs: `{"path":"y"}`}}
+	approve := event.Inbound{Kind: event.InboundApproval, Content: InboundApprovalApprove}
+	reject := event.Inbound{Kind: event.InboundApproval, Content: InboundApprovalReject}
+	empty := event.Inbound{}
+	modified := event.Inbound{Kind: event.InboundApproval, Content: InboundApprovalModified, Meta: map[string]any{ApprovalModifiedArgs: `{"path":"y"}`}}
 
 	type want struct {
 		err      error // nil = admitted
@@ -131,9 +131,9 @@ func TestAdmitMatrix(t *testing.T) {
 		{"ask approve admits", askPolicy(), all, nores, &rc{reply: approve}, want{}},
 		{"ask reject denies", askPolicy(), all, nores, &rc{reply: reject}, want{err: &NotAuthorizedError{}}},
 		{"ask empty reply denies", askPolicy(), all, nores, &rc{reply: empty}, want{err: &NotAuthorizedError{}}},
-		{"ask wrong-kind reply denies", askPolicy(), all, nores, &rc{reply: input.Inbound{Kind: input.InboundMessage, Content: InboundApprovalApprove}}, want{err: &NotAuthorizedError{}}},
+		{"ask wrong-kind reply denies", askPolicy(), all, nores, &rc{reply: event.Inbound{Kind: event.InboundMessage, Content: InboundApprovalApprove}}, want{err: &NotAuthorizedError{}}},
 		{"ask modified admits with args", askPolicy(), all, nores, &rc{reply: modified}, want{modified: `{"path":"y"}`}},
-		{"ask resolver suspends propagates", askPolicy(), all, nores, &rc{err: input.ErrInputSuspended}, want{err: input.ErrInputSuspended}},
+		{"ask resolver suspends propagates", askPolicy(), all, nores, &rc{err: runctx.ErrInputSuspended}, want{err: runctx.ErrInputSuspended}},
 		{"ask resolver other error", askPolicy(), all, nores, &rc{err: errors.New("boom")}, want{err: errors.New("boom")}},
 		{"ask with nil runCtx", askPolicy(), all, nores, nil, want{err: &NotAuthorizedError{}}},
 		// Ask 在 Unresolved 之后：unresolved 优先
@@ -158,8 +158,8 @@ func TestAdmitMatrix(t *testing.T) {
 			if errors.As(r.want.err, &nae) && !errors.As(err, &nae) {
 				t.Errorf("%s: err = %T %v, want NotAuthorizedError", r.name, err, err)
 			}
-			if errors.Is(r.want.err, input.ErrInputSuspended) && !errors.Is(err, input.ErrInputSuspended) {
-				t.Errorf("%s: err = %v, want input.ErrInputSuspended", r.name, err)
+			if errors.Is(r.want.err, runctx.ErrInputSuspended) && !errors.Is(err, runctx.ErrInputSuspended) {
+				t.Errorf("%s: err = %v, want runctx.ErrInputSuspended", r.name, err)
 			}
 		}
 		if mod != r.want.modified {

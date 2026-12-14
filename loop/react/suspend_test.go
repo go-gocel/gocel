@@ -3,7 +3,7 @@ package react
 import (
 	"context"
 	"errors"
-	inputpkg "github.com/go-gocel/gocel/input"
+		"github.com/go-gocel/gocel/event"
 	loopports "github.com/go-gocel/gocel/loop/ports"
 	"github.com/go-gocel/gocel/loop/runctx"
 	"github.com/go-gocel/gocel/loop/state"
@@ -19,9 +19,9 @@ import (
 // records nothing itself and simply reports that the run must suspend.
 type suspendResolver struct{ calls int }
 
-func (r *suspendResolver) ResolveInput(context.Context, inputpkg.Run, inputpkg.PendingInput) (inputpkg.Inbound, error) {
+func (r *suspendResolver) ResolveInput(context.Context, runctx.Run, event.PendingInput) (event.Inbound, error) {
 	r.calls++
-	return inputpkg.Inbound{}, inputpkg.ErrInputSuspended
+	return event.Inbound{}, runctx.ErrInputSuspended
 }
 
 // suspendPorts is a loopports.Ports whose tool phase asks for input. It fails the model
@@ -45,7 +45,7 @@ func (p *suspendPorts) CallModelStream(context.Context, runctx.RunContext, []*mo
 
 func (p *suspendPorts) ExecTools(ctx context.Context, runCtx runctx.RunContext, _ []*model.Call) ([]*model.Message, error) {
 	p.execCalls++
-	_, _ = runCtx.RequestInput(ctx, inputpkg.PendingInput{Kind: "approval", Tool: "danger"})
+	_, _ = runCtx.RequestInput(ctx, event.PendingInput{Kind: "approval", Tool: "danger"})
 	return nil, nil
 }
 
@@ -84,7 +84,7 @@ func TestReact_SuspendsAwaitingInput(t *testing.T) {
 		t.Fatalf("Reason = %v, want TerminateAwaitingInput", res.Reason)
 	}
 	if got := runCtx.Phase(); got != runctx.PhaseAwaitingInput {
-		t.Fatalf("phase = %q, want %q", got, inputpkg.ErrInputSuspended)
+		t.Fatalf("phase = %q, want %q", got, runctx.ErrInputSuspended)
 	}
 	if _, ok := runCtx.Pending(); !ok {
 		t.Fatal("pending request must remain recorded while suspended")

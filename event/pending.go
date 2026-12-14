@@ -1,9 +1,7 @@
-package input
+package event
 
 import (
 	"time"
-
-	"github.com/go-gocel/gocel/event"
 )
 
 // PendingInput is the authoritative record of one outstanding human-in-the-loop
@@ -82,10 +80,10 @@ func PendingInputStateKey(requestID string) string { return PendingInputStatePre
 //
 // Frame 把待决请求渲染为 UI 展示的中断帧：请求 id 放在 RequestID，问题放在
 // Content，请求所涉的工具与参数放在工具字段。
-func (p PendingInput) Frame() *event.Frame {
-	return &event.Frame{
-		Kind:      event.FrameMark,
-		Mark:      event.MarkInterrupt,
+func (p PendingInput) Frame() *Frame {
+	return &Frame{
+		Kind:      FrameMark,
+		Mark:      MarkInterrupt,
 		RequestID: p.RequestID,
 		Content:   p.Prompt,
 		ToolName:  p.Tool,

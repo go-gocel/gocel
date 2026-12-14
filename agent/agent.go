@@ -6,7 +6,6 @@ import (
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/channel"
 	extcontract "github.com/go-gocel/gocel/extension/contract"
-	"github.com/go-gocel/gocel/input"
 	react "github.com/go-gocel/gocel/loop/react"
 	"github.com/go-gocel/gocel/loop/state"
 	"github.com/go-gocel/gocel/tools"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/go-gocel/gocel/extension/set"
 	"github.com/go-gocel/gocel/loop"
+	"github.com/go-gocel/gocel/loop/runctx"
 	"github.com/go-gocel/gocel/model"
 )
 
@@ -34,7 +34,7 @@ type Agent struct {
 	systemPrompt  string
 	maxSteps      int
 	environment   func() map[string]any
-	inputResolver input.InputResolver
+	inputResolver runctx.InputResolver
 }
 
 type agentConfig struct {
@@ -46,7 +46,7 @@ type agentConfig struct {
 	systemPrompt  string
 	maxSteps      int
 	environment   func() map[string]any
-	inputResolver input.InputResolver
+	inputResolver runctx.InputResolver
 }
 
 func New(opts ...Option) (*Agent, error) {

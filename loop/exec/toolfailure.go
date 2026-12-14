@@ -4,13 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/go-gocel/gocel/input"
+		"github.com/go-gocel/gocel/loop/runctx"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
 )
 
 func foldToolCallError(err error, tc *model.Call) toolExecResult {
-	if errors.Is(err, input.ErrInputSuspended) {
+	if errors.Is(err, runctx.ErrInputSuspended) {
 		return toolExecResult{Err: err}
 	}
 	var stop *tools.StopError

@@ -3,8 +3,7 @@ package react
 import (
 	"context"
 	"github.com/go-gocel/gocel/event"
-	inputpkg "github.com/go-gocel/gocel/input"
-	loopports "github.com/go-gocel/gocel/loop/ports"
+		loopports "github.com/go-gocel/gocel/loop/ports"
 	"github.com/go-gocel/gocel/loop/runctx"
 	"github.com/go-gocel/gocel/model"
 )
@@ -29,7 +28,7 @@ func execToolPhase(ctx context.Context, runCtx runctx.RunContext, ports loopport
 		return results, controlErr
 	}
 	if runCtx != nil && runCtx.Phase() == runctx.PhaseAwaitingInput {
-		return results, inputpkg.ErrInputSuspended
+		return results, runctx.ErrInputSuspended
 	}
 	return results, nil
 }

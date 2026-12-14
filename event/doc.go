@@ -1,13 +1,17 @@
-// Package event 回答一个问题：运行的事件流上说什么话。
+// Package event 回答两个问题：运行的事件流上说什么话，人与运行双向交流时
+// 用什么词。
 //
-// 它是帧词汇的唯一拥有者。循环把每一次产出、每一个边界都变成 Frame 发到
+// 它是消息词汇的唯一拥有者。循环把每一次产出、每一个边界都变成 Frame 发到
 // channel；协议面、UI、模块桥从 channel 收到 Frame 后按本包的词汇解释。
-// channel 只负责传，帧是什么由这里定义。
+// 人工介入的两侧词汇也在这里：待决请求（PendingInput）与人的答复（Inbound）
+// ——请求渲染为中断帧发出，答复经通道送回；承载靠帧，传输靠通道，这里只
+// 定义词。channel 只负责传，消息是什么由这里定义。
 //
 // # 在项目中的位置
 //
-// 叶子能力面：只依赖 admission（裁决帧携带 DecisionInfo）。loop/react、loop/runctx、
-// loop/exec 生产帧；extension/abi 消费帧。
+// 叶子能力面：依赖 admission（裁决帧携带 DecisionInfo）、channel（Inbound 的
+// 信封）、model（多模态输入）。loop/react、loop/runctx、loop/exec 生产帧与
+// 请求；extension/abi 消费帧；宿主经 WrapInbound 注入应答。
 //
 // # 提供的功能
 //
@@ -28,6 +32,11 @@
 //	                 Notice、Decision、Error、Invocation、RunPath、Meta
 //	Notice / NoticeKind   结构化的异步通知
 //	ParseResult   结构化输出的解析结果（经 Meta 携带）
+//	PendingInput         一次待决请求：RequestID、Kind、Prompt、Tool/Args、
+//	                     RunPath、Timeout、CreatedAt；.Frame() 渲染为中断帧
+//	PendingInputStateKey 待决请求在共享状态中的权威键
+//	Inbound / InboundKind 注入方送回的输入：message / approval / abort
+//	WrapInbound / UnwrapInbound   Inbound 与通道信封之间的装拆（唯一入口）
 //	构造器：OutputFrame、StyledOutputFrame、TokenFrame、ReasoningFrame、ToolCallFrame、
 //	         ToolResultFrame、InterruptFrame、StateFrame、NoticeFrame、DecisionFrame、
 //	         AgentStartFrame、AgentEndFrame、StepStartFrame、StepEndFrame

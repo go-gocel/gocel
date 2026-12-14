@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/input"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/session"
 	"github.com/go-gocel/gocel/tools"
@@ -367,7 +366,7 @@ func (c *conn) replyElicitation(rpc *rpcClient, msg inbound) {
 		c.replyResult(rpc, msg, map[string]any{"action": "cancel"})
 		return
 	}
-	reply, ok := input.Unwrap(in)
+	reply, ok := event.UnwrapInbound(in)
 	if !ok {
 		c.replyResult(rpc, msg, map[string]any{"action": "cancel"})
 		return
