@@ -3,7 +3,8 @@ package exec
 import (
 	"context"
 	"errors"
-		"github.com/go-gocel/gocel/admission"
+
+	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/loop/runctx"
 )
@@ -39,7 +40,7 @@ import (
 // 以 modified_args 下的参数放行——裁决随后以修改后的参数重建请求，继续对其余 effect 逐个
 // 裁决；未携带 modified_args 的 "modified" 回复是畸形回复，拒绝之；其他任何回复——包括没有
 // 回复——拒绝之。挂起型 resolver 传播 runctx.ErrInputSuspended，使运行停驻并凭待决记录恢复。
-func Admit(ctx context.Context, runCtx runctx.RunContext, policy admission.Policy, provided admission.EffectSet, required admission.EffectSet, args string, of RequestOf) (modified string, changed bool, err error) {
+func Admit(ctx context.Context, runCtx runctx.RunContext, policy admission.Policy, provided admission.EffectSet, required admission.EffectSet, args string, of RequestOf) (edited string, modified bool, err error) {
 	if policy == nil {
 		return "", false, &NotAuthorizedError{Reason: "no policy"}
 	}
@@ -83,13 +84,13 @@ func Admit(ctx context.Context, runCtx runctx.RunContext, policy admission.Polic
 				//
 				// 人在批准该 effect 时改写了参数（显式改为空串亦然）；裁决以
 				// 修改后的参数重建请求，继续对其余 effect 逐个裁决。
-				args, modified, changed = reply, reply, true
+				args, edited, modified = reply, reply, true
 				continue
 			}
 			return "", false, &NotAuthorizedError{Tool: r.Tool, Reason: "human refused: " + d.Reason}
 		}
 	}
-	return modified, changed, nil
+	return edited, modified, nil
 }
 
 // NotAuthorizedError is Admit's refusal. The executor renders it as the

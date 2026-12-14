@@ -100,6 +100,9 @@ func TestAdmitMatrix(t *testing.T) {
 	reject := event.Inbound{Kind: event.InboundApproval, Content: InboundApprovalReject}
 	empty := event.Inbound{}
 	modified := event.Inbound{Kind: event.InboundApproval, Content: InboundApprovalModified, Meta: map[string]any{ApprovalModifiedArgs: `{"path":"y"}`}}
+	modifiedEmpty := event.Inbound{Kind: event.InboundApproval, Content: InboundApprovalModified, Meta: map[string]any{ApprovalModifiedArgs: ""}}
+	approveWithMeta := event.Inbound{Kind: event.InboundApproval, Content: InboundApprovalApprove, Meta: map[string]any{ApprovalModifiedArgs: `{"path":"y"}`}}
+	modifiedNonString := event.Inbound{Kind: event.InboundApproval, Content: InboundApprovalModified, Meta: map[string]any{ApprovalModifiedArgs: 42}}
 
 	type want struct {
 		err      error  // nil = admitted
@@ -134,6 +137,9 @@ func TestAdmitMatrix(t *testing.T) {
 		{"ask empty reply denies", askPolicy(), all, nores, &rc{reply: empty}, want{err: &NotAuthorizedError{}}},
 		{"ask wrong-kind reply denies", askPolicy(), all, nores, &rc{reply: event.Inbound{Kind: event.InboundMessage, Content: InboundApprovalApprove}}, want{err: &NotAuthorizedError{}}},
 		{"ask modified admits with args", askPolicy(), all, nores, &rc{reply: modified}, want{modArgs: `{"path":"y"}`, modified: true}},
+		{"ask modified to empty is still modified", askPolicy(), all, nores, &rc{reply: modifiedEmpty}, want{modified: true}},
+		{"ask approve wins over stray meta", askPolicy(), all, nores, &rc{reply: approveWithMeta}, want{}},
+		{"ask modified with non-string meta denies", askPolicy(), all, nores, &rc{reply: modifiedNonString}, want{err: &NotAuthorizedError{}}},
 		{"ask resolver suspends propagates", askPolicy(), all, nores, &rc{err: runctx.ErrInputSuspended}, want{err: runctx.ErrInputSuspended}},
 		{"ask resolver other error", askPolicy(), all, nores, &rc{err: errors.New("boom")}, want{err: errors.New("boom")}},
 		{"ask with nil runCtx", askPolicy(), all, nores, nil, want{err: &NotAuthorizedError{}}},
@@ -177,26 +183,6 @@ func TestAdmitMatrix(t *testing.T) {
 
 func askPolicy() admission.Policy {
 	return admission.Rules{List: []admission.Rule{{Effect: admission.EffectWrite, Decision: admission.Ask}}}
-}
-
-// TestAdmitModifiedCarriesEmptyArgs pins that an explicit edit to empty
-// arguments still counts as a modification: the tool runs with what the human
-// approved, never with the silently restored originals.
-//
-// TestAdmitModifiedCarriesEmptyArgs 固定：显式把参数改为空串仍是修改：工具以人所批准的
-// 内容运行，绝非静默换回原始参数。
-func TestAdmitModifiedCarriesEmptyArgs(t *testing.T) {
-	r := &rc{reply: event.Inbound{Kind: event.InboundApproval, Content: InboundApprovalModified, Meta: map[string]any{ApprovalModifiedArgs: ""}}}
-	args, changed, err := Admit(context.Background(), r, askPolicy(), admission.AllEffects(), admission.NewEffectSet(admission.EffectWrite), `{"path":"x"}`,
-		func(e admission.Effect, args string) admission.Request {
-			return admission.Request{Effect: e, Resource: admission.NoResource{}, Tool: "w", Args: args}
-		})
-	if err != nil {
-		t.Fatalf("Admit: %v", err)
-	}
-	if !changed || args != "" {
-		t.Fatalf("Admit = (%q, %v), want (\"\", true) for an explicit edit to empty", args, changed)
-	}
 }
 
 // TestAdmitModifiedWithoutArgsRefuses pins that a "modified" reply carrying no
