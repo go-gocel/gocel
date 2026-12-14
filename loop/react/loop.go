@@ -12,14 +12,6 @@ import (
 	"github.com/go-gocel/gocel/session"
 )
 
-// maxStepsUnset means the run has no step ceiling. A zero budget cannot mean
-// "zero steps" — that would stop every run before its first model call — so
-// zero is read as "not set", and not set is unlimited.
-//
-// maxStepsUnset 表示运行没有步数上限。零预算不能表示「零步」——那会让每次运行在
-// 第一次模型调用前停住——故零被读作「未设定」，而未设定即无上限。
-const maxStepsUnset = 0
-
 // React is the generic ReAct agent loop. It drives the model/tool cycle
 // until the model answers without tool calls or, when a budget is set, the step
 // budget is exhausted. No budget is the default: a healthy long task is never
