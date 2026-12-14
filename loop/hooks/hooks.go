@@ -2,11 +2,12 @@ package hooks
 
 import (
 	"context"
+	"iter"
+	"sync"
+
 	extcontract "github.com/go-gocel/gocel/extension/contract"
 	"github.com/go-gocel/gocel/session"
 	"github.com/go-gocel/gocel/tools"
-	"iter"
-	"sync"
 
 	"github.com/go-gocel/gocel/channel"
 )
@@ -76,7 +77,7 @@ var (
 	_ extcontract.FrameSource = (*Hooks)(nil)
 )
 
-// New creates an empty interceptor collection over the session channel ch.
+// NewHooks New creates an empty interceptor collection over the session channel ch.
 // ch may be nil: the collection is then isolated and a module registered on
 // it receives no lifecycle frame observations.
 //
@@ -84,7 +85,7 @@ var (
 // 注册的模块收不到生命周期帧观测。
 func NewHooks(ch channel.Channel) *Hooks { return &Hooks{channel: ch} }
 
-// Channel returns the session channel lifecycle frames are observed on, or
+// Events Channel returns the session channel lifecycle frames are observed on, or
 // nil for an isolated collection.
 //
 // Channel 返回观测生命周期帧所用的会话通道；隔离集合返回 nil。

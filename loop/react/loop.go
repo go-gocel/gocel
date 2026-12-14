@@ -32,37 +32,16 @@ const maxStepsUnset = 0
 //
 // React 是通用 ReAct 循环。它驱动模型/工具循环,直到模型不再调用工具直接
 // 作答,或在设定了预算时步数预算耗尽。默认没有预算:健康的长任务绝不会被引擎
-// 自己选定的计数截断。
+// 自己选定的计数截断。步数预算只有一个来源：每次运行的 KernelInput。
 //
 // 循环在一次运行期间拥有会话:把每条产出消息追加进 conversation.Conversation,并从其读取
 // 有界上下文;绝不从自己的输出反推状态--会话是唯一来源。
-type React struct {
-	maxSteps int
-}
-
-// ReactOption configures a React.
-// ReactOption 配置 React。
-type ReactOption func(*React)
-
-// WithMaxSteps sets the step budget used when KernelInput.MaxSteps <= 0. A
-// non-positive n leaves the run unbounded, which is the default.
-//
-// WithMaxSteps 设置 KernelInput.MaxSteps <= 0 时使用的步数预算。非正的 n 让运行
-// 无上限，这也是默认。
-func WithMaxSteps(n int) ReactOption {
-	return func(s *React) {
-		s.maxSteps = n
-	}
-}
+type React struct{}
 
 // New builds a React, returning the public Kernel contract.
 // New 构建 React,返回公共 Kernel 契约。
-func NewReact(opts ...ReactOption) Kernel {
-	s := &React{maxSteps: maxStepsUnset}
-	for _, opt := range opts {
-		opt(s)
-	}
-	return s
+func NewReact() Kernel {
+	return &React{}
 }
 
 var _ Kernel = (*React)(nil)
@@ -83,9 +62,6 @@ func (s *React) Run(ctx context.Context, runCtx runctx.RunContext, ports looppor
 	conv := input.Conversation
 
 	maxSteps := input.MaxSteps
-	if maxSteps <= 0 {
-		maxSteps = s.maxSteps
-	}
 	// Events leave through the single publish endpoint: the run context stamps
 	// run identity and forwards to the execution's bound Channel (D3).
 	emit := func(ctx context.Context, ev *event.Frame) {
