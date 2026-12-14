@@ -1,0 +1,95 @@
+# gocel
+
+An agent kernel in Go — a small ReAct loop, the contracts it drives, and the
+mechanism packages beneath it. Tools and hooks are one concept: the
+**extension**; the framework installs nothing on its own, what runs is exactly
+what you import and name.
+
+Go 编写的 agent 内核——一个小而完整的 ReAct 循环、它驱动的契约，以及其下的机制
+包。工具与钩子是同一个概念：**扩展**。框架不替你做任何决定，运行什么，取决于
+你 import 并命名了什么。
+
+## Quick start
+
+```go
+import (
+    "context"
+
+    agent "github.com/go-gocel/gocel/agent"
+    extcontract "github.com/go-gocel/gocel/extension/contract"
+    "github.com/go-gocel/gocel/model/openai"
+    "github.com/go-gocel/gocel/tools/native/read"
+)
+
+// Pick your provider by import — the kernel knows only the ChatModel contract.
+// 选方言靠 import——内核只认识 ChatModel 契约。
+m, err := openai.New(openai.Config{BaseURL: "https://api.openai.com/v1", Model: "gpt-4o", APIKey: key})
+
+// Fold the tools you imported into a named extension.
+// 把你 import 的工具折成一个命名的扩展。
+ext := extcontract.NewExtension("fs", read.Tools(), nil)
+
+a, err := agent.New(
+    agent.WithModel(m),            // the only required option / 唯一必填项
+    agent.WithExtension(ext),      // what runs is what you named / 装什么由你决定
+)
+defer a.Close()
+
+res, err := a.RunTurn(ctx, a.NewConversation(), a.TurnInput("hello"))
+fmt.Println(res.Content)
+```
+
+## What the framework gives you by default
+
+- **Window conversation** — the default conversation is a context-window
+  policy: round/token budgeting, elision, model-backed summary checkpoints.
+  Manual compaction is a contract method: `conv.Compact(ctx)`.
+- **Runtime tool mutation** — `a.Registry().Apply(ctx, upsert, remove)` replaces
+  membership atomically; the next model call sees the new set.
+- **Event stream** — `a.Events(ctx)` yields frames; a pending human request is
+  an interrupt frame, the reply rides the same channel back.
+- **Effect admission** — `agent.WithPolicy` judges every tool call
+  (Allow / Ask / Deny); `Ask` parks the run on your `InputResolver`.
+
+默认给你：window 会话策略（预算裁剪 + 模型摘要压缩，手动压缩是契约方法）、
+运行时原子增删工具、事件帧流（人工介入走同一通道）、逐调用副作用准入。
+
+## Layout
+
+```
+loop/        the kernel: react (the loop) · exec (model & tool dispatch) ·
+             runctx (per-run environment & HITL strategy) · hooks ·
+             registry · state · conversation (contract)
+model/       message vocabulary · transport · openai / anthropic / gemini
+tools/       runtime positions: Callable · Interceptor · Run/Sampler views
+extension/   management: Extension bundles · set · hosts (mcp/wasm/lua/...) ·
+             evolve · dsl
+window/      context-window policy (the default conversation)
+admission/   effect policies          channel/  event + input transport
+session/     durable records          event/    frame & human-input vocabulary
+```
+
+## v0.5.0 migration notes (from v0.4.0)
+
+| v0.4.0 | v0.5.0 |
+|---|---|
+| `bundle.DefaultTools()` | import `tools/native/*`, fold into `extcontract.NewExtension`, pass via `agent.WithExtension` |
+| `bundle.NewModel(ModelSpec{...})` | import the dialect: `openai.New(openai.Config{...})` etc. |
+| `agent.With(exts...)` | renamed `agent.WithExtension(exts...)` |
+| `turn.Run(...)` | `agent.RunTurn` + `agent.Events`/`Seq` directly |
+| `input.*` (PendingInput/Inbound) | `event.*`; the wait strategy is `runctx.InputResolver` |
+| `window` opt-in | the default conversation (`agent.NewConversation()`) |
+| `loop.Assemble` | the agent wires mechanisms directly |
+| `transport.ScanSSE` | `transport.NewSSEScanner` |
+
+The framework no longer installs a default toolset: an agent without
+`WithExtension` is a valid, tool-less chat agent. Choice belongs to the caller.
+
+框架不再自带默认工具集：不带 `WithExtension` 的 agent 是合法的无工具对话 agent。
+选择权归调用方。
+
+## Development
+
+- Tests: `go test ./...` — a boundary test pins who may import whom.
+- Architecture rules live in [AGENTS.md](AGENTS.md).
+- License: Apache-2.0
