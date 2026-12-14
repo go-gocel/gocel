@@ -7,7 +7,7 @@
 // # 在项目中的位置
 //
 // 叶子能力面：只依赖 admission（裁决帧携带 DecisionInfo）。loop/react、loop/runctx、
-// loop/exec 生产帧；extension/abi、turn 消费帧。
+// loop/exec 生产帧；extension/abi 消费帧。
 //
 // # 提供的功能
 //

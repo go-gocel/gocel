@@ -8,7 +8,7 @@
 //
 // # 在项目中的位置
 //
-// 顶层。依赖 loop（内核）、turn（一轮）、model、tools、extension/contract、
+// 顶层。依赖 loop（内核）、model、tools、extension/contract、
 // extension/set、admission、input、workspace，以及 bundle（默认工具箱）。本包即对外
 // 装配入口；任何模块都不得 import 本包。
 //
@@ -20,7 +20,7 @@
 //	                                      WithMaxSteps、WithEnvironment、WithInputResolver
 //	Agent.RunTurn(ctx, conv, input)       跑一轮，返回 session.Result
 //	Agent.NewConversation / Registry / Registrar / Channel   交给使用方的把手
-//	Agent.Events / Seq / TurnInput        turn.Run 所需的形状：帧流、水位、一轮输入
+//	Agent.Events / Seq / TurnInput        帧流、水位、一轮输入
 //	Agent.Extension / Callables           把 agent 自身暴露为一个工具（供别的 agent 调用）
 //	Agent.Close                           释放全部扩展
 //
