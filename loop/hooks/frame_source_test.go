@@ -1,16 +1,16 @@
-package loop
+package hooks_test
 
 import (
 	"context"
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension/abi"
 	extcontract "github.com/go-gocel/gocel/extension/contract"
+	"github.com/go-gocel/gocel/loop/hooks"
 	"github.com/go-gocel/gocel/tools"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/go-gocel/gocel/extension/abi"
 )
 
 // recordingModule records every ExtEvent its OnEvent receives.
@@ -26,21 +26,18 @@ func (m *recordingModule) OnEvent(_ context.Context, _ tools.Run, evt abi.ExtEve
 	return abi.ExtEvent{}, nil
 }
 
-// TestNewHooksIsFrameSource pins the wiring defect: a module's on_event
+// TestNewHooksIsFrameSource pins the wiring promise: a module's on_event
 // observes agent/step lifecycle through extcontract.FrameSource, so the
 // registrar the assembly root produces must expose the session channel.
 // Before the fix hooks.Hooks implemented only Registrar, so observeFrames
 // (ext/abi) always took its no-op branch and no module ever received a
 // lifecycle event in production.
 func TestNewHooksIsFrameSource(t *testing.T) {
-	w := Assemble{}
-	ch := w.NewChannel()
-	hooks := w.NewHooks(ch)
+	ch := channel.New()
+	reg := hooks.NewHooks(ch)
 
-	src, ok := hooks.(extcontract.FrameSource)
-	if !ok {
-		t.Fatalf("Assemble.NewHooks(ch) = %T, does not implement extcontract.FrameSource", hooks)
-	}
+	var src extcontract.FrameSource = reg
+	_ = src // compile-time: the session registrar must expose the frame source
 	// The source streams what the channel carries: publish one event and read
 	// it back through the source.
 	ch.Publish(&channel.Event{Payload: &event.Frame{Kind: event.FrameMark, Mark: event.MarkAgentStart}})
@@ -59,15 +56,15 @@ func TestNewHooksIsFrameSource(t *testing.T) {
 }
 
 // TestModuleObservesLifecycleFrames drives the real path end to end: a
-// module registers on the assembled registrar, the engine publishes a
+// module registers on the session's registrar, the engine publishes a
 // step_start frame on the session channel, and the module's on_event
 // receives it.
 func TestModuleObservesLifecycleFrames(t *testing.T) {
-	w := Assemble{}
-	ch := w.NewChannel()
+	ch := channel.New()
+	reg := hooks.NewHooks(ch)
 	m := &recordingModule{}
 
-	detach := abi.AdaptHooks(m).RegisterHooks(w.NewHooks(ch))
+	detach := abi.AdaptHooks(m).RegisterHooks(reg)
 	defer detach()
 
 	ch.Publish(&channel.Event{Payload: &event.Frame{
@@ -85,7 +82,7 @@ func TestModuleObservesLifecycleFrames(t *testing.T) {
 		return len(m.events) > 0
 	})
 	if !deadline {
-		t.Fatalf("module received no lifecycle event; OnEvent is never called through the assembled registrar")
+		t.Fatalf("module received no lifecycle event; OnEvent is never called through the session registrar")
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()

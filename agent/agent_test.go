@@ -10,7 +10,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/go-gocel/gocel/loop"
 )
 
 // recordingModel is a ChatModel fake that records the messages each Generate
@@ -241,7 +240,7 @@ func TestAgentCallable_DoesNotShareHistoryBetweenCalls(t *testing.T) {
 // 一个准入点，没有任何东西被第二个隐藏检查拒绝。
 func TestAgentDefaultPolicyAllowsAll(t *testing.T) {
 	a := mustAgent(t, &recordingModel{})
-	runCtx := a.newRunContext(loop.Assemble{})
+	runCtx := a.newRunContext()
 	p := runCtx.Policy()
 	for _, e := range []admission.Effect{admission.EffectRead, admission.EffectWrite, admission.EffectExec} {
 		if d := p.Decide(admission.Request{Effect: e, Resource: admission.NoResource{}}); d.Kind != admission.Allow {
@@ -264,7 +263,7 @@ func TestAgentDefaultPolicyAllowsAll(t *testing.T) {
 func TestAgentDerivesSamplerFromModel(t *testing.T) {
 	m := &recordingModel{}
 	a := mustAgent(t, m)
-	runCtx := a.newRunContext(loop.Assemble{})
+	runCtx := a.newRunContext()
 	s := runCtx.Sampler()
 	if s == nil {
 		t.Fatal("Sampler() = nil for an agent built with only WithModel")

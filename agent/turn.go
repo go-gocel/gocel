@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 	"github.com/go-gocel/gocel/loop/conversation"
+	"github.com/go-gocel/gocel/loop/exec"
 	"github.com/go-gocel/gocel/loop/ports"
 	react "github.com/go-gocel/gocel/loop/react"
 	"github.com/go-gocel/gocel/loop/runctx"
 	"github.com/go-gocel/gocel/session"
-
-	"github.com/go-gocel/gocel/loop"
 )
 
 // ── Turn execution ────────────────────────────────────────────────────────
@@ -32,7 +31,6 @@ func (a *Agent) RunTurn(ctx context.Context, conv conversation.Conversation, inp
 func (a *Agent) run(ctx context.Context, conv conversation.Conversation, input react.AgentInput) *session.Result {
 	conv.SetSystemPrompt(input.SystemPrompt)
 
-	m := loop.Assemble{}
 	kernelInput := &react.KernelInput{
 		AgentName:    a.name,
 		Conversation: conv,
@@ -40,33 +38,32 @@ func (a *Agent) run(ctx context.Context, conv conversation.Conversation, input r
 		MaxSteps:     input.MaxSteps,
 		StreamMode:   input.StreamMode,
 	}
-	return a.kernel.Run(ctx, a.newRunContext(m), a.newPorts(m), kernelInput)
+	return a.kernel.Run(ctx, a.newRunContext(), a.newPorts(), kernelInput)
 }
 
 // newPorts builds this turn's Ports from the session pieces the agent holds.
-func (a *Agent) newPorts(m loop.Assemble) ports.Ports {
-	return m.NewPorts(loop.PortsSpec{
-		Model:     a.model,
-		Registry:  a.registry,
-		Hooks:     a.hooks,
-		AgentName: a.name,
-		State:     a.state,
-	})
+func (a *Agent) newPorts() ports.Ports {
+	return exec.NewExecutor(a.model, a.registry,
+		exec.WithHooks(a.hooks),
+		exec.WithAgentName(a.name),
+		exec.WithStateManager(a.state),
+	)
 }
 
-// newRunContext builds this turn's explicit environment.
-func (a *Agent) newRunContext(m loop.Assemble) runctx.RunContext {
-	return m.NewRunContext(loop.RunContextSpec{
-		SessionID:   session.SessionID(),
-		Invocation:  session.SessionID(),
-		RunPath:     a.name,
-		Workspace:   a.workspace,
-		State:       a.state,
-		Channel:     a.channel,
-		Environment: a.environment,
-		Sampler:     m.NewSampler(a.model, a.hooks),
-		Policy:      a.policy,
-
-		InputResolver: a.inputResolver,
-	})
+// newRunContext builds this turn's explicit environment. The sampler is the
+// agent's one model through the interceptor chain, wired unconditionally: a
+// run without it could not answer a sampling request.
+func (a *Agent) newRunContext() runctx.RunContext {
+	var opts []runctx.RunContextOption
+	opts = append(opts, runctx.WithSampler(exec.NewSampler(a.model, a.hooks)))
+	if a.policy != nil {
+		opts = append(opts, runctx.WithPolicy(a.policy))
+	}
+	if a.inputResolver != nil {
+		opts = append(opts, runctx.WithInputResolver(a.inputResolver))
+	}
+	return runctx.NewRunContext(
+		session.SessionID(), session.SessionID(), a.name,
+		a.workspace, a.state, a.channel, a.environment, opts...,
+	)
 }
