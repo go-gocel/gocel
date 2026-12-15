@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"sync"
 )
 
@@ -222,10 +221,6 @@ type rpcClient struct {
 	// 调用；elicitation：等人）。它在读循环上被调用，须在启动自己的协程后迅速
 	// 返回，并报告是否拥有应答。nil 或返回 false 落到 method-not-found 拒绝。
 	asyncRequestHandler func(*rpcClient, inbound) bool
-}
-
-func newRPCClient(rw io.ReadWriteCloser) *rpcClient {
-	return newRPCClientTransport(newStdioTransport(rw))
 }
 
 // readMessages routes every message the transport delivers. It is the only
