@@ -58,7 +58,6 @@ type httpTransport struct {
 	closed  bool
 
 	closeOnce sync.Once
-	wg        sync.WaitGroup
 }
 
 // newHTTPTransport returns a transport posting to url. The session id is
@@ -252,11 +251,6 @@ func (t *httpTransport) deliver(payload []byte) bool {
 		return false
 	}
 }
-
-// done closes when the transport is closed, releasing a blocked deliver.
-//
-// done 在传输关闭时关闭，用以释放阻塞的 deliver。
-func (t *httpTransport) done() <-chan struct{} { return t.quit }
 
 // Close ends the session. The spec lets a client terminate a session with
 // DELETE on the same endpoint; a failure here is not an error worth

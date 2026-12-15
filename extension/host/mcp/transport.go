@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"sync"
@@ -111,14 +110,6 @@ func (t *stdioTransport) Close() error {
 	t.closeOnce.Do(func() { err = t.rw.Close() })
 	return err
 }
-
-// errForeignMessage reports a line that is not a JSON-RPC 2.0 message. stdio
-// servers sometimes print to stdout, so such a line is skipped rather than
-// treated as a protocol violation.
-//
-// errForeignMessage 表示该行不是 JSON-RPC 2.0 消息。stdio 服务端有时会向 stdout
-// 打印内容，故这种行被跳过，而非当作协议违规。
-var errForeignMessage = errors.New("mcp: not a JSON-RPC 2.0 message")
 
 // decodeInbound parses one JSON-RPC message, reporting ok=false for anything
 // that is not one. Both transports share this so framing differences cannot
