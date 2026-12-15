@@ -47,6 +47,52 @@ func TestPublishAssignsMonotonicSeq(t *testing.T) {
 	}
 }
 
+// A payload that carries its own copy of the sequence (SequenceCarrier) must
+// be stamped inside Publish, before the event is fanned out — a subscriber
+// unwrapping the payload races a post-publish write otherwise.
+//
+// 携带自身序号副本的载荷（SequenceCarrier）必须在 Publish 内、扇出之前盖章；
+// 否则解包载荷的订阅者与发布后的回写构成竞争。
+func TestPublishStampsSequenceCarrierBeforeFanout(t *testing.T) {
+	ch := New()
+	defer ch.Close()
+	for i := 0; i < 2; i++ {
+		if !ch.Publish(&Event{Payload: &stampFrame{}}) {
+			t.Fatal("publish rejected")
+		}
+	}
+	evs := collect(t, ch, 2)
+	if len(evs) != 2 {
+		t.Fatalf("collected %d events, want 2", len(evs))
+	}
+	for i, ev := range evs {
+		want := uint64(i + 1)
+		if ev.Seq != want {
+			t.Fatalf("envelope Seq = %d, want %d", ev.Seq, want)
+		}
+		fr, ok := ev.Payload.(*stampFrame)
+		if !ok {
+			t.Fatalf("payload type %T, want *stampFrame", ev.Payload)
+		}
+		if fr.seq != want || fr.must != want {
+			t.Fatalf("carrier seq = %d, want %d", fr.seq, want)
+		}
+	}
+}
+
+// stampFrame is the test's SequenceCarrier payload: the minimal shape the
+// channel stamps, with no dependency on any concrete frame type.
+//
+// stampFrame 是测试用 SequenceCarrier 载荷：通道盖章所需的最小形状，不依赖
+// 任何具体帧类型。
+type stampFrame struct{ seq, must uint64 }
+
+func (f *stampFrame) SetSeq(n uint64) { f.seq = n
+	if f.must == 0 {
+		f.must = n // pin the value the carrier received during publish
+	}
+}
+
 // Late subscribers must replay what the ring still holds, then go live.
 func TestLateSubscriberReplayThenLive(t *testing.T) {
 	ch := New(WithRingSize(8))

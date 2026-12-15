@@ -25,6 +25,10 @@ type Frame struct {
 	//
 	// Seq 是通道发布时分配的单调序号。消费方用它检测有损缺口
 	// （事件流是建议性的；状态——Pending()/返回值/session log——才是权威）。
+	// The channel writes it through SetSeq inside Publish, before fanout, so
+	// every consumer that unwraps the frame reads a stable value.
+	// 通道经 SetSeq 在 Publish 内、扇出前写入，故解包帧的每个消费者读到的都是
+	// 稳定值。
 	Seq uint64 `json:"seq,omitempty"`
 
 	// Invocation identifies the run this frame belongs to.
@@ -80,6 +84,17 @@ type Frame struct {
 	// RunPath 携带本帧产生的 Agent 层级路径。
 	RunPath string `json:"run_path,omitempty"`
 }
+
+// SetSeq receives the sequence number the channel assigned to the envelope
+// carrying this frame. It satisfies channel.SequenceCarrier: the channel
+// stamps the frame inside Publish, before fanout, so consumers that unwrap
+// the payload never race the write. The event package does not import the
+// channel package — the interface is satisfied structurally.
+//
+// SetSeq 接收通道分配给携带本帧信封的序号。它结构化满足 channel.SequenceCarrier：
+// 通道在 Publish 内、扇出前给帧盖章，解包载荷的消费者不会与写入竞争。event 包
+// 不 import channel 包——接口为结构化满足。
+func (f *Frame) SetSeq(seq uint64) { f.Seq = seq }
 
 // ── Output frame constructors ───────────────────────────────────────────
 

@@ -85,6 +85,9 @@ func (c *pipe) Publish(ev *Event) bool {
 	}
 	c.seq++
 	ev.Seq = c.seq
+	if carrier, ok := ev.Payload.(SequenceCarrier); ok {
+		carrier.SetSeq(ev.Seq)
+	}
 	c.ring = append(c.ring, ev)
 	if len(c.ring) > c.ringSize {
 		c.ring = c.ring[len(c.ring)-c.ringSize:]

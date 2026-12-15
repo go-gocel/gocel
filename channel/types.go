@@ -48,6 +48,23 @@ type Event struct {
 	Payload any
 }
 
+// SequenceCarrier is what Publish offers a payload that carries its own copy
+// of the event's sequence number — for example a frame the consumer unwraps
+// from the envelope. The channel stamps it in Publish, before the event
+// enters the ring or any subscriber sees it: a post-publish write would race
+// every reader the fanout already woke. Payloads without the interface are
+// stamped on the envelope alone; the channel stays payload-opaque.
+//
+// SequenceCarrier 是 Publish 提供给「自带序号副本的载荷」的约定——例如消费方
+// 从信封中解包的帧。通道在 Publish 内、事件进入回放环与任何订阅者看到它之前
+// 盖章：发布之后再写会与扇出已唤醒的全部读者竞争。未实现该接口的载荷只在
+// 信封上有序号；通道对载荷保持不透明。
+type SequenceCarrier interface {
+	// SetSeq receives the sequence number Publish assigned to the envelope.
+	// SetSeq 接收 Publish 分配给信封的序号。
+	SetSeq(uint64)
+}
+
 // Inbound is one lossless input item, expressed in the only terms the channel
 // understands: the correlation field, the arrival time, whether it is a control
 // input, and an opaque payload.
