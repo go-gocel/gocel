@@ -110,6 +110,26 @@ approve/refuse/suspend paths are unchanged.
 `(edited string, modified bool, err)`；畸形回复拒绝之；其余 effect 以修改后的
 参数重建请求继续裁决。仅 `exec.Admit`/`exec.RequestOf` 的调用方受影响。
 
+## v0.5.2 release notes (from v0.5.1)
+
+One fix: `event.Frame.Seq` is actually assigned.
+
+`channel.Publish` stamped the sequence only on the envelope
+(`channel.Event.Seq`); the frame inside — the payload every consumer unwraps —
+stayed zero, so consumers detecting lossy gaps via `Frame.Seq` (`agent.Events`,
+extension frame observation) never saw a sequence.
+
+The channel now also stamps any payload implementing the new
+`channel.SequenceCarrier` interface (`SetSeq`) inside Publish, before the event
+enters the ring or reaches a subscriber — a post-publish write would race the
+fanout. `event.Frame` satisfies the interface structurally; no existing
+signature changed. Four unused MCP symbols found by staticcheck were removed.
+
+一处修复：`event.Frame.Seq` 真正被赋值。此前通道只在信封上盖序号，解包出的帧
+序号恒为零；通道现在在扇出前给实现了新增 `channel.SequenceCarrier` 接口
+（`SetSeq`）的载荷盖章，`event.Frame` 结构化满足该接口，无既有签名变更。另
+清理 staticcheck 发现的 4 个未使用 MCP 符号。
+
 ## Development
 
 - Tests: `go test ./...` — a boundary test pins who may import whom.
