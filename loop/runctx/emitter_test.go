@@ -23,6 +23,26 @@ func TestRunContextEmit(t *testing.T) {
 		}
 	})
 
+	t.Run("emit_stamps_frame_seq_from_envelope", func(t *testing.T) {
+		ch := channel.New()
+		env := NewRunContext("s", "inv", "agent", nil, nil, ch, nil)
+
+		if !env.Emit(context.Background(), event.OutputFrame("hello")) {
+			t.Fatal("Emit returned false, want true with a bound channel")
+		}
+		for ev := range env.Channel().Events(context.Background()) {
+			fr, ok := ev.Payload.(*event.Frame)
+			if !ok {
+				continue
+			}
+			if fr.Seq != 1 {
+				t.Fatalf("frame Seq = %d, want 1", fr.Seq)
+			}
+			return
+		}
+		t.Fatal("no frame observed on the channel")
+	})
+
 	t.Run("emit_without_channel_drops_frame", func(t *testing.T) {
 		env := NewRunContext("s", "inv", "agent", nil, nil, nil, nil)
 

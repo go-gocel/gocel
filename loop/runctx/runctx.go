@@ -370,11 +370,24 @@ func (e *runContext) Emit(ctx context.Context, ev *event.Frame) bool {
 			ev.ToolName = e.callName
 		}
 	}
-	return e.channel.Publish(&channel.Event{
+	env := &channel.Event{
 		// Droppability is the publisher's declaration now: only renderable
 		// output may be evicted for a slow subscriber; every marker is a
 		// semantic boundary it must still observe.
 		Droppable: ev.Kind == event.FrameOutput,
 		Payload:   ev,
-	})
+	}
+	if !e.channel.Publish(env) {
+		return false
+	}
+	// The channel stamps the sequence on the envelope; the frame inside it is
+	// the payload consumers actually unwrap, so the number must ride it too.
+	// Frame.Seq is assigned here — at the publisher that saw the envelope's
+	// number — not in the channel, which stays payload-opaque.
+	//
+	// 通道只给信封盖序号；帧才是消费方真正解包的载荷，序号必须随帧携带。
+	// Frame.Seq 在这里赋值——在看到信封序号的发布方——而非通道内，通道对
+	// 载荷保持不透明。
+	ev.Seq = env.Seq
+	return true
 }
