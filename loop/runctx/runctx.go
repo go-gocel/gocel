@@ -375,19 +375,16 @@ func (e *runContext) Emit(ctx context.Context, ev *event.Frame) bool {
 		// output may be evicted for a slow subscriber; every marker is a
 		// semantic boundary it must still observe.
 		Droppable: ev.Kind == event.FrameOutput,
-		Payload:   ev,
+		// The frame carries its own copy of the sequence: it implements
+		// channel.SequenceCarrier, so Publish stamps it inside the channel
+		// lock, before fanout — consumers unwrapping the payload never race
+		// the write. Emit does not write Seq itself; a post-publish write
+		// would race every subscriber the fanout already woke.
+		//
+		// 帧自带序号副本：它实现 channel.SequenceCarrier，故 Publish 在通道锁内、
+		// 扇出前盖章——解包载荷的消费者不会与写入竞争。Emit 不自行写 Seq；发布
+		// 之后再写会与扇出已唤醒的全部订阅者竞争。
+		Payload: ev,
 	}
-	if !e.channel.Publish(env) {
-		return false
-	}
-	// The channel stamps the sequence on the envelope; the frame inside it is
-	// the payload consumers actually unwrap, so the number must ride it too.
-	// Frame.Seq is assigned here — at the publisher that saw the envelope's
-	// number — not in the channel, which stays payload-opaque.
-	//
-	// 通道只给信封盖序号；帧才是消费方真正解包的载荷，序号必须随帧携带。
-	// Frame.Seq 在这里赋值——在看到信封序号的发布方——而非通道内，通道对
-	// 载荷保持不透明。
-	ev.Seq = env.Seq
-	return true
+	return e.channel.Publish(env)
 }
