@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"errors"
+	"time"
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/tools"
 	"testing"
@@ -140,6 +141,51 @@ func TestRegistryCompileMultiToolArtifact(t *testing.T) {
 	}
 	if len(art.Callables) != 2 {
 		t.Fatalf("Tools len = %d, want 2", len(art.Callables))
+	}
+}
+
+// TestRegistryReloadArtifactsStampProvided proves the registration-time
+// declaration stays authoritative for hot-swapped catalogs: the Reload
+// recompile path never re-enters the registry, so Compile must wrap publish
+// and stamp Provided on every refreshed artifact (regression: MCP
+// tools/list_changed produced unstamped callables, which the kernel then
+// fail-closed denied).
+func TestRegistryReloadArtifactsStampProvided(t *testing.T) {
+	r := NewRegistry()
+	provided := admission.NewEffectSet(admission.EffectRead)
+	r.Register(HostSpec{Tag: tools.Host("catalog"), Provided: provided, Blob: "test blob"}, func(context.Context, tools.Run, []byte) (Artifact, error) {
+		return Artifact{
+			Callables: []CallableSpec{{Ext: abi.ExtCallable{Name: "a"}, Inv: &fakeInvoker{tag: "a"}}},
+			Reload: func(ctx context.Context, publish func(Artifact)) {
+				publish(Artifact{Callables: []CallableSpec{
+					{Ext: abi.ExtCallable{Name: "b"}, Inv: &fakeInvoker{tag: "b"}},
+				}})
+				<-ctx.Done()
+			},
+		}, nil
+	})
+
+	art, err := r.Compile(context.Background(), nil, tools.Host("catalog"), nil)
+	if err != nil {
+		t.Fatalf("Compile err = %v", err)
+	}
+	if art.Reload == nil {
+		t.Fatal("Compile must preserve the Reload seam")
+	}
+
+	published := make(chan Artifact, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go art.Reload(ctx, func(fresh Artifact) { published <- fresh })
+	select {
+	case fresh := <-published:
+		for i, c := range fresh.Callables {
+			if c.Ext.Provided != provided {
+				t.Fatalf("reloaded callable %d provided = %v, want %v", i, c.Ext.Provided, provided)
+			}
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no refreshed artifact published within 1s")
 	}
 }
 

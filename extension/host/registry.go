@@ -237,6 +237,27 @@ func (r *Registry) Compile(ctx context.Context, runCtx tools.Run, h tools.Host, 
 		// 宿主物理提供的能力。
 		art.Callables[i].Ext.Provided = entry.spec.Provided
 	}
+	if art.Reload != nil {
+		// The declaration governs hot-swapped catalogs too: the host's
+		// recompile path publishes refreshed artifacts without re-entering
+		// the registry, so wrap publish and stamp every refresh the same
+		// way — an unstamped refresh would be fail-closed denied by the
+		// kernel's admission rule.
+		//
+		// 声明对热替换目录同样有效：宿主的重编译路径发布刷新产物时不再经过
+		// 注册表，故包装 publish 并对每个刷新产物同样盖章——未盖章的刷新会
+		// 被内核准入规则 fail-closed 拒绝。
+		provided := entry.spec.Provided
+		src := art.Reload
+		art.Reload = func(ctx context.Context, publish func(Artifact)) {
+			src(ctx, func(fresh Artifact) {
+				for i := range fresh.Callables {
+					fresh.Callables[i].Ext.Provided = provided
+				}
+				publish(fresh)
+			})
+		}
+	}
 	return art, nil
 }
 
