@@ -3,6 +3,7 @@ package exec
 import (
 	"context"
 	"errors"
+	"strings"
 	"github.com/go-gocel/gocel/loop/runctx"
 	"testing"
 
@@ -32,6 +33,28 @@ func TestAdmitFailClosed(t *testing.T) {
 	}
 	if _, _, err := Admit(context.Background(), nil, admission.AllowAll{}, admission.AllEffects(), read, "", plain); err != nil {
 		t.Fatalf("plain request under AllowAll refused: %v", err)
+	}
+}
+
+// TestAdmitUnresolvedCarriesReason pins that a refusal caused by an
+// unresolvable resource tells the caller WHY: the resolver's underlying
+// error (e.g. "path escapes the workspace root") must reach the
+// NotAuthorizedError reason, or the model cannot self-correct — it only
+// learns the call failed, never that the path was out of bounds.
+//
+// TestAdmitUnresolvedCarriesReason 固定：资源不可解析导致的拒绝必须告诉调用方
+// 原因——解析器的底层错误（如「路径逃逸工作区根」）必须抵达 NotAuthorizedError
+// 的 Reason，否则模型无法自我纠正：它只知道调用失败，永远不知道路径越界。
+func TestAdmitUnresolvedCarriesReason(t *testing.T) {
+	read := admission.NewEffectSet(admission.EffectRead)
+	lost := func(e admission.Effect, _ string) admission.Request {
+		return admission.Request{Effect: e, Resource: admission.Unresolved{Err: "path escapes the workspace root"}, Tool: "t"}
+	}
+	var nae *NotAuthorizedError
+	if _, _, err := Admit(context.Background(), nil, admission.AllowAll{}, admission.AllEffects(), read, "{}", lost); !errors.As(err, &nae) {
+		t.Fatalf("Admit(unresolved) err = %v, want NotAuthorizedError", err)
+	} else if !strings.Contains(nae.Reason, "escapes the workspace root") {
+		t.Fatalf("reason %q drops the resolver's underlying error", nae.Reason)
 	}
 }
 

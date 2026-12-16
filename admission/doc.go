@@ -20,6 +20,11 @@
 //	Hostname         网络资源（不带 scheme 与端口的主机名）
 //	NoResource       调用不触达任何具名资源（总是落在任何 Scope 内）
 //	Unresolved       工具无法指明目标（永远不落在任何 Scope 内，因此 fail-closed）
+//
+// 裁决的两层次序：策略只裁判「已解析」的作用。资源解析失败（如路径逃逸工作
+// 区根）在任何 Policy.Decide 之前即以 Unresolved fail-closed 拒绝，理由中携带解
+// 析器的底层错误。这意味着 Scope 规则只约束工作区内可解析的资源——越界路径由解
+// 析层拦截，永不到达策略层。
 //	Scope            资源的范围：一组 Path 与一组 Hostname
 //	  .Contains(r)   资源 r 是否落在范围内
 //	  .Intersect(o)  两个范围的交集（交集为空 = 什么都碰不到）

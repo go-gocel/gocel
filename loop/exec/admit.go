@@ -47,8 +47,15 @@ func Admit(ctx context.Context, runCtx runctx.RunContext, policy admission.Polic
 	full := admission.Intersect(admission.Provided(provided), policy)
 	for _, e := range required.Effects() {
 		r := of(e, args)
-		if _, unresolved := r.Resource.(admission.Unresolved); unresolved {
-			return "", false, &NotAuthorizedError{Tool: r.Tool, Reason: r.Tool + " could not name the target of " + r.Effect.String()}
+		if unresolved, isUnresolved := r.Resource.(admission.Unresolved); isUnresolved {
+			// Carry the resolver's underlying error: the model reading this
+			// refusal must learn WHY the target could not be named (e.g. the
+			// path escapes the workspace root), or it cannot self-correct and
+			// retries the same class of call.
+			//
+			// 携带解析器的底层错误：读到这条拒绝的模型必须知道目标为何无法指明
+			// （如路径逃逸工作区根），否则它无法自我纠正，只会重试同类调用。
+			return "", false, &NotAuthorizedError{Tool: r.Tool, Reason: r.Tool + " could not name the target of " + r.Effect.String() + ": " + unresolved.Err}
 		}
 		d := full.Decide(r)
 		switch d.Kind {
