@@ -13,7 +13,15 @@ import (
 
 // ── Turn execution ────────────────────────────────────────────────────────
 
-// RunTurn executes one turn over conv.
+// RunTurn executes one turn over conv. The per-turn input wins over the
+// agent's configuration where it sets a value; the configuration fills what
+// the input left unset. One configuration snapshot serves the whole turn, so
+// every per-turn object is built from the same configuration even if Apply
+// runs concurrently.
+//
+// RunTurn 在 conv 上执行一轮。逐轮输入设了值的地方优先于 agent 配置；输入未设的
+// 由配置填补。一份配置快照服务整轮，即使 Apply 并发执行，每个逐轮对象也由同一份
+// 配置构建。
 func (a *Agent) RunTurn(ctx context.Context, conv conversation.Conversation, input react.AgentInput) (*session.Result, error) {
 	if conv == nil {
 		return nil, errors.New("gocel: Agent.RunTurn: nil conversation")
@@ -27,11 +35,14 @@ func (a *Agent) RunTurn(ctx context.Context, conv conversation.Conversation, inp
 	if input.MaxSteps <= 0 {
 		input.MaxSteps = cfg.maxSteps
 	}
-	return a.run(ctx, conv, input), nil
+	return a.run(ctx, cfg, conv, input), nil
 }
 
-// run drives one turn over conv with the agent's per-turn objects.
-func (a *Agent) run(ctx context.Context, conv conversation.Conversation, input react.AgentInput) *session.Result {
+// run drives one turn over conv with the agent's per-turn objects, all built
+// from the one configuration snapshot cfg.
+//
+// run 用 agent 的逐轮对象在 conv 上驱动一轮，全部对象由同一份配置快照 cfg 构建。
+func (a *Agent) run(ctx context.Context, cfg agentConfig, conv conversation.Conversation, input react.AgentInput) *session.Result {
 	conv.SetSystemPrompt(input.SystemPrompt)
 
 	kernelInput := &react.KernelInput{
@@ -41,7 +52,7 @@ func (a *Agent) run(ctx context.Context, conv conversation.Conversation, input r
 		MaxSteps:     input.MaxSteps,
 		StreamMode:   input.StreamMode,
 	}
-	return a.kernel.Run(ctx, a.newRunContext(), a.newPorts(), kernelInput)
+	return a.kernel.Run(ctx, a.newRunContext(cfg), a.newPorts(), kernelInput)
 }
 
 // newPorts builds this turn's Ports from the session pieces the agent holds.
@@ -53,23 +64,19 @@ func (a *Agent) newPorts() ports.Ports {
 	)
 }
 
-// newRunContext builds this turn's explicit environment. The sampler is the
-// agent's one model through the interceptor chain, wired unconditionally: a
-// run without it could not answer a sampling request.
-func (a *Agent) newRunContext() runctx.RunContext {
-	a.mu.RLock()
-	cfg := a.cfg
-	a.mu.RUnlock()
-	var opts []runctx.RunContextOption
-	opts = append(opts, runctx.WithSampler(exec.NewSampler(a.model, a.hooks)))
-	if cfg.policy != nil {
-		opts = append(opts, runctx.WithPolicy(cfg.policy))
-	}
-	if cfg.inputResolver != nil {
-		opts = append(opts, runctx.WithInputResolver(cfg.inputResolver))
-	}
+// newRunContext builds this turn's explicit environment from the turn's
+// configuration snapshot. The sampler is the agent's one model through the
+// interceptor chain, wired unconditionally: a run without it could not answer
+// a sampling request.
+//
+// newRunContext 由本轮的配置快照构建本轮的显式环境。sampler 是 agent 的唯一模型经
+// 拦截器链的视图，无条件接入：没有它运行就无法应答 sampling 请求。
+func (a *Agent) newRunContext(cfg agentConfig) runctx.RunContext {
 	return runctx.NewRunContext(
-		session.SessionID(), session.SessionID(), a.name,
-		cfg.workspace, a.state, a.channel, cfg.environment, opts...,
+		session.SessionID(), session.SessionID(), cfg.name,
+		cfg.workspace, a.state, a.channel, cfg.environment,
+		runctx.WithSampler(exec.NewSampler(cfg.model, a.hooks)),
+		runctx.WithPolicy(cfg.policy),
+		runctx.WithInputResolver(cfg.inputResolver),
 	)
 }

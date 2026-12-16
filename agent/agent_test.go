@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/event"
 	extcontract "github.com/go-gocel/gocel/extension/contract"
+	"github.com/go-gocel/gocel/loop/runctx"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
 	"github.com/go-gocel/gocel/workspace"
@@ -242,7 +244,7 @@ func TestAgentCallable_DoesNotShareHistoryBetweenCalls(t *testing.T) {
 // 一个准入点，没有任何东西被第二个隐藏检查拒绝。
 func TestAgentDefaultPolicyAllowsAll(t *testing.T) {
 	a := mustAgent(t, &recordingModel{})
-	runCtx := a.newRunContext()
+	runCtx := a.newRunContext(a.cfg)
 	p := runCtx.Policy()
 	for _, e := range []admission.Effect{admission.EffectRead, admission.EffectWrite, admission.EffectExec} {
 		if d := p.Decide(admission.Request{Effect: e, Resource: admission.NoResource{}}); d.Kind != admission.Allow {
@@ -265,7 +267,7 @@ func TestAgentDefaultPolicyAllowsAll(t *testing.T) {
 func TestAgentDerivesSamplerFromModel(t *testing.T) {
 	m := &recordingModel{}
 	a := mustAgent(t, m)
-	runCtx := a.newRunContext()
+	runCtx := a.newRunContext(a.cfg)
 	s := runCtx.Sampler()
 	if s == nil {
 		t.Fatal("Sampler() = nil for an agent built with only WithModel")
@@ -282,6 +284,34 @@ func TestAgentDerivesSamplerFromModel(t *testing.T) {
 	}
 	if s.Name() != "recording" {
 		t.Fatalf("Sampler.Name() = %q, want the model's name", s.Name())
+	}
+}
+
+// TestApplyInputResolverReachesNextRunContext pins that a resolver set with
+// Apply is the one the next turn's run context hands to RequestInput. The run
+// context is built from one configuration snapshot per turn, so an unset
+// resolver must stay the in-process default and a set one must arrive as is.
+//
+// TestApplyInputResolverReachesNextRunContext 固定：经 Apply 设置的 resolver 就是下一轮
+// 运行环境交给 RequestInput 的那个。运行环境由每轮一份配置快照构建，故未设置的
+// resolver 保持进程内默认，已设置的原样抵达。
+func TestApplyInputResolverReachesNextRunContext(t *testing.T) {
+	a := mustAgent(t, &recordingModel{})
+	res := runctx.InputResolverFunc(func(context.Context, runctx.Run, event.PendingInput) (event.Inbound, error) {
+		return event.Inbound{}, nil
+	})
+	if err := a.Apply(WithInputResolver(res)); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	runCtx := a.newRunContext(a.cfg)
+	req := event.PendingInput{RequestID: "r1"}
+	in, err := runCtx.RequestInput(context.Background(), req)
+	if err != nil {
+		t.Fatalf("RequestInput: %v", err)
+	}
+	_ = in
+	if _, pending := runCtx.Pending(); pending {
+		t.Fatal("request still pending after the resolver answered")
 	}
 }
 
