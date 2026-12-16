@@ -29,7 +29,7 @@ type observed struct {
 func TestRequestInputRecordsPendingAndFlipsPhase(t *testing.T) {
 	st := state.NewStateManager()
 	ch := channel.New()
-	env := NewRunContext("s", "inv", "agent", nil, st, ch, nil)
+	env := NewRunContext(Params{SessionID: "s", Invocation: "inv", RunPath: "agent", State: st, Channel: ch})
 
 	if got := env.Phase(); got != PhaseRunning {
 		t.Fatalf("initial phase = %q, want running", got)
@@ -93,7 +93,7 @@ func TestRequestInputRecordsPendingAndFlipsPhase(t *testing.T) {
 func TestRequestInputExposesPendingOnContext(t *testing.T) {
 	st := state.NewStateManager()
 	ch := channel.New()
-	env := NewRunContext("s", "inv", "agent", nil, st, ch, nil)
+	env := NewRunContext(Params{SessionID: "s", Invocation: "inv", RunPath: "agent", State: st, Channel: ch})
 
 	if _, ok := env.Pending(); ok {
 		t.Fatal("no pending request before RequestInput")
@@ -133,7 +133,7 @@ func TestRequestInputExposesPendingOnContext(t *testing.T) {
 // TestRequestInputWithoutChannelFailsClosed 钉住：无法抵达人类的审批是「不可用」，
 // 而非静默放行。
 func TestRequestInputWithoutChannelFailsClosed(t *testing.T) {
-	env := NewRunContext("s", "inv", "agent", nil, nil, nil, nil)
+	env := NewRunContext(Params{SessionID: "s", Invocation: "inv", RunPath: "agent"})
 	_, err := env.RequestInput(context.Background(), event.PendingInput{Kind: "approval"})
 	if !errors.Is(err, ErrInputUnavailable) {
 		t.Fatalf("err = %v, want ErrInputUnavailable", err)
@@ -160,7 +160,7 @@ func (r *recordingResolver) ResolveInput(_ context.Context, _ Run, req event.Pen
 // 宿主策略会被改用。
 func TestRequestInputDelegatesToResolver(t *testing.T) {
 	res := &recordingResolver{in: event.Inbound{Content: "allow"}}
-	env := NewRunContext("s", "inv", "agent", nil, state.NewStateManager(), channel.New(), nil,
+	env := NewRunContext(Params{SessionID: "s", Invocation: "inv", RunPath: "agent", State: state.NewStateManager(), Channel: channel.New()},
 		WithInputResolver(res))
 
 	in, err := env.RequestInput(context.Background(), event.PendingInput{Kind: "approval", Prompt: "p"})

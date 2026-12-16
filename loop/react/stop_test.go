@@ -75,7 +75,7 @@ func TestReact_StopsOrderly(t *testing.T) {
 		{"tool position", &stopPorts{fromTools: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			runCtx := runctx.NewRunContext("sess", "inv-1", "agent", nil, nil, nil, nil)
+			runCtx := runctx.NewRunContext(runctx.Params{SessionID: "sess", Invocation: "inv-1", RunPath: "agent"})
 			res := NewReact().Run(context.Background(), runCtx, tc.ports, &KernelInput{
 				AgentName:    "t",
 				Conversation: newMemConversation(),

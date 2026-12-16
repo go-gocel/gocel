@@ -14,7 +14,7 @@ import (
 func TestRunContextEmit(t *testing.T) {
 	t.Run("emit_with_bound_channel_publishes_frame", func(t *testing.T) {
 		ch := channel.New()
-		env := NewRunContext("s", "inv", "agent", nil, nil, ch, nil)
+		env := NewRunContext(Params{SessionID: "s", Invocation: "inv", RunPath: "agent", Channel: ch})
 
 		if !env.Emit(context.Background(), event.OutputFrame("hello")) {
 			t.Fatal("Emit returned false, want true with a bound channel")
@@ -26,7 +26,7 @@ func TestRunContextEmit(t *testing.T) {
 
 	t.Run("emit_stamps_frame_seq_from_envelope", func(t *testing.T) {
 		ch := channel.New()
-		env := NewRunContext("s", "inv", "agent", nil, nil, ch, nil)
+		env := NewRunContext(Params{SessionID: "s", Invocation: "inv", RunPath: "agent", Channel: ch})
 
 		if !env.Emit(context.Background(), event.OutputFrame("hello")) {
 			t.Fatal("Emit returned false, want true with a bound channel")
@@ -45,7 +45,7 @@ func TestRunContextEmit(t *testing.T) {
 	})
 
 	t.Run("emit_without_channel_drops_frame", func(t *testing.T) {
-		env := NewRunContext("s", "inv", "agent", nil, nil, nil, nil)
+		env := NewRunContext(Params{SessionID: "s", Invocation: "inv", RunPath: "agent"})
 
 		if env.Emit(context.Background(), event.OutputFrame("dropped")) {
 			t.Fatal("Emit returned true without a channel, want false")
@@ -64,7 +64,7 @@ func TestRunContextEmit(t *testing.T) {
 func TestEmitSeqRaceFree(t *testing.T) {
 	ch := channel.New()
 	defer ch.Close()
-	env := NewRunContext("s", "inv", "agent", nil, nil, ch, nil)
+	env := NewRunContext(Params{SessionID: "s", Invocation: "inv", RunPath: "agent", Channel: ch})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

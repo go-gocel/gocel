@@ -29,7 +29,7 @@ func (t *simpleTool) Run(context.Context, tools.Run, string) (string, error) {
 // newCorrRuntime 构建执行器：其 per-turn RunContext 携带给定 agent 名与 invocation
 // id，并返回携带同一 RunContext 的 context。
 func newCorrRuntime(agentName, invocation string, callables ...tools.Callable) (*Executor, runctx.RunContext, context.Context) {
-	env := runctx.NewRunContext("sess", invocation, agentName, nil, nil, nil, nil)
+	env := runctx.NewRunContext(runctx.Params{SessionID: "sess", Invocation: invocation, RunPath: agentName})
 	rt := NewExecutor(&mockModel{}, registry.NewRegistry(callables),
 		WithAgentName(agentName))
 	return rt, env, context.Background()

@@ -23,7 +23,7 @@ import (
 //
 // execCtx 为测试执行机制（而非准入）的用例构建默认运行上下文（宽松策略）。
 func execCtx() runctx.RunContext {
-	return runctx.NewRunContext("s", "inv", "agent", nil, nil, nil, nil)
+	return runctx.NewRunContext(runctx.Params{SessionID: "s", Invocation: "inv", RunPath: "agent"})
 }
 
 // flakyTool fails its first `fails` calls, then succeeds. It is the double
@@ -145,7 +145,7 @@ func stepTestCtx(t *testing.T) (runctx.RunContext, channel.Channel) {
 	t.Helper()
 	ch := channel.New()
 	t.Cleanup(func() { _ = ch.Close() })
-	env := runctx.NewRunContext("s", "inv", "agent", nil, nil, ch, nil)
+	env := runctx.NewRunContext(runctx.Params{SessionID: "s", Invocation: "inv", RunPath: "agent", Channel: ch})
 	return env, ch
 }
 
@@ -330,7 +330,7 @@ func TestExecTools_InterceptorSeesCallBeforeAdmission(t *testing.T) {
 	}
 	rt := NewExecutor(&mockModel{}, reg)
 	rt.OnInterceptor(observe)
-	restricted := runctx.NewRunContext("s", "inv", "agent", nil, nil, nil, nil,
+	restricted := runctx.NewRunContext(runctx.Params{SessionID: "s", Invocation: "inv", RunPath: "agent"},
 		runctx.WithPolicy(denyAllPolicy{}))
 
 	msgs, _ := rt.ExecTools(context.Background(), restricted, []*model.Call{

@@ -144,7 +144,7 @@ func TestReact_EmitsThroughRunContext(t *testing.T) {
 	m := &streamModel{}
 	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
 	ch := channel.New()
-	runCtx := runctx.NewRunContext("sess", "inv-1", "agent", nil, nil, ch, nil)
+	runCtx := runctx.NewRunContext(runctx.Params{SessionID: "sess", Invocation: "inv-1", RunPath: "agent", Channel: ch})
 	eng := NewReact()
 
 	res := eng.Run(context.Background(), runCtx, rt, &KernelInput{
@@ -530,8 +530,10 @@ func (m *recordingStreamModel) Stream(ctx context.Context, msgs []*model.Message
 func TestReact_EnvironmentReachesTheModelOncePerCall(t *testing.T) {
 	m := &recordingStreamModel{}
 	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
-	runCtx := runctx.NewRunContext("sess", "inv-1", "agent", nil, nil, channel.New(),
-		func() map[string]any { return map[string]any{"cwd": "/work", "deployment": "demo"} },
+	runCtx := runctx.NewRunContext(runctx.Params{
+		SessionID: "sess", Invocation: "inv-1", RunPath: "agent", Channel: channel.New(),
+		Environment: func() map[string]any { return map[string]any{"cwd": "/work", "deployment": "demo"} },
+	},
 		runctx.WithPolicy(admission.ReadOnly{}))
 	conv := newMemConversation()
 	eng := NewReact()
@@ -604,7 +606,7 @@ func TestReact_EnvironmentReachesTheModelOncePerCall(t *testing.T) {
 func TestReact_EnvironmentOmitsWhatIsUnknown(t *testing.T) {
 	m := &recordingStreamModel{}
 	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
-	runCtx := runctx.NewRunContext("sess", "inv-1", "agent", nil, nil, channel.New(), nil)
+	runCtx := runctx.NewRunContext(runctx.Params{SessionID: "sess", Invocation: "inv-1", RunPath: "agent", Channel: channel.New()})
 	_ = NewReact().Run(context.Background(), runCtx, rt, &KernelInput{
 		AgentName: "t", Conversation: newMemConversation(), StreamMode: true,
 		Input: []*model.Message{model.NewUserMessage("go")},
@@ -639,8 +641,10 @@ func (e explainingPolicy) Explain() string { return e.s }
 // 宿主的环境先放入，框架自身的值随后覆盖。名为 "permission" 的宿主键必须被策略实际
 // 执行的值替换——否则该块会携带一份未被执行的声明，正是访问模型要消灭的东西。
 func TestEnvironment_HostCannotForgeFrameworkValues(t *testing.T) {
-	rc := runctx.NewRunContext("s", "i", "a", nil, nil, nil,
-		func() map[string]any { return map[string]any{"permission": "everything allowed"} },
+	rc := runctx.NewRunContext(runctx.Params{
+		SessionID: "s", Invocation: "i", RunPath: "a",
+		Environment: func() map[string]any { return map[string]any{"permission": "everything allowed"} },
+	},
 		runctx.WithPolicy(explainingPolicy{"only reads"}))
 	got := renderEnvironment(rc, nil, 0, 0)
 	if strings.Contains(got, "everything allowed") {
@@ -663,7 +667,7 @@ func TestReact_SteeringEnvelopeMustCarryInbound(t *testing.T) {
 	m := &streamModel{}
 	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
 	ch := channel.New()
-	runCtx := runctx.NewRunContext("sess", "inv-1", "agent", nil, nil, ch, nil)
+	runCtx := runctx.NewRunContext(runctx.Params{SessionID: "sess", Invocation: "inv-1", RunPath: "agent", Channel: ch})
 	_ = ch.Send(context.Background(), channel.Inbound{Payload: "not an input"})
 
 	res := NewReact().Run(context.Background(), runCtx, rt, &KernelInput{

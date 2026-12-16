@@ -68,7 +68,7 @@ func TestReact_SuspendsAwaitingInput(t *testing.T) {
 	ports := &suspendPorts{}
 	resolver := &suspendResolver{}
 	ch := channel.New()
-	runCtx := runctx.NewRunContext("sess", "inv-1", "agent", nil, nil, ch, nil,
+	runCtx := runctx.NewRunContext(runctx.Params{SessionID: "sess", Invocation: "inv-1", RunPath: "agent", Channel: ch},
 		runctx.WithInputResolver(resolver))
 
 	res := NewReact().Run(context.Background(), runCtx, ports, &KernelInput{

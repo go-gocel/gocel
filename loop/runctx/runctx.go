@@ -172,22 +172,42 @@ func (c *pendingCell) get() (event.PendingInput, bool) {
 	return c.req, c.set
 }
 
-// New builds a per-turn environment. facts is a snapshot provider so each
-// Environment() call reads the host's current value.
+// Params is what a run is built from: its identity, the resources it
+// borrows, and the host's environment reader. Every field lands on the
+// accessor of the same name. A nil Environment reads as an empty map; the
+// other nils are meaningful (no workspace, no state, no channel) and the
+// accessors return them as such.
 //
-// New 构建 per-turn 环境。environment 是读取器，使每次 Environment() 调用都取宿主
+// Params 是构建一次运行所需的东西：身份、借用的资源、宿主的环境读取器。每个字段落在
+// 同名的访问器上。nil Environment 读作空 map；其他 nil 是有含义的（无工作区、无状态、
+// 无通道），访问器原样返回。
+type Params struct {
+	SessionID   string
+	Invocation  string
+	RunPath     string
+	Workspace   workspace.Workspace
+	State       state.StateManager
+	Channel     channel.Channel
+	Environment func() map[string]any
+}
+
+// New builds a per-turn environment from p. Environment is a snapshot
+// provider so each Environment() call reads the host's current value.
+//
+// New 由 p 构建 per-turn 环境。environment 是读取器，使每次 Environment() 调用都取宿主
 // 当前值。
-func NewRunContext(sessionID, invocation, runPath string, ws workspace.Workspace, state state.StateManager, channel channel.Channel, environment func() map[string]any, opts ...RunContextOption) RunContext {
+func NewRunContext(p Params, opts ...RunContextOption) RunContext {
+	environment := p.Environment
 	if environment == nil {
 		environment = func() map[string]any { return nil }
 	}
 	e := &runContext{
-		invocation:  invocation,
-		sessionID:   sessionID,
-		runPath:     runPath,
-		ws:          ws,
-		state:       state,
-		channel:     channel,
+		invocation:  p.Invocation,
+		sessionID:   p.SessionID,
+		runPath:     p.RunPath,
+		ws:          p.Workspace,
+		state:       p.State,
+		channel:     p.Channel,
 		environment: environment,
 		policy:      admission.AllowAll{},
 		phase:       &phaseCell{p: PhaseRunning},

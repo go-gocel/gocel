@@ -111,7 +111,7 @@ func execCall(id, name string) *model.Call {
 //
 // toolExecCtx 为测试执行机制（而非准入）的用例构建默认运行上下文（宽松策略）。
 func toolExecCtx() runctx.RunContext {
-	return runctx.NewRunContext("s", "inv", "agent", nil, nil, nil, nil)
+	return runctx.NewRunContext(runctx.Params{SessionID: "s", Invocation: "inv", RunPath: "agent"})
 }
 
 // TestExecToolsDeniesCallExceedingGrantedPolicy pins the kernel admission
@@ -127,7 +127,7 @@ func TestExecToolsDeniesCallExceedingGrantedPolicy(t *testing.T) {
 			return "wrote", nil
 		},
 	})
-	env := runctx.NewRunContext("s", "inv", "agent", nil, nil, nil, nil, runctx.WithPolicy(readOnlyGrant{}))
+	env := runctx.NewRunContext(runctx.Params{SessionID: "s", Invocation: "inv", RunPath: "agent"}, runctx.WithPolicy(readOnlyGrant{}))
 
 	rt := NewExecutor(nil, reg)
 	msgs, _ := rt.ExecTools(context.Background(), env, []*model.Call{execCall("c1", "writer")})
@@ -182,7 +182,7 @@ func TestExecToolsDeniesCallBeyondProvided(t *testing.T) {
 	})
 
 	rt := NewExecutor(nil, reg)
-	msgs, _ := rt.ExecTools(context.Background(), runctx.NewRunContext("s", "inv", "agent", nil, nil, nil, nil), []*model.Call{execCall("c1", "runner")})
+	msgs, _ := rt.ExecTools(context.Background(), runctx.NewRunContext(runctx.Params{SessionID: "s", Invocation: "inv", RunPath: "agent"}), []*model.Call{execCall("c1", "runner")})
 
 	if ran.Load() {
 		t.Fatal("a call beyond host provided must not reach the tool")
@@ -339,7 +339,7 @@ func (t *emittingTool) Run(ctx context.Context, env tools.Run, _ string) (string
 // consumer can attribute it — the root of parallel-output crossing.
 func TestExecToolsStampsToolCallIDOnOutput(t *testing.T) {
 	ch := channel.New()
-	env := runctx.NewRunContext("s", "inv", "agent", nil, nil, ch, nil)
+	env := runctx.NewRunContext(runctx.Params{SessionID: "s", Invocation: "inv", RunPath: "agent", Channel: ch})
 	rt := NewExecutor(nil, newExecRegistry(&emittingTool{name: "emit", chunk: "chunk"}))
 	ctx := context.Background()
 
@@ -367,7 +367,7 @@ func TestExecToolsStampsToolCallIDOnOutput(t *testing.T) {
 // to its own tool call id and name.
 func TestExecToolsParallelOutputAttribution(t *testing.T) {
 	ch := channel.New()
-	env := runctx.NewRunContext("s", "inv", "agent", nil, nil, ch, nil)
+	env := runctx.NewRunContext(runctx.Params{SessionID: "s", Invocation: "inv", RunPath: "agent", Channel: ch})
 	rt := NewExecutor(nil, newExecRegistry(
 		&emittingTool{name: "tool-a", chunk: "tool-a"},
 		&emittingTool{name: "tool-b", chunk: "tool-b"},
@@ -616,7 +616,7 @@ func TestExecTools_ScopeJudgesResource(t *testing.T) {
 	call := func(path string) {
 		args, _ := json.Marshal(map[string]string{"path": path, "content": "x"})
 		tc := &model.Call{ID: "c", Type: "function", Function: model.ToolCallFunction{Name: "writer", Arguments: string(args)}}
-		_, _ = rt.ExecTools(context.Background(), runctx.NewRunContext("s", "i", "a", ws, nil, nil, nil, runctx.WithPolicy(policy)), []*model.Call{tc})
+		_, _ = rt.ExecTools(context.Background(), runctx.NewRunContext(runctx.Params{SessionID: "s", Invocation: "i", RunPath: "a", Workspace: ws}, runctx.WithPolicy(policy)), []*model.Call{tc})
 	}
 
 	call(filepath.Join(root, "in.txt"))
@@ -655,7 +655,7 @@ func TestExecTools_AskPausesForHuman(t *testing.T) {
 			return event.Inbound{Kind: event.InboundApproval, Content: reply}, nil
 		})
 		_, _ = NewExecutor(nil, newExecRegistry(tool)).ExecTools(context.Background(),
-			runctx.NewRunContext("s", "i", "a", nil, nil, nil, nil, runctx.WithPolicy(ask), runctx.WithInputResolver(res)),
+			runctx.NewRunContext(runctx.Params{SessionID: "s", Invocation: "i", RunPath: "a"}, runctx.WithPolicy(ask), runctx.WithInputResolver(res)),
 			[]*model.Call{execCall("c", "toucher")})
 	}
 
@@ -685,7 +685,7 @@ func TestExecTools_AskSuspendsRun(t *testing.T) {
 		return event.Inbound{}, runctx.ErrInputSuspended
 	})
 	_, err := NewExecutor(nil, newExecRegistry(tool)).ExecTools(context.Background(),
-		runctx.NewRunContext("s", "i", "a", nil, nil, nil, nil, runctx.WithPolicy(ask), runctx.WithInputResolver(res)),
+		runctx.NewRunContext(runctx.Params{SessionID: "s", Invocation: "i", RunPath: "a"}, runctx.WithPolicy(ask), runctx.WithInputResolver(res)),
 		[]*model.Call{{ID: "c", Type: "function", Function: model.ToolCallFunction{Name: "w", Arguments: "{}"}}})
 	if !errors.Is(err, runctx.ErrInputSuspended) {
 		t.Fatalf("ExecTools err = %v, want runctx.ErrInputSuspended", err)
@@ -705,7 +705,7 @@ func TestExecTools_PassesTheCallArgumentsToTheTool(t *testing.T) {
 		return "ok", nil
 	}}
 	rt := NewExecutor(nil, newExecRegistry(tool))
-	rc := runctx.NewRunContext("s", "i", "a", nil, nil, nil, nil, runctx.WithPolicy(admission.AllowAll{}))
+	rc := runctx.NewRunContext(runctx.Params{SessionID: "s", Invocation: "i", RunPath: "a"}, runctx.WithPolicy(admission.AllowAll{}))
 	_, err := rt.ExecTools(context.Background(), rc, []*model.Call{
 		{ID: "c1", Type: "function", Function: model.ToolCallFunction{Name: "echo", Arguments: `{"path":"a.txt"}`}},
 	})
@@ -739,7 +739,7 @@ func TestExecTools_RunsTheToolWithTheModifiedArguments(t *testing.T) {
 			Meta: map[string]any{ApprovalModifiedArgs: `""`}}, nil
 	})
 	rt := NewExecutor(nil, newExecRegistry(tool))
-	rc := runctx.NewRunContext("s", "i", "a", nil, nil, nil, nil, runctx.WithPolicy(ask), runctx.WithInputResolver(res))
+	rc := runctx.NewRunContext(runctx.Params{SessionID: "s", Invocation: "i", RunPath: "a"}, runctx.WithPolicy(ask), runctx.WithInputResolver(res))
 	_, err := rt.ExecTools(context.Background(), rc, []*model.Call{
 		{ID: "c1", Type: "function", Function: model.ToolCallFunction{Name: "echo", Arguments: `{"path":"a.txt"}`}},
 	})
