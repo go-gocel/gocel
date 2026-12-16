@@ -145,7 +145,10 @@ func (a *Agent) Apply(opts ...Option) error {
 	// Apply calls would otherwise each reconcile against the same stale
 	// snapshot and the later commit would drop the earlier one's installs.
 	// Options write into a copy of the current configuration, never into
-	// the live one, so a refused change leaves the agent untouched.
+	// the live one, so a refused change leaves the agent untouched. (The
+	// copy shares the extensions backing array; appends only ever move
+	// next's len, never the live slice's, so a refusal cannot leak an
+	// extension into the live config.)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	next := a.cfg
