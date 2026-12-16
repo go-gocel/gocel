@@ -3,11 +3,13 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"github.com/go-gocel/gocel/admission"
 	extcontract "github.com/go-gocel/gocel/extension/contract"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
 	"github.com/go-gocel/gocel/workspace"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -353,4 +355,36 @@ func mustOpenWorkspace(t *testing.T) workspace.Workspace {
 		t.Fatalf("workspace.Open: %v", err)
 	}
 	return w
+}
+
+// TestApplyConcurrentInstallsAll pins the reconcile-under-lock rule: two
+// Apply calls racing from the same snapshot must not lose either install
+// (the naive snapshot-then-commit drops the earlier one's extensions).
+//
+// TestApplyConcurrentInstallsAll 固定锁内对账规则：从同一快照出发竞争的两个 Apply
+// 不得丢失任一安装（朴素的先快照后提交会丢掉前者的扩展）。
+func TestApplyConcurrentInstallsAll(t *testing.T) {
+	a := mustAgent(t, &recordingModel{})
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			name := fmt.Sprintf("racer-%d", i)
+			ext := extcontract.NewExtension(name, []tools.Callable{nameCallable{name: name + "-tool"}}, nil)
+			if err := a.Apply(WithExtension(ext)); err != nil {
+				t.Errorf("Apply(%s): %v", name, err)
+			}
+		}(i)
+	}
+	wg.Wait()
+	have := 0
+	for _, c := range a.Registry().List(context.Background()) {
+		if strings.HasPrefix(c.Name(), "racer-") {
+			have++
+		}
+	}
+	if have != 8 {
+		t.Fatalf("registry holds %d racer tools, want 8 (lost installs)", have)
+	}
 }

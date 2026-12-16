@@ -41,9 +41,11 @@ type Agent struct {
 
 	exts *set.Set
 
-	// cfg is the current configuration; the fields above named name/model
-	// and the session pieces are construction facts and never change.
-	// cfg 的其余字段是运行时状态，经 Apply 对账后生效。
+	// cfg is the current configuration. name/model are mirrored in the
+	// struct above because they are construction facts; the remaining cfg
+	// fields are runtime state that Apply reconciles into effect.
+	// cfg 是当前配置。name/model 在上方结构体中镜像，因为它们是构造事实；cfg 的
+	// 其余字段是运行时状态，经 Apply 对账后生效。
 	cfg agentConfig
 }
 
@@ -109,7 +111,7 @@ func New(opts ...Option) (*Agent, error) {
 	// 构造即首次对账：空运行时遇见初始配置。扩展在此安装；构造事实只记录
 	// （没有可拒绝的对照）。
 	a.cfg = agentConfig{name: cfg.name, model: cfg.model, workspace: cfg.workspace}
-	if err := a.apply(cfg.extensions, cfg.policy, cfg.systemPrompt, cfg.maxSteps, cfg.environment, cfg.inputResolver); err != nil {
+	if err := a.reconcile(cfg); err != nil {
 		_ = a.Close()
 		return nil, err
 	}
@@ -139,9 +141,14 @@ func New(opts ...Option) (*Agent, error) {
 // 运行时安装扩展允许但不建议：它改变工具集，使提供方前缀缓存自下一轮起失效。
 // 建议把能力沉淀为文件（技能、脚本），agent 用既有工具读取并执行，下次 New 时安装。
 func (a *Agent) Apply(opts ...Option) error {
-	a.mu.RLock()
+	// The whole reconcile happens under the write lock: two concurrent
+	// Apply calls would otherwise each reconcile against the same stale
+	// snapshot and the later commit would drop the earlier one's installs.
+	// Options write into a copy of the current configuration, never into
+	// the live one, so a refused change leaves the agent untouched.
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	next := a.cfg
-	a.mu.RUnlock()
 	for _, o := range opts {
 		o(&next)
 	}
@@ -154,24 +161,22 @@ func (a *Agent) Apply(opts ...Option) error {
 	if next.workspace != a.cfg.workspace {
 		return errors.New("gocel: Agent.Apply: the workspace is a construction fact and cannot change on a running agent")
 	}
-	return a.apply(next.extensions, next.policy, next.systemPrompt, next.maxSteps, next.environment, next.inputResolver)
+	return a.reconcile(next)
 }
 
-// apply reconciles the runtime state fields: extensions already installed
-// are left alone (same extension object), new ones are installed through the
-// one install path, and the scalar runtime fields are replaced wholesale.
-// It commits only after every install succeeded.
+// reconcile brings the runtime state fields of next into effect. The set
+// is the authority on which extensions are installed; next.extensions is
+// only what this batch asks for, so an extension the set already holds under
+// the same name is left alone (re-applying the same WithExtension is a
+// no-op) and anything else is installed through the one install path. The
+// scalar fields are replaced wholesale once every install succeeded. Caller
+// holds the write lock.
 //
-// apply 对账运行时状态字段：已安装的扩展（同一扩展对象）保持不动，新扩展经唯一
-// 安装路径安装，标量运行时字段整体替换。全部安装成功后才提交。
-func (a *Agent) apply(exts []extcontract.Extension, policy admission.Policy, systemPrompt string, maxSteps int, environment func() map[string]any, resolver runctx.InputResolver) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-
-	// Extension identity is the name, as the set itself keys on it: an
-	// extension whose name is already installed is left alone (re-applying
-	// the same WithExtension is a no-op), and a same-name replacement is a
-	// swap the set performs atomically.
+// reconcile 使 next 的运行时状态字段生效。集合是「哪些扩展已安装」的权威，
+// next.extensions 只是本批的请求：集合中已有同名扩展则保持不动（重复应用同一
+// WithExtension 是 no-op），其余经唯一安装路径安装。全部安装成功后标量字段整体
+// 替换。调用方持有写锁。
+func (a *Agent) reconcile(next agentConfig) error {
 	installed := make(map[string]bool, len(a.cfg.extensions))
 	for _, e := range a.cfg.extensions {
 		if e != nil {
@@ -180,12 +185,12 @@ func (a *Agent) apply(exts []extcontract.Extension, policy admission.Policy, sys
 	}
 	// Install owns admission: it rejects a callable name another installed
 	// extension owns (cross-extension takeover) and releases ext on failure,
-	// so apply hands ownership over with the call and never releases twice.
+	// so reconcile hands ownership over with the call and never releases twice.
 	//
 	// 准入由 Install 负责：它拒绝接管其他已装扩展拥有的 callable 名（跨扩展抢占），
-	// 失败时释放 ext，故 apply 随调用移交所有权，绝不重复释放。
+	// 失败时释放 ext，故 reconcile 随调用移交所有权，绝不重复释放。
 	ctx := context.Background()
-	for _, ext := range exts {
+	for _, ext := range next.extensions {
 		if ext != nil && installed[ext.Name()] {
 			continue
 		}
@@ -193,13 +198,7 @@ func (a *Agent) apply(exts []extcontract.Extension, policy admission.Policy, sys
 			return err
 		}
 	}
-
-	a.cfg.extensions = exts
-	a.cfg.policy = policy
-	a.cfg.systemPrompt = systemPrompt
-	a.cfg.maxSteps = maxSteps
-	a.cfg.environment = environment
-	a.cfg.inputResolver = resolver
+	a.cfg = next
 	return nil
 }
 

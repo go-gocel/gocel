@@ -63,7 +63,7 @@ loop/        the kernel: react (the loop) · exec (model & tool dispatch) ·
 model/       message vocabulary · transport · openai / anthropic / gemini
 tools/       runtime positions: Callable · Interceptor · Run/Sampler views
 extension/   management: Extension bundles · set · hosts (mcp/wasm/lua/...) ·
-             evolve · dsl
+             dsl
 window/      context-window policy (the default conversation)
 admission/   effect policies          channel/  event + input transport
 session/     durable records          event/    frame & human-input vocabulary

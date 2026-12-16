@@ -113,8 +113,8 @@ type CompileFunc func(ctx context.Context, runCtx tools.Run, code []byte) (Artif
 // Blob 刻意是散文而非机器 schema：五个宿主接受五种形状（wasm 字节、Lua 源码、
 // 启动描述、服务描述、技能根列表），没有单一 schema 能描述全部。它是写给模型读的。
 type HostSpec struct {
-	// Tag is the host's name, the value install_extension's source accepts.
-	// Tag 是宿主名，即 install_extension 的 source 接受的值。
+	// Tag is the host's name, the value a host registry lookup keys on.
+	// Tag 是宿主名，即宿主注册表查找所依据的键。
 	Tag tools.Host
 	// Provided is the host's physical capability (sandbox), the authoritative
 	// source the kernel admits calls against (D6/E5).
