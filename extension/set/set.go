@@ -32,7 +32,10 @@ type Set struct {
 	order  []string
 }
 
-var _ extcontract.CallableSink = (*Set)(nil)
+var (
+	_ extcontract.CallableSink = (*Set)(nil)
+	_ extcontract.InstalledSet = (*Set)(nil)
+)
 
 // entry is one installed extension plus its derived description and the
 // detach closure for the hooks it attached.

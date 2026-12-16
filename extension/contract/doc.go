@@ -11,10 +11,11 @@
 //
 // # 开放的 API
 //
-//	Extension                      扩展接口：Name、Callables、RegisterHooks
+//	Extension                      扩展接口：Name、Callables、Attach、Release
+//	Home / InstalledSet            扩展的家：安装时一次性移交（注册器面 + 成员面）
 //	ExtensionInfo / ExtensionInfoer / Describe   扩展的自述（名字、工具、钩子位置）
 //	ExtensionKind / Position       扩展的种类与工具/钩子的位置
-//	NewExtension(name, callables, registerHooks)   由三样东西构造一个静态扩展
+//	NewExtension(name, callables, attach)   由三样东西构造一个静态扩展
 //	Registrar                      注册拦截器的接口（OnInterceptor）
 //	FrameSource                    Registrar 的可选能力：Events（事件流）与 Seq（水位）
 //	Capture(Registrar) (Registrar, func())   包装一个注册器，收集全部注销函数以便统一释放

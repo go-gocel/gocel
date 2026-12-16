@@ -21,11 +21,11 @@ const (
 	// runtime.Callable。
 	PositionCallable Position = "callable"
 	// PositionInterceptor is the extension-callback facet: the extension
-	// registers interceptors on the session through RegisterHooks. It is the one
-	// callback mechanism; observation goes to the event stream.
+	// registers interceptors on the session through Attach's registrar facet.
+	// It is the one callback mechanism; observation goes to the event stream.
 	//
-	// PositionInterceptor 是扩展回调位置：扩展经 RegisterHooks 向会话注册拦截器。
-	// 它是唯一回调机制；观察走事件流。
+	// PositionInterceptor 是扩展回调位置：扩展经 Attach 的注册器面向会话注册
+	// 拦截器。它是唯一回调机制；观察走事件流。
 	PositionInterceptor Position = "interceptor"
 )
 
