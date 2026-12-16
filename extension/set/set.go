@@ -161,14 +161,17 @@ func (s *Set) Install(ctx context.Context, ext extcontract.Extension) (err error
 	}
 
 	// Commit (infallible). Detach the old hooks before attaching the new ones
-	// so a same-name swap never double-fires; registration cannot fail.
+	// so a same-name swap never double-fires; binding cannot fail. Here the
+	// extension meets its home: the registrar facet for its hooks, the set
+	// itself as the membership facet.
 	//
-	// 提交（不会失败）。先摘除旧钩子再挂新钩子，使同名替换绝不重复触发；注册不会
-	// 失败。
+	// 提交（不会失败）。先摘除旧钩子再绑定新扩展，使同名替换绝不重复触发；
+	// 绑定不会失败。扩展在此见到它的家：挂钩子的注册器面，以及作为成员面
+	// 的集合自身。
 	if old != nil && old.detach != nil {
 		old.detach()
 	}
-	detach := ext.RegisterHooks(s.hooks)
+	detach := ext.Attach(extcontract.Home{Registrar: s.hooks, Set: s})
 
 	info := extcontract.Describe(ext)
 	info.Callables = names

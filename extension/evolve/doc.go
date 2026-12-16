@@ -12,12 +12,15 @@
 //
 // # 开放的 API
 //
-//	New(hosts *host.Registry, set *set.Set) (contract.Extension, error)   演化扩展
-//	ToolNames                                                              它提供的工具名
-//	InstallArgs                                                            安装工具的参数
+//	New(hosts *host.Registry) (contract.Extension, error)   演化扩展
+//	ToolNames                                                它提供的工具名
+//	InstallArgs                                              安装工具的参数
 //
 // # 怎么用
 //
-//	ext, _ := evolve.New(hosts, set)
+//	ext, _ := evolve.New(hosts)
 //	a, _ := agent.New(agent.WithModel(m), agent.WithExtension(ext))
+//
+// 扩展所操作的集合不由调用方传入：它在安装时经 Attach 注入（Home.Set），
+// 因此与其他扩展一样，WithExtension 是唯一装配路径。
 package evolve

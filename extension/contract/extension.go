@@ -1,6 +1,8 @@
 package contract
 
 import (
+	"context"
+
 	"github.com/go-gocel/gocel/tools"
 )
 
@@ -103,21 +105,60 @@ type Extension interface {
 	// Callables 返回可调用位置，可为空。
 	Callables() []tools.Callable
 
-	// RegisterHooks registers the extension's interceptor(s) on rt and
-	// returns a closure that detaches them, or nil when it registers none.
-	// The extension owns the registration; the session owns the detach
-	// lifetime. Observation is not registered here — lifecycle frames travel
-	// on the event stream.
+	// Attach binds the extension to its home at install time and returns the
+	// closure that detaches whatever it bound, or nil when it binds nothing.
+	// Home is handed over exactly here, never earlier: an extension learns
+	// which set it lives in at install, not at assembly. The extension owns
+	// what it binds; the session owns the detach lifetime. Observation is
+	// not bound here — lifecycle frames travel on the event stream.
 	//
-	// RegisterHooks 把扩展的拦截器注册到 rt，返回摘除它们的闭包；未注册任何
-	// 拦截器时返回 nil。注册归扩展，摘除生命周期归安装方。观察不在
-	// 此注册——生命周期帧走事件流。
-	RegisterHooks(rt Registrar) func()
+	// Attach 在安装时把扩展绑定到它的家，返回摘除所绑一切的闭包；未绑定任
+	// 何东西时返回 nil。家恰好在此、且仅在此移交：扩展在安装时而非装配时
+	// 才知道自己栖身于哪个集合。绑定归扩展，摘除生命周期归安装方。观察不
+	// 在此绑定——生命周期帧走事件流。
+	Attach(h Home) (detach func())
 
 	// Release frees the extension's resources (child process / wasm runtime /
 	// connection). It is irreversible.
 	// Release 释放扩展资源（子进程 / wasm 运行时 / 连接）。不可逆。
 	Release() error
+}
+
+// Home is the extension's runtime home, handed over once at install time.
+// It carries the two facets an extension may legitimately need from the set
+// it lives in — the registrar for its hooks, and the membership facet for
+// self-management (self-evolution) and catalog refresh (hot-swap). Nothing
+// about the home is asked for at assembly time; WithExtension stays the
+// single assembly path.
+//
+// Home 是扩展的运行时的家，在安装时一次性移交。它携带扩展对其栖身集合可
+// 合理需要的两个面——挂钩子的注册器面，与用于自我管理（自进化）和目录刷新
+// （热替换）的成员面。家的任何部分都不在装配时索要；WithExtension 保持唯一
+// 装配路径。
+type Home struct {
+	// Registrar is the hooks facet: where interceptors are registered.
+	// Registrar 是钩子面：拦截器注册之处。
+	Registrar Registrar
+
+	// Set is the membership facet: the installed set the extension lives in.
+	// Set 是成员面：扩展所栖身的已装集合。
+	Set InstalledSet
+}
+
+// InstalledSet is the membership facet of an extension's home: what a
+// self-managing extension may do with the set it lives in — install and
+// uninstall siblings (self-evolution), list membership, and hot-swap its own
+// callable catalog (Reload). It embeds CallableSink so the reload mechanism
+// keeps its narrow port.
+//
+// InstalledSet 是扩展之家的成员面：自我管理型扩展对其栖身集合可做的事——
+// 装卸同级（自进化）、列举成员、热替换自身可调用目录（Reload）。内嵌
+// CallableSink 使 Reload 机制保持其窄端口。
+type InstalledSet interface {
+	CallableSink
+	Install(ctx context.Context, ext Extension) error
+	Uninstall(ctx context.Context, name string) error
+	List() []ExtensionInfo
 }
 
 // Describe returns the authoritative ExtensionInfo for ext: the extension's
@@ -182,20 +223,20 @@ func deriveInfo(name string, callables []tools.Callable, hasInterceptor bool) Ex
 // staticExtension 是从既有值（名字、一组可调用工具、一个钩子注册函数）构建的
 // 默认内存扩展。它是原生扩展原语。
 type staticExtension struct {
-	name          string
-	callables     []tools.Callable
-	registerHooks func(Registrar) func()
+	name      string
+	callables []tools.Callable
+	attach    func(Home) func()
 }
 
-// NewExtension builds a minimal native Extension from a name, callables and a
-// hook registrar. The name must be non-empty; registerHooks may be nil for a
+// NewExtension builds a minimal native Extension from a name, callables and
+// an attach function. The name must be non-empty; attach may be nil for a
 // callable-only (or degenerate) extension, and must return the closure that
-// detaches whatever it registered.
+// detaches whatever it bound.
 //
-// NewExtension 从名字、可调用与钩子注册器构建最小原生扩展。名字必须非空；
-// registerHooks 可为 nil（仅可调用或退化扩展），且须返回摘除其所注册钩子的闭包。
-func NewExtension(name string, callables []tools.Callable, registerHooks func(Registrar) func()) Extension {
-	return &staticExtension{name: name, callables: callables, registerHooks: registerHooks}
+// NewExtension 从名字、可调用与绑定函数构建最小原生扩展。名字必须非空；
+// attach 可为 nil（仅可调用或退化扩展），且须返回摘除其所绑之物的闭包。
+func NewExtension(name string, callables []tools.Callable, attach func(Home) func()) Extension {
+	return &staticExtension{name: name, callables: callables, attach: attach}
 }
 
 func (e *staticExtension) Name() string { return e.name }
@@ -206,15 +247,15 @@ func (e *staticExtension) Release() error {
 	return nil
 }
 
-// RegisterHooks delegates to the extension's registrar, or returns nil when
-// it registers none.
+// Attach delegates to the extension's attach function, or returns nil when
+// it binds nothing.
 //
-// RegisterHooks 委托给扩展的注册器；未注册任何钩子时返回 nil。
-func (e *staticExtension) RegisterHooks(rt Registrar) func() {
-	if e.registerHooks == nil {
+// Attach 委托给扩展的绑定函数；未绑定任何东西时返回 nil。
+func (e *staticExtension) Attach(h Home) func() {
+	if e.attach == nil {
 		return nil
 	}
-	return e.registerHooks(rt)
+	return e.attach(h)
 }
 
 // Info implements ExtensionInfoer with a native description derived from the
@@ -222,7 +263,7 @@ func (e *staticExtension) RegisterHooks(rt Registrar) func() {
 //
 // Info 以原生描述实现 ExtensionInfoer，由所持可调用与是否注册钩子推导。
 func (e *staticExtension) Info() ExtensionInfo {
-	return deriveInfo(e.name, e.callables, e.registerHooks != nil)
+	return deriveInfo(e.name, e.callables, e.attach != nil)
 }
 
 var (

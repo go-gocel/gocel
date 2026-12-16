@@ -36,9 +36,9 @@ type setExtension struct {
 
 func (e *setExtension) Name() string                { return e.name }
 func (e *setExtension) Callables() []tools.Callable { return e.tools }
-func (e *setExtension) RegisterHooks(rt extcontract.Registrar) func() {
+func (e *setExtension) Attach(h extcontract.Home) func() {
 	if e.onRegister != nil {
-		return e.onRegister(rt)
+		return e.onRegister(h.Registrar)
 	}
 	return func() { e.detached = true }
 }

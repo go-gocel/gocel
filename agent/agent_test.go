@@ -102,7 +102,7 @@ type releaseRecordingExtension struct {
 
 func (e *releaseRecordingExtension) Name() string                { return e.name }
 func (e *releaseRecordingExtension) Callables() []tools.Callable { return e.tools }
-func (e *releaseRecordingExtension) RegisterHooks(extcontract.Registrar) func() {
+func (e *releaseRecordingExtension) Attach(extcontract.Home) (detach func()) {
 	return nil
 }
 func (e *releaseRecordingExtension) Release() error {

@@ -21,7 +21,7 @@ func (t stubTool) Run(context.Context, tools.Run, string) (string, error) {
 }
 
 // stubHooks registers one interceptor; it only makes the interceptor position present.
-func stubHooks(r Registrar) func() { return r.OnInterceptor(nil) }
+func stubHooks(h Home) func() { return h.Registrar.OnInterceptor(nil) }
 
 func TestNewExtensionDescribesPositions(t *testing.T) {
 	e := NewExtension("read",
@@ -67,10 +67,10 @@ func TestNewExtensionExternalSource(t *testing.T) {
 	}
 }
 
-func TestRegisterHooksDetaches(t *testing.T) {
+func TestAttachBindsHooks(t *testing.T) {
 	hooks := &countRegistrar{}
 	e := NewExtension("x", nil, stubHooks)
-	e.RegisterHooks(hooks)
+	e.Attach(Home{Registrar: hooks})
 	if hooks.calls != 1 {
 		t.Fatalf("hook registrations = %d, want 1", hooks.calls)
 	}

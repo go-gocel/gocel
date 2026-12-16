@@ -14,13 +14,14 @@ import (
 // CompileExtension names and folds a host artifact into a extcontract.Extension.
 // Anonymous single-tool hosts take the qualified extension name; host-named
 // tools become QualifyTool(name, tool). A interceptor position folds into the
-// extension's RegisterHooks. sink, when non-nil, receives post-install
-// catalog refreshes.
+// extension's Attach. A Reload position is not started here — it starts when
+// the extension meets its home at Attach, with the home's set as the sink.
 //
 // CompileExtension 命名并把宿主 artifact 折叠为 extcontract.Extension。匿名单工具
 // 宿主取限定扩展名；宿主命名工具变为 QualifyTool(name, tool)。模块位置折入扩展的
-// RegisterHooks。sink 非 nil 时接收安装后的目录刷新。
-func CompileExtension(ctx context.Context, name string, art host.Artifact, fallback abi.ExtCallable, sink extcontract.CallableSink) (extcontract.Extension, error) {
+// Attach。Reload 位置不在此启动——扩展在 Attach 见到家时才启动，以家的集合为
+// 刷新落点。
+func CompileExtension(ctx context.Context, name string, art host.Artifact, fallback abi.ExtCallable) (extcontract.Extension, error) {
 	if name == "" {
 		CloseArtifact(art)
 		return nil, fmt.Errorf("lifecycle: extension name must not be empty")
@@ -41,26 +42,25 @@ func CompileExtension(ctx context.Context, name string, art host.Artifact, fallb
 	}
 
 	ext := &compiledExtension{
-		name:   key,
-		sink:   sink,
-		module: art.Interceptors,
+		name:      key,
+		module:    art.Interceptors,
+		reloadSrc: art.Reload,
+		fallback:  fallback,
 	}
 	for _, s := range specs {
 		ext.tools = append(ext.tools, abi.AdaptCallable(s.ext, s.inv))
 		ext.callableNames = append(ext.callableNames, s.ext.Name)
 		ext.invokers = append(ext.invokers, s.inv)
 	}
-	if art.Reload != nil && sink != nil {
-		ext.startReload(art.Reload, fallback)
-	}
 	return ext, nil
 }
 
 // compiledExtension implements extcontract.Extension.
 type compiledExtension struct {
-	name   string
-	module abi.ExtHooks
-	sink   extcontract.CallableSink
+	name      string
+	module    abi.ExtHooks
+	reloadSrc func(context.Context, func(host.Artifact))
+	fallback  abi.ExtCallable
 
 	toolsMu       sync.Mutex
 	tools         []tools.Callable
@@ -87,15 +87,22 @@ func (e *compiledExtension) Callables() []tools.Callable {
 	return append([]tools.Callable(nil), e.tools...)
 }
 
-// RegisterHooks registers the interceptor position (if any) and returns the
-// closure that detaches it.
+// Attach binds the extension to its home: it registers the interceptor
+// position (if any) on the registrar facet, and starts the catalog watcher
+// (if any) with the home's set as the hot-swap sink. It returns the closure
+// detaching the interceptor registration; the watcher stops at Release.
 //
-// RegisterHooks 注册模块位置（若有），并返回摘除它的闭包。
-func (e *compiledExtension) RegisterHooks(rt extcontract.Registrar) func() {
+// Attach 把扩展绑定到它的家：模块位置（若有）注册到注册器面，目录观察者
+// （若有）以家的集合为热替换落点启动。返回摘除模块注册的闭包；观察者在
+// Release 时停止。
+func (e *compiledExtension) Attach(h extcontract.Home) func() {
+	if e.reloadSrc != nil {
+		e.startReload(e.reloadSrc, h.Set)
+	}
 	if e.module == nil {
 		return nil
 	}
-	return abi.AdaptHooks(e.module).RegisterHooks(rt)
+	return abi.AdaptHooks(e.module).RegisterHooks(h.Registrar)
 }
 
 // Info implements extcontract.ExtensionInfoer for a host-compiled extension:
@@ -161,8 +168,11 @@ func (e *compiledExtension) swapTools(tools []tools.Callable, names []string, in
 }
 
 // startReload subscribes to the host's post-install catalog changes and
-// hot-swaps the tool set through the sink.
-func (e *compiledExtension) startReload(src func(context.Context, func(host.Artifact)), fallback abi.ExtCallable) {
+// hot-swaps the tool set through the home's sink.
+//
+// startReload 订阅宿主安装后的目录变化，并经家的落点热替换工具集。
+func (e *compiledExtension) startReload(src func(context.Context, func(host.Artifact)), sink extcontract.CallableSink) {
+	fallback := e.fallback
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	e.reloadMu.Lock()
@@ -190,7 +200,7 @@ func (e *compiledExtension) startReload(src func(context.Context, func(host.Arti
 				names = append(names, s.ext.Name)
 				invokers = append(invokers, s.inv)
 			}
-			if err := e.sink.ReplaceExtensionCallables(ctx, e.name, tools); err != nil {
+			if err := sink.ReplaceExtensionCallables(ctx, e.name, tools); err != nil {
 				for _, inv := range invokers {
 					abi.CloseInvoker(inv)
 				}

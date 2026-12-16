@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/go-gocel/gocel/extension/abi"
+	extcontract "github.com/go-gocel/gocel/extension/contract"
 	"github.com/go-gocel/gocel/extension/host"
 )
 
@@ -57,6 +58,10 @@ func (s *fakeSink) ReplaceExtensionCallables(_ context.Context, _ string, callab
 	s.callables = append([]tools.Callable(nil), callables...)
 	return nil
 }
+func (s *fakeSink) Install(context.Context, extcontract.Extension) error { return nil }
+func (s *fakeSink) Uninstall(context.Context, string) error             { return nil }
+func (s *fakeSink) List() []extcontract.ExtensionInfo                   { return nil }
+
 func (s *fakeSink) installed() []tools.Callable {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -97,7 +102,7 @@ func TestCompileAnonymousSingleToolUsesFallback(t *testing.T) {
 		Description: "fallback desc",
 		Source:      "wasm",
 		Effects:     []admission.Effect{admission.EffectRead},
-	}, nil)
+	})
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
 	}
@@ -121,7 +126,7 @@ func TestCompileNamedToolsAreQualified(t *testing.T) {
 		{Ext: abi.ExtCallable{Name: "echo"}, Inv: &fakeInvoker{}},
 		{Ext: abi.ExtCallable{Name: "add"}, Inv: &fakeInvoker{}},
 	}}
-	ext, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{}, nil)
+	ext, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{})
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
 	}
@@ -139,40 +144,40 @@ func TestCompileRejectsDuplicateToolNames(t *testing.T) {
 		{Ext: abi.ExtCallable{Name: "dup"}, Inv: &fakeInvoker{}},
 		{Ext: abi.ExtCallable{Name: "dup"}, Inv: &fakeInvoker{}},
 	}}
-	if _, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{}, nil); err == nil {
+	if _, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{}); err == nil {
 		t.Fatal("expected duplicate-name rejection")
 	}
 }
 
 func TestCompileRejectsEmptyName(t *testing.T) {
-	if _, err := CompileExtension(context.Background(), "", host.Artifact{}, abi.ExtCallable{}, nil); err == nil {
+	if _, err := CompileExtension(context.Background(), "", host.Artifact{}, abi.ExtCallable{}); err == nil {
 		t.Fatal("expected empty-name rejection")
 	}
 }
 
 func TestCompileRejectsNoPosition(t *testing.T) {
-	if _, err := CompileExtension(context.Background(), "demo", host.Artifact{}, abi.ExtCallable{}, nil); err == nil {
+	if _, err := CompileExtension(context.Background(), "demo", host.Artifact{}, abi.ExtCallable{}); err == nil {
 		t.Fatal("expected no-position rejection")
 	}
 }
 
 func TestCompileRejectsPanickingAnonymousInvoker(t *testing.T) {
 	art := host.Artifact{Callables: []host.CallableSpec{{Ext: abi.ExtCallable{}, Inv: panicInvoker{}}}}
-	if _, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{}, nil); err == nil || !strings.Contains(err.Error(), "panicked") {
+	if _, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{}); err == nil || !strings.Contains(err.Error(), "panicked") {
 		t.Fatalf("err = %v, want probe panic rejection", err)
 	}
 }
 
 func TestCompileToleratesBusinessErrorProbe(t *testing.T) {
 	art := host.Artifact{Callables: []host.CallableSpec{{Ext: abi.ExtCallable{}, Inv: bizErrInvoker{}}}}
-	if _, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{}, nil); err != nil {
+	if _, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{}); err != nil {
 		t.Fatalf("business error must be tolerated, got %v", err)
 	}
 }
 
 func TestCompileDoesNotProbeNamedTools(t *testing.T) {
 	art := host.Artifact{Callables: []host.CallableSpec{{Ext: abi.ExtCallable{Name: "danger"}, Inv: panicInvoker{}}}}
-	ext, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{}, nil)
+	ext, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{})
 	if err != nil {
 		t.Fatalf("named tools must not be probed, got %v", err)
 	}
@@ -188,11 +193,11 @@ func TestReleaseClosesInvokersAndModule(t *testing.T) {
 		Callables:    []host.CallableSpec{{Ext: abi.ExtCallable{}, Inv: inv}},
 		Interceptors: mod,
 	}
-	ext, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{}, nil)
+	ext, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{})
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
 	}
-	detach := ext.RegisterHooks(hooks.NewHooks(nil))
+	detach := ext.Attach(extcontract.Home{Registrar: hooks.NewHooks(nil)})
 	if detach == nil {
 		t.Fatal("interceptor position must register a detach closure")
 	}
@@ -224,10 +229,11 @@ func TestReloadHotSwapsThroughSink(t *testing.T) {
 		Callables: []host.CallableSpec{{Ext: abi.ExtCallable{}, Inv: &fakeInvoker{}}},
 		Reload:    reload,
 	}
-	ext, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{}, sink)
+	ext, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{})
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
 	}
+	ext.Attach(extcontract.Home{Set: sink})
 	select {
 	case <-reloaded:
 	case <-time.After(2 * time.Second):
@@ -261,10 +267,11 @@ func TestReloadStopsOnRelease(t *testing.T) {
 		Callables: []host.CallableSpec{{Ext: abi.ExtCallable{}, Inv: &fakeInvoker{}}},
 		Reload:    reload,
 	}
-	ext, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{}, sink)
+	ext, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{})
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
 	}
+	ext.Attach(extcontract.Home{Set: sink})
 	if err := ext.Release(); err != nil {
 		t.Fatalf("Release: %v", err)
 	}
@@ -287,10 +294,11 @@ func TestReloadClosesReplacedInvokers(t *testing.T) {
 		Callables: []host.CallableSpec{{Ext: abi.ExtCallable{}, Inv: old}},
 		Reload:    reload,
 	}
-	ext, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{}, sink)
+	ext, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{})
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
 	}
+	ext.Attach(extcontract.Home{Set: sink})
 	defer ext.Release()
 
 	deadline := time.Now().Add(2 * time.Second)

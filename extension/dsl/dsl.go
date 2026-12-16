@@ -32,10 +32,10 @@ func Ext(name string, opts ...ExtOption) extcontract.Extension {
 	for _, o := range opts {
 		o(cfg)
 	}
-	return extcontract.NewExtension(name, cfg.callables, func(rt extcontract.Registrar) func() {
+	return extcontract.NewExtension(name, cfg.callables, func(h extcontract.Home) func() {
 		var detach []func()
-		for _, h := range cfg.hooks {
-			if d := h(rt); d != nil {
+		for _, hook := range cfg.hooks {
+			if d := hook(h.Registrar); d != nil {
 				detach = append(detach, d)
 			}
 		}

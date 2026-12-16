@@ -241,11 +241,7 @@ func TestListIncludesModulePosition(t *testing.T) {
 }
 
 func TestNewBuildsTheThreeTools(t *testing.T) {
-	set, err := extset.NewSet(registry.NewRegistry(nil), hooks.NewHooks(nil))
-	if err != nil {
-		t.Fatalf("NewSet: %v", err)
-	}
-	e, err := New(newHosts(false), set)
+	e, err := New(newHosts(false))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -264,15 +260,8 @@ func TestNewBuildsTheThreeTools(t *testing.T) {
 }
 
 func TestNewRejectsMissingCollaborators(t *testing.T) {
-	set, err := extset.NewSet(registry.NewRegistry(nil), hooks.NewHooks(nil))
-	if err != nil {
-		t.Fatalf("NewSet: %v", err)
-	}
-	if _, err := New(nil, set); err == nil {
+	if _, err := New(nil); err == nil {
 		t.Fatal("New must reject a nil host registry")
-	}
-	if _, err := New(newHosts(false), nil); err == nil {
-		t.Fatal("New must reject a nil extension set")
 	}
 }
 
@@ -283,11 +272,7 @@ func TestNewRejectsMissingCollaborators(t *testing.T) {
 // TestEvolveToolsDeclareEvolveEffect 钉住契约：改变能力的工具声明 EffectEvolve
 // （自成一类），而非借用 exec；只读列举仍是 read。
 func TestEvolveToolsDeclareEvolveEffect(t *testing.T) {
-	set, err := extset.NewSet(registry.NewRegistry(nil), hooks.NewHooks(nil))
-	if err != nil {
-		t.Fatalf("NewSet: %v", err)
-	}
-	e, err := New(newHosts(false), set)
+	e, err := New(newHosts(false))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -415,6 +400,55 @@ func TestInstallConfigAndCodeBase64AreEquivalent(t *testing.T) {
 	}
 }
 
+
+// TestInstallInjectsHome pins the install-time seam end to end: the evolve
+// extension is assembled with only a host registry, installed through
+// set.Install like every other extension, and only then do its tools act —
+// on the very set it was installed into. Before installation they fail
+// closed, because there is no home to act on.
+//
+// TestInstallInjectsHome 端到端钉住安装时注入缝：evolve 扩展只携宿主注册表
+// 装配，与其他扩展一样经 set.Install 安装，此后其工具才行动——且作用于它
+// 被装入的那个集合。安装前工具 fail-closed，因为尚无家可供其作用。
+func TestInstallInjectsHome(t *testing.T) {
+	set, err := extset.NewSet(registry.NewRegistry(nil), hooks.NewHooks(nil))
+	if err != nil {
+		t.Fatalf("NewSet: %v", err)
+	}
+	t.Cleanup(func() { _ = set.Release() })
+	e, err := New(newHosts(false))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	var install, list tools.Callable
+	for _, c := range e.Callables() {
+		switch c.Name() {
+		case ToolInstall:
+			install = c
+		case ToolList:
+			list = c
+		}
+	}
+	if _, err := list.Run(context.Background(), nil, "{}"); err == nil {
+		t.Fatal("list before installation must fail closed")
+	}
+	if err := set.Install(context.Background(), e); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	args := `{"name":"echo","source":"fake","code_base64":"` + codeBlob("hello") + `"}`
+	if _, err := install.Run(context.Background(), nil, args); err != nil {
+		t.Fatalf("install_extension: %v", err)
+	}
+	c := installed(set, "echo")
+	if c == nil {
+		t.Fatal("self-installed extension is not in the home set")
+	}
+	res, err := c.Run(context.Background(), nil, "{}")
+	if err != nil || res != "hello" {
+		t.Fatalf("Run = (%q,%v), want (hello,nil)", res, err)
+	}
+}
+
 // TestInstallDescriptionDoesNotClaimExclusiveConfig pins that the tool
 // description, which is what the model reads before calling, does not present
 // config as the only route for config-driven hosts. A model that believes this
@@ -425,11 +459,7 @@ func TestInstallConfigAndCodeBase64AreEquivalent(t *testing.T) {
 // 文字）不把 config 说成配置驱动宿主的唯一途径。相信这一点的模型要么拒绝一个本来可
 // 用的调用，要么为了满足实现里并不存在的规则而扭曲自己的参数。
 func TestInstallDescriptionDoesNotClaimExclusiveConfig(t *testing.T) {
-	set, err := extset.NewSet(registry.NewRegistry(nil), hooks.NewHooks(nil))
-	if err != nil {
-		t.Fatalf("NewSet: %v", err)
-	}
-	e, err := New(newHosts(false), set)
+	e, err := New(newHosts(false))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -508,11 +538,7 @@ func TestInstallSchemaDescribesEveryRegisteredHost(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	set, err := extset.NewSet(registry.NewRegistry(nil), hooks.NewHooks(nil))
-	if err != nil {
-		t.Fatalf("NewSet: %v", err)
-	}
-	extn, err := New(hosts, set)
+	extn, err := New(hosts)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -558,11 +584,7 @@ func TestExportedNamesMatchExposedTools(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	set, err := extset.NewSet(registry.NewRegistry(nil), hooks.NewHooks(nil))
-	if err != nil {
-		t.Fatalf("NewSet: %v", err)
-	}
-	extn, err := New(hosts, set)
+	extn, err := New(hosts)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

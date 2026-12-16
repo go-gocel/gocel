@@ -13,7 +13,6 @@ import (
 	"github.com/go-gocel/gocel/extension/abi"
 	"github.com/go-gocel/gocel/extension/host"
 	"github.com/go-gocel/gocel/extension/lifecycle"
-	"github.com/go-gocel/gocel/extension/set"
 	"github.com/go-gocel/gocel/tools/callable"
 	"github.com/go-gocel/gocel/tools/utils"
 )
@@ -49,21 +48,22 @@ func ToolNames() []string {
 	return []string{ToolInstall, ToolRemove, ToolList}
 }
 
-// New returns the self-evolution extension over the given host registry and
-// installed-extension set. The two tools it exposes are ordinary callables:
-// an agent installs, removes and lists extensions through the same mechanism
-// it uses to read a file or run a command.
+// New returns the self-evolution extension over the given host registry.
+// The set it acts on arrives at install time through Attach — the extension
+// learns its home when it is installed, not when it is assembled, so
+// WithExtension stays the single assembly path. The three tools it exposes
+// are ordinary callables: an agent installs, removes and lists extensions
+// through the same mechanism it uses to read a file or run a command.
 //
-// New 在给定宿主注册表与已装扩展集合之上返回自进化扩展。它暴露的两个工具都是
-// 普通可调用：agent 通过与读文件、跑命令同一套机制来安装、移除与列举扩展。
-func New(hosts *host.Registry, set *set.Set) (extcontract.Extension, error) {
+// New 在给定宿主注册表之上返回自进化扩展。它操作的集合在安装时经 Attach 到
+// 达——扩展在安装时而非装配时认识它的家，故 WithExtension 保持唯一装配路径。
+// 它暴露的三个工具都是普通可调用：agent 通过与读文件、跑命令同一套机制来
+// 安装、移除与列举扩展。
+func New(hosts *host.Registry) (extcontract.Extension, error) {
 	if hosts == nil {
 		return nil, fmt.Errorf("evolve: nil host registry")
 	}
-	if set == nil {
-		return nil, fmt.Errorf("evolve: nil extension set")
-	}
-	p := &provider{hosts: hosts, set: set}
+	p := &provider{hosts: hosts}
 	return extcontract.NewExtension(ExtensionName, []tools.Callable{
 		callable.MustNew(ToolInstall, p.install,
 			callable.WithDescription(installDescription(hosts)),
@@ -80,14 +80,33 @@ func New(hosts *host.Registry, set *set.Set) (extcontract.Extension, error) {
 			callable.WithEffects(admission.EffectRead),
 			callable.WithSource(tools.HostGo),
 		),
-	}, nil), nil
+	}, func(h extcontract.Home) func() {
+		p.set = h.Set
+		return nil
+	}), nil
 }
 
-// provider carries the two collaborators the tools act through.
-// provider 承载工具所操作的两个协作者。
+// provider carries the two collaborators the tools act through. set arrives
+// at install time (Attach) before any tool call can run, and never changes
+// afterwards.
+//
+// provider 承载工具所操作的两个协作者。set 在安装时（Attach）到达，早于任
+// 何工具调用，且此后不再变化。
 type provider struct {
 	hosts *host.Registry
-	set   *set.Set
+	set   extcontract.InstalledSet
+}
+
+// home returns the installed set, or fails closed when the extension was
+// never installed (its tools must not act on a home it does not have).
+//
+// home 返回已装集合；扩展从未被安装时 fail-closed（其工具不得作用于一个
+// 不存在的家）。
+func (p *provider) home() (extcontract.InstalledSet, error) {
+	if p.set == nil {
+		return nil, fmt.Errorf("evolve: extension is not installed into a set")
+	}
+	return p.set, nil
 }
 
 // installDescription states the install mechanism once, then appends every
@@ -145,6 +164,10 @@ type InstallArgs struct {
 }
 
 func (p *provider) install(ctx context.Context, env tools.Run, args InstallArgs) (string, error) {
+	home, err := p.home()
+	if err != nil {
+		return "", err
+	}
 	if args.Name == "" {
 		return "", fmt.Errorf("evolve: name is required")
 	}
@@ -196,11 +219,11 @@ func (p *provider) install(ctx context.Context, env tools.Run, args InstallArgs)
 		Effects:     effects,
 		Source:      source,
 	}
-	compiled, err := lifecycle.CompileExtension(ctx, args.Name, art, meta, p.set)
+	compiled, err := lifecycle.CompileExtension(ctx, args.Name, art, meta)
 	if err != nil {
 		return "", fmt.Errorf("evolve: install: %w", err)
 	}
-	if err := p.set.Install(ctx, compiled); err != nil {
+	if err := home.Install(ctx, compiled); err != nil {
 		// Install consumes the extension: on failure it has already released
 		// it, so the caller must not release it again.
 		//
@@ -296,11 +319,15 @@ type removeArgs struct {
 }
 
 func (p *provider) remove(ctx context.Context, _ tools.Run, args removeArgs) (string, error) {
+	home, err := p.home()
+	if err != nil {
+		return "", err
+	}
 	if args.Name == "" {
 		return "", fmt.Errorf("evolve: name is required")
 	}
 	key := lifecycle.QualifyName(args.Name)
-	if err := p.set.Uninstall(ctx, key); err != nil {
+	if err := home.Uninstall(ctx, key); err != nil {
 		return "", fmt.Errorf("evolve: remove: %w", err)
 	}
 	return utils.FormatResult(
@@ -310,7 +337,11 @@ func (p *provider) remove(ctx context.Context, _ tools.Run, args removeArgs) (st
 }
 
 func (p *provider) list(_ context.Context, _ tools.Run, _ struct{}) (string, error) {
-	infos := p.set.List()
+	home, err := p.home()
+	if err != nil {
+		return "", err
+	}
+	infos := home.List()
 	names := make([]string, 0, len(infos))
 	detail := make([]map[string]any, 0, len(infos))
 	for _, info := range infos {
