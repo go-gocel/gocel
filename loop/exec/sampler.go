@@ -2,7 +2,6 @@ package exec
 
 import (
 	"context"
-	extcontract "github.com/go-gocel/gocel/extension/contract"
 	"github.com/go-gocel/gocel/loop/hooks"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
@@ -27,14 +26,12 @@ type sampler struct {
 var _ tools.Sampler = (*sampler)(nil)
 
 // NewSampler builds the tools.Sampler over the agent's model and hook collection.
+// The collection is taken by its own type so a registrar that cannot supply the
+// interceptor chain cannot be handed in.
 //
-// NewSampler 在 agent 的模型与钩子集合之上构建 tools.Sampler。外来注册器在此
-// 显式失败——这是 Registrar 收窄的唯一一处，与 WithHooks 同规。
-func NewSampler(model model.ChatModel, r extcontract.Registrar) tools.Sampler {
-	h, ok := r.(hooks.HookRegistry)
-	if !ok {
-		panic("exec: NewSampler: registrar must be the collection returned by hooks.NewHooks")
-	}
+// NewSampler 在 agent 的模型与钩子集合之上构建 tools.Sampler。集合以其自身类型接收，
+// 故无法提供拦截器链的 registrar 无法被传入。
+func NewSampler(model model.ChatModel, h hooks.HookRegistry) tools.Sampler {
 	return &sampler{model: model, hooks: h}
 }
 

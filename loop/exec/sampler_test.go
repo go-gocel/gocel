@@ -3,6 +3,7 @@ package exec
 import (
 	"context"
 	"github.com/go-gocel/gocel/loop/hooks"
+	"github.com/go-gocel/gocel/loop/registry"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
 	"testing"
@@ -32,4 +33,24 @@ func TestSamplerName(t *testing.T) {
 	if got := s.Name(); got != "" {
 		t.Fatalf("Name() on a model without NamedModel = %q, want \"\"", got)
 	}
+}
+
+// TestWiringTakesTheHookCollectionTyped pins that the executor and the sampler
+// take the hook collection by its own type, not as the wider Registrar the
+// modules see. A registrar that is not a hooks collection therefore cannot
+// reach the interceptor chain at all — the compiler refuses it, which is the
+// loud failure the old runtime type assertion used to provide.
+//
+// TestWiringTakesTheHookCollectionTyped 固定：executor 与 sampler 以钩子集合自身的类型
+// 接收它，而非模块看到的更宽的 Registrar。不是钩子集合的 registrar 根本到不了
+// 拦截器链——编译器拒绝之，这正是旧的运行时类型断言所提供的显式失败。
+func TestWiringTakesTheHookCollectionTyped(t *testing.T) {
+	h := hooks.NewHooks(nil)
+	reg := registry.NewRegistry(nil)
+
+	rt := NewExecutor(&namelessModel{}, reg, WithHooks(h))
+	if rt.hooks != h {
+		t.Fatal("WithHooks did not install the collection it was given")
+	}
+	_ = NewSampler(&namelessModel{}, h)
 }

@@ -2,7 +2,6 @@ package exec
 
 import (
 	"context"
-	extcontract "github.com/go-gocel/gocel/extension/contract"
 	"github.com/go-gocel/gocel/loop/hooks"
 	"github.com/go-gocel/gocel/loop/ports"
 	"github.com/go-gocel/gocel/loop/state"
@@ -47,22 +46,16 @@ func NewExecutor(m model.ChatModel, tools tools.Registry, opts ...ExecutorOption
 // ExecutorOption 在构造期间配置 Executor。
 type ExecutorOption func(*Executor)
 
-// WithHooks attaches the session's hook collection. It takes the Registrar
-// modules see and narrows it here — the one place — so a foreign registrar
-// fails loudly instead of silently dropping every registered interceptor.
+// WithHooks attaches the session's hook collection. It takes the collection
+// by its own type rather than as the Registrar modules see: a registrar that
+// cannot supply the ordered interceptor snapshot the Executor reads cannot
+// reach the chain at all, which the compiler enforces.
 //
-// WithHooks 附加会话的钩子集合。它接收模块看到的 Registrar 并在此收窄——仅此一处
-// ——使外来注册器显式失败，而不是无声丢弃全部已注册拦截器。
-func WithHooks(r extcontract.Registrar) ExecutorOption {
-	h, ok := r.(hooks.HookRegistry)
-	if !ok && r != nil {
-		panic("exec: WithHooks: registrar must be the collection returned by hooks.NewHooks")
-	}
-	return func(rt *Executor) {
-		if h != nil {
-			rt.hooks = h
-		}
-	}
+// WithHooks 附加会话的钩子集合。它以集合自身的类型而非模块看到的 Registrar 接收：
+// 无法提供 Executor 所读有序拦截器快照的 registrar 根本到不了拦截器链，这由编译器
+// 保证。
+func WithHooks(h hooks.HookRegistry) ExecutorOption {
+	return func(rt *Executor) { rt.hooks = h }
 }
 
 // WithAgentName sets the agent name used to stamp hook correlation.
@@ -76,11 +69,7 @@ func WithAgentName(name string) ExecutorOption {
 //
 // WithStateManager 附加共享 state.StateManager 以替代默认内存实现。
 func WithStateManager(sm state.StateManager) ExecutorOption {
-	return func(rt *Executor) {
-		if sm != nil {
-			rt.state = sm
-		}
-	}
+	return func(rt *Executor) { rt.state = sm }
 }
 
 // State returns the shared state manager of this contract.
