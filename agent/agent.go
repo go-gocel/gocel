@@ -168,9 +168,15 @@ func (a *Agent) apply(exts []extcontract.Extension, policy admission.Policy, sys
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
-	installed := make(map[extcontract.Extension]bool, len(a.cfg.extensions))
+	// Extension identity is the name, as the set itself keys on it: an
+	// extension whose name is already installed is left alone (re-applying
+	// the same WithExtension is a no-op), and a same-name replacement is a
+	// swap the set performs atomically.
+	installed := make(map[string]bool, len(a.cfg.extensions))
 	for _, e := range a.cfg.extensions {
-		installed[e] = true
+		if e != nil {
+			installed[e.Name()] = true
+		}
 	}
 	// Install owns admission: it rejects a callable name another installed
 	// extension owns (cross-extension takeover) and releases ext on failure,
@@ -180,7 +186,7 @@ func (a *Agent) apply(exts []extcontract.Extension, policy admission.Policy, sys
 	// 失败时释放 ext，故 apply 随调用移交所有权，绝不重复释放。
 	ctx := context.Background()
 	for _, ext := range exts {
-		if installed[ext] {
+		if ext != nil && installed[ext.Name()] {
 			continue
 		}
 		if err := a.exts.Install(ctx, ext); err != nil {
