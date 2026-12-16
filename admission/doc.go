@@ -34,7 +34,7 @@
 //
 // 二、副作用
 //
-//	Effect           工具调用的副作用类别：Read / Write / Exec / Network / UserData / Evolve
+//	Effect           工具调用的副作用类别：Read / Write / Exec / Network / UserData
 //	EffectSet        Effect 的集合（位集），是"哪些副作用"的唯一表示
 //	  NewEffectSet   由若干 Effect 构造集合
 //	  AllEffects     全部副作用

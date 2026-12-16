@@ -20,7 +20,7 @@ type extConfig struct {
 
 // Ext creates an Extension — the single constructor for every agent
 // capability. Callables (tools) and hooks (interceptors) go through the
-// same slot, exactly as the framework's own evolve extension does.
+// same slot, exactly as the framework's own hooks extensions do.
 //
 //	ext := gocel.Ext("my-ext",
 //	    gocel.Define("greet", greetFn, gocel.Desc("Say hello")),

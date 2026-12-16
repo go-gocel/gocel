@@ -5,7 +5,7 @@ import (
 )
 
 // Namespace prefixes every externally installed tool name, isolating
-// self-evolved extensions from built-in tools.
+// externally installed extensions from built-in tools.
 //
 // The separator is "__", not "/": a tool name is sent to the model provider,
 // whose grammar admits only [a-zA-Z0-9_-] up to 64 characters. A slash makes
@@ -42,11 +42,11 @@ func qualify(name string) string {
 
 // QualifyName returns the canonical registry key for an extension name,
 // applying the Namespace prefix exactly as Install/Remove do. It exists so
-// callers (e.g. the evolve tools) can report the real key without duplicating
+// callers can report the real key without duplicating
 // the naming convention.
 //
 // QualifyName 返回扩展名的规范注册表键，其前缀处理与 Install/Remove 完全一致。
-// 它存在是为了让调用方（如 evolve 工具）在不重复命名约定的前提下报告真实键。
+// 它存在是为了让调用方在不重复命名约定的前提下报告真实键。
 func QualifyName(name string) string {
 	return qualify(name)
 }

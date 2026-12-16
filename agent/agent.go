@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/channel"
@@ -18,30 +19,55 @@ import (
 	"github.com/go-gocel/gocel/workspace"
 )
 
+// Agent is one running agent: a kernel, its extension set and the session
+// pieces, plus the configuration those were built from. The configuration is
+// a runtime fact, not a construction argument: New applies the initial batch
+// and Apply changes the reapplicable parts later (see Apply).
+//
+// Agent 是一个运行中的 agent：内核、扩展集与会话部件，以及它们据以构建的配置。
+// 配置是运行时事实而非构造参数：New 应用首批，Apply 此后变更可重应用的部分
+// （见 Apply）。
 type Agent struct {
+	mu sync.RWMutex // guards cfg and the reapplicable fields below
+
 	name  string
 	model model.ChatModel
 
 	kernel   react.Kernel
 	registry tools.Registry
-	hooks    extcontract.Registrar
+	hooks    *hooks.Hooks
 	state    state.StateManager
 	channel  channel.Channel
 
 	exts *set.Set
 
-	workspace     workspace.Workspace
-	policy        admission.Policy
-	systemPrompt  string
-	maxSteps      int
-	environment   func() map[string]any
-	inputResolver runctx.InputResolver
+	// cfg is the current configuration; the fields above named name/model
+	// and the session pieces are construction facts and never change.
+	// cfg 的其余字段是运行时状态，经 Apply 对账后生效。
+	cfg agentConfig
 }
 
+// agentConfig is what Options write. Its fields split by whether they may
+// change on a running agent:
+//
+//   - construction facts (name, model, workspace): they bind the session —
+//     the window budget derives from the model, the sandbox from the
+//     workspace, the event stream from the name — so changing them would
+//     invalidate a live conversation. Apply refuses.
+//   - runtime state (extensions, policy, systemPrompt, maxSteps,
+//     environment, inputResolver): each takes effect on the next turn.
+//
+// agentConfig 是 Option 写入的对象。字段按能否在运行中的 agent 上变更划分：
+//
+//   - 构造事实（name、model、workspace）：它们绑定会话——窗口预算由 model 推导，
+//     沙箱由 workspace 决定，事件流以 name 标识——变更会使活会话失效。Apply 拒绝。
+//   - 运行时状态（extensions、policy、systemPrompt、maxSteps、environment、
+//     inputResolver）：下一轮生效。
 type agentConfig struct {
-	name          string
-	model         model.ChatModel
-	workspace     workspace.Workspace
+	name      string
+	model     model.ChatModel
+	workspace workspace.Workspace
+
 	extensions    []extcontract.Extension
 	policy        admission.Policy
 	systemPrompt  string
@@ -69,34 +95,106 @@ func New(opts ...Option) (*Agent, error) {
 		hooks:    hooks.NewHooks(ch),
 		state:    state.NewStateManager(),
 		channel:  ch,
-
-		workspace:     cfg.workspace,
-		policy:        cfg.policy,
-		systemPrompt:  cfg.systemPrompt,
-		maxSteps:      cfg.maxSteps,
-		environment:   cfg.environment,
-		inputResolver: cfg.inputResolver,
 	}
-
-	ctx := context.Background()
 	exts, err := set.NewSet(a.registry, a.hooks)
 	if err != nil {
 		return nil, err
 	}
 	a.exts = exts
+
+	// Construction is the first reconciliation: an empty runtime meets the
+	// initial configuration. Extensions are installed here; the construction
+	// facts are simply recorded (there is nothing to refuse against).
+	//
+	// 构造即首次对账：空运行时遇见初始配置。扩展在此安装；构造事实只记录
+	// （没有可拒绝的对照）。
+	a.cfg = agentConfig{name: cfg.name, model: cfg.model, workspace: cfg.workspace}
+	if err := a.apply(cfg.extensions, cfg.policy, cfg.systemPrompt, cfg.maxSteps, cfg.environment, cfg.inputResolver); err != nil {
+		_ = a.Close()
+		return nil, err
+	}
+	return a, nil
+}
+
+// Apply applies options to the running agent. Options whose fields are
+// runtime state (WithExtension, WithPolicy, WithSystemPrompt, WithMaxSteps,
+// WithEnvironment, WithInputResolver) take effect on the next turn; options
+// that change a construction fact (WithModel, WithName, WithWorkspace) are
+// refused, because they would invalidate the live session. The check is per
+// field, not per option: Apply never names options, it reconciles the new
+// configuration against the current one.
+//
+// Installing an extension at run time is allowed but not recommended: it
+// changes the tool set, which invalidates the provider's prefix cache from
+// the next turn on. Prefer sedimenting a capability as a file (a skill, a
+// script) the agent reads and runs with its existing tools, and let the next
+// New install it.
+//
+// Apply 把选项应用到运行中的 agent。字段属运行时状态的选项（WithExtension、
+// WithPolicy、WithSystemPrompt、WithMaxSteps、WithEnvironment、WithInputResolver）
+// 下一轮生效；改变构造事实的选项（WithModel、WithName、WithWorkspace）被拒绝，
+// 因为它们会使活会话失效。检查按字段而非按选项：Apply 不点名任何选项，只把
+// 新配置与当前配置对账。
+//
+// 运行时安装扩展允许但不建议：它改变工具集，使提供方前缀缓存自下一轮起失效。
+// 建议把能力沉淀为文件（技能、脚本），agent 用既有工具读取并执行，下次 New 时安装。
+func (a *Agent) Apply(opts ...Option) error {
+	a.mu.RLock()
+	next := a.cfg
+	a.mu.RUnlock()
+	for _, o := range opts {
+		o(&next)
+	}
+	if next.model != a.model {
+		return errors.New("gocel: Agent.Apply: the model is a construction fact and cannot change on a running agent")
+	}
+	if next.name != a.name {
+		return errors.New("gocel: Agent.Apply: the name is a construction fact and cannot change on a running agent")
+	}
+	if next.workspace != a.cfg.workspace {
+		return errors.New("gocel: Agent.Apply: the workspace is a construction fact and cannot change on a running agent")
+	}
+	return a.apply(next.extensions, next.policy, next.systemPrompt, next.maxSteps, next.environment, next.inputResolver)
+}
+
+// apply reconciles the runtime state fields: extensions already installed
+// are left alone (same extension object), new ones are installed through the
+// one install path, and the scalar runtime fields are replaced wholesale.
+// It commits only after every install succeeded.
+//
+// apply 对账运行时状态字段：已安装的扩展（同一扩展对象）保持不动，新扩展经唯一
+// 安装路径安装，标量运行时字段整体替换。全部安装成功后才提交。
+func (a *Agent) apply(exts []extcontract.Extension, policy admission.Policy, systemPrompt string, maxSteps int, environment func() map[string]any, resolver runctx.InputResolver) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	installed := make(map[extcontract.Extension]bool, len(a.cfg.extensions))
+	for _, e := range a.cfg.extensions {
+		installed[e] = true
+	}
 	// Install owns admission: it rejects a callable name another installed
 	// extension owns (cross-extension takeover) and releases ext on failure,
-	// so New hands ownership over with the call and never releases twice.
+	// so apply hands ownership over with the call and never releases twice.
 	//
 	// 准入由 Install 负责：它拒绝接管其他已装扩展拥有的 callable 名（跨扩展抢占），
-	// 失败时释放 ext，故 New 随调用移交所有权，绝不重复释放。
-	for _, ext := range cfg.extensions {
+	// 失败时释放 ext，故 apply 随调用移交所有权，绝不重复释放。
+	ctx := context.Background()
+	for _, ext := range exts {
+		if installed[ext] {
+			continue
+		}
 		if err := a.exts.Install(ctx, ext); err != nil {
-			return nil, err
+			return err
 		}
 	}
 
-	return a, nil
+	a.cfg.extensions = exts
+	a.cfg.policy = policy
+	a.cfg.systemPrompt = systemPrompt
+	a.cfg.maxSteps = maxSteps
+	a.cfg.environment = environment
+	a.cfg.inputResolver = resolver
+	return nil
 }
 
 // Close tears the agent down, releasing every installed extension. It is the

@@ -8,8 +8,7 @@
 //
 //	派发查找     exec 按模型发来的工具名 Get（热路径）
 //	模型工具单   exec 每次模型调用 List → model.WithTools
-//	运行时增删   宿主经 agent.Registry().Apply 原子增删；extension/evolve 的
-//	             安装/卸载走同一口
+//	运行时增删   宿主经 agent.Apply(WithExtension(...)) 原子增删
 //	预算输入     SchemaTokens 缓存，供上下文窗口扣减固定开销
 //
 // 它与 extension/set 是两层而非两份：set 是管理单位（名字 → 一组 callable +
@@ -18,7 +17,7 @@
 //
 // # 在项目中的位置
 //
-// loop 的叶子子包。只依赖 tools。被 exec 派发、agent 暴露、evolve 运行时改写。
+// loop 的叶子子包。只依赖 tools。被 exec 派发、agent 暴露、set 安装时改写。
 //
 // # 开放的 API
 //

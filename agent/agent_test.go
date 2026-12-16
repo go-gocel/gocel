@@ -7,9 +7,9 @@ import (
 	extcontract "github.com/go-gocel/gocel/extension/contract"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/workspace"
 	"sync"
 	"testing"
-
 )
 
 // recordingModel is a ChatModel fake that records the messages each Generate
@@ -281,4 +281,76 @@ func TestAgentDerivesSamplerFromModel(t *testing.T) {
 	if s.Name() != "recording" {
 		t.Fatalf("Sampler.Name() = %q, want the model's name", s.Name())
 	}
+}
+
+// TestApplyInstallsExtensionAtRuntime pins the one-extension-seam contract:
+// the same WithExtension option that New takes is what Apply takes later.
+// The tool becomes visible to the next turn with no other API.
+//
+// TestApplyInstallsExtensionAtRuntime 固定唯一扩展缝契约：New 接受的 WithExtension
+// 正是 Apply 此后接受的同一选项。工具对下一轮可见，无需任何其他 API。
+func TestApplyInstallsExtensionAtRuntime(t *testing.T) {
+	a := mustAgent(t, &recordingModel{})
+	later := extcontract.NewExtension("later", []tools.Callable{nameCallable{name: "later-tool"}}, nil)
+	if err := a.Apply(WithExtension(later)); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if !hasTool(a, "later-tool") {
+		t.Fatal("later-tool not visible after Apply")
+	}
+	// Re-applying the same extension is a no-op, not a duplicate install.
+	if err := a.Apply(WithExtension(later)); err != nil {
+		t.Fatalf("Apply again: %v", err)
+	}
+	n := 0
+	for _, c := range a.Registry().List(context.Background()) {
+		if c.Name() == "later-tool" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("later-tool registered %d times, want 1", n)
+	}
+}
+
+// TestApplyRefusesConstructionFacts pins the per-field rule: a model, name or
+// workspace change on a running agent is refused because it would invalidate
+// the live session, while runtime state is accepted.
+//
+// TestApplyRefusesConstructionFacts 固定按字段的规则：运行中变更 model、name 或
+// workspace 被拒绝（会使活会话失效），而运行时状态被接受。
+func TestApplyRefusesConstructionFacts(t *testing.T) {
+	a := mustAgent(t, &recordingModel{})
+	cases := map[string]Option{
+		"model":     WithModel(&recordingModel{}),
+		"name":      WithName("other"),
+		"workspace": WithWorkspace(mustOpenWorkspace(t)),
+	}
+	for field, opt := range cases {
+		if err := a.Apply(opt); err == nil {
+			t.Errorf("Apply(%s) must refuse a construction-fact change", field)
+		}
+	}
+	if err := a.Apply(WithSystemPrompt("new charter"), WithMaxSteps(3), WithPolicy(admission.AllowAll{})); err != nil {
+		t.Fatalf("Apply(runtime state) = %v, want nil", err)
+	}
+}
+
+func hasTool(a *Agent, name string) bool {
+	for _, c := range a.Registry().List(context.Background()) {
+		if c.Name() == name {
+			return true
+		}
+	}
+	return false
+}
+
+// mustOpenWorkspace opens a throwaway sandbox for the tests that need one.
+func mustOpenWorkspace(t *testing.T) workspace.Workspace {
+	t.Helper()
+	w, err := workspace.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("workspace.Open: %v", err)
+	}
+	return w
 }

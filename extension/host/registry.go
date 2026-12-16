@@ -136,10 +136,10 @@ type hostEntry struct {
 }
 
 // Registry maps Host tags onto their compile functions and declared provided
-// sets. It is the single place the evolve tools consult to install an
+// sets. It is the single place a host consults to install an
 // extension, and the single place a new host plugs in.
 //
-// Registry 把 Host 标签映射到编译函数与声明的 provided 集合。它是 evolve 工具
+// Registry 把 Host 标签映射到编译函数与声明的 provided 集合。它是宿主
 // 安装扩展时唯一的咨询点，也是新宿主唯一的接入点。
 type Registry struct {
 	mu    sync.RWMutex
@@ -183,11 +183,11 @@ func (r *Registry) Register(spec HostSpec, fn CompileFunc) error {
 }
 
 // Specs returns every registered host's declaration, sorted by tag so the
-// result is stable. It is what the evolve tools read to tell the model which
+// result is stable. It is what a host reads to describe which
 // hosts exist and how each one's blob is shaped, which is why a newly added
 // host reaches the model without any edit to a second place.
 //
-// Specs 返回每个已注册宿主的声明，按标签排序使结果稳定。evolve 工具读取它来告诉
+// Specs 返回每个已注册宿主的声明，按标签排序使结果稳定。宿主读取它来告诉
 // 模型有哪些宿主、每个宿主的 blob 是什么形状；正因如此，新增宿主无需改动第二处
 // 即可抵达模型。
 func (r *Registry) Specs() []HostSpec {

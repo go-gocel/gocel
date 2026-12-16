@@ -21,18 +21,6 @@ const (
 	// EffectUserData reads or writes user-owned data.
 	// EffectUserData 读写用户自有数据。
 	EffectUserData
-	// EffectEvolve rewrites the run's own capability set — installing or
-	// removing a callable/interceptor. It is its own class because the locus
-	// it changes (what the run can do next) differs from every ambient effect
-	// above: a policy must be able to grant file edits while withholding
-	// self-evolution, and audit must tell a capability change apart from a
-	// filesystem or process change.
-	//
-	// EffectEvolve 改写运行自身的可调用集合——安装或卸载 callable/interceptor。
-	// 它自成一类，因为它改变的作用域（运行下一步能做什么）区别于上面所有环境
-	// 效应：策略必须能「允许改文件、但不许自进化」，审计也必须能把能力变更与
-	// 文件系统/进程变更分开。
-	EffectEvolve
 )
 
 // effectNames is the canonical effect→name table. It is the single source for
@@ -51,7 +39,6 @@ var effectNames = []struct {
 	{EffectExec, "exec"},
 	{EffectNetwork, "network"},
 	{EffectUserData, "user_data"},
-	{EffectEvolve, "evolve"},
 }
 
 // ParseEffect maps a canonical effect name to its effect. The bool is false for

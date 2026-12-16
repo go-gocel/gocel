@@ -18,11 +18,14 @@ func (a *Agent) RunTurn(ctx context.Context, conv conversation.Conversation, inp
 	if conv == nil {
 		return nil, errors.New("gocel: Agent.RunTurn: nil conversation")
 	}
+	a.mu.RLock()
+	cfg := a.cfg
+	a.mu.RUnlock()
 	if input.SystemPrompt == "" {
-		input.SystemPrompt = a.systemPrompt
+		input.SystemPrompt = cfg.systemPrompt
 	}
 	if input.MaxSteps <= 0 {
-		input.MaxSteps = a.maxSteps
+		input.MaxSteps = cfg.maxSteps
 	}
 	return a.run(ctx, conv, input), nil
 }
@@ -54,16 +57,19 @@ func (a *Agent) newPorts() ports.Ports {
 // agent's one model through the interceptor chain, wired unconditionally: a
 // run without it could not answer a sampling request.
 func (a *Agent) newRunContext() runctx.RunContext {
+	a.mu.RLock()
+	cfg := a.cfg
+	a.mu.RUnlock()
 	var opts []runctx.RunContextOption
 	opts = append(opts, runctx.WithSampler(exec.NewSampler(a.model, a.hooks)))
-	if a.policy != nil {
-		opts = append(opts, runctx.WithPolicy(a.policy))
+	if cfg.policy != nil {
+		opts = append(opts, runctx.WithPolicy(cfg.policy))
 	}
-	if a.inputResolver != nil {
-		opts = append(opts, runctx.WithInputResolver(a.inputResolver))
+	if cfg.inputResolver != nil {
+		opts = append(opts, runctx.WithInputResolver(cfg.inputResolver))
 	}
 	return runctx.NewRunContext(
 		session.SessionID(), session.SessionID(), a.name,
-		a.workspace, a.state, a.channel, a.environment, opts...,
+		cfg.workspace, a.state, a.channel, cfg.environment, opts...,
 	)
 }

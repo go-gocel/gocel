@@ -213,10 +213,10 @@ var (
 
 // Compiler adapts CompileArtifact to the host.CompileFunc signature, so wasm
 // can be registered in a host.Registry under tools.Host("wasm") — the
-// single plug-in point the evolve tools consult.
+// single plug-in point hosts consult to install a compiled extension.
 //
 // Compiler 把 CompileArtifact 适配为 host.CompileFunc 签名，使 wasm 能以
-// tools.Host("wasm") 注册进 host.Registry——evolve 工具唯一的接入点。
+// tools.Host("wasm") 注册进 host.Registry——宿主安装编译扩展的唯一接入点。
 func Compiler(ctx context.Context, _ tools.Run, code []byte) (host.Artifact, error) {
 	return CompileArtifact(ctx, code)
 }

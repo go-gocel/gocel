@@ -7,7 +7,7 @@
 // # 在项目中的位置
 //
 // extension 能力面的根契约。只依赖 tools 与 channel。被 agent、loop/hooks、
-// extension/{abi,dsl,set,lifecycle,evolve} 使用。
+// extension/{abi,dsl,set,lifecycle} 使用。
 //
 // # 开放的 API
 //

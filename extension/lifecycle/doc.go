@@ -18,5 +18,5 @@
 //
 // # 怎么用
 //
-// 由 extension/evolve 在运行时安装产物时使用；静态产物可经宿主的 Compiler 直接编译。
+// 由宿主在装配或运行时（Agent.Apply）安装产物时使用；静态产物可经宿主的 Compiler 直接编译。
 package lifecycle

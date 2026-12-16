@@ -24,6 +24,22 @@ func WithModel(m model.ChatModel) Option {
 // model can call) plus optional lifecycle hooks. The framework installs
 // nothing on its own: what runs is exactly what the caller imports and names
 // here.
+//
+// It is the single extension seam, used at two moments. At construction New
+// installs every extension given. At run time Agent.Apply(WithExtension(...))
+// installs more — allowed, but not recommended: an install changes the tool
+// set, which invalidates the provider's prefix cache from the next turn on.
+// A capability the agent works out mid-session is better sedimented as a
+// file (a skill, a script) it reads and runs with its existing tools, and
+// installed by the next New.
+//
+// WithExtension 安装扩展——命名的可调用（模型可调用的工具）与可选生命周期钩子。
+// 框架不自行安装任何东西：运行的就是调用方在此 import 并命名的东西。
+//
+// 它是唯一的扩展缝，用于两个时刻。构造时 New 安装给出的全部扩展。运行时
+// Agent.Apply(WithExtension(...)) 可再装——允许但不建议：安装改变工具集，使
+// 提供方前缀缓存自下一轮起失效。会话中琢磨出的能力更适合沉淀为文件（技能、
+// 脚本），由 agent 用既有工具读取执行，下次 New 时安装。
 func WithExtension(exts ...extcontract.Extension) Option {
 	return func(c *agentConfig) { c.extensions = append(c.extensions, exts...) }
 }

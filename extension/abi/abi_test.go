@@ -32,19 +32,19 @@ func TestAdaptToolRunsWithEnvAndReportsMeta(t *testing.T) {
 	}
 }
 
-// TestParseEffectsUsesCanonicalVocabulary proves the adapter accepts the new
-// evolve class and the canonical user_data name (plus its input alias), and
-// that an unknown name is rejected at the boundary (contract-first) instead of
-// being silently dropped.
+// TestParseEffectsUsesCanonicalVocabulary proves the adapter accepts the
+// canonical effect names (including the user_data input alias), and that an
+// unknown name is rejected at the boundary (contract-first) instead of being
+// silently dropped.
 //
-// TestParseEffectsUsesCanonicalVocabulary 证明适配器接受新的 evolve 类与规范名
-// user_data（及其输入别名），且在边界拒绝未知名字（契约优先），而非静默丢弃。
+// TestParseEffectsUsesCanonicalVocabulary 证明适配器接受规范效应名（含 user_data
+// 的输入别名），且在边界拒绝未知名字（契约优先），而非静默丢弃。
 func TestParseEffectsUsesCanonicalVocabulary(t *testing.T) {
-	got, err := ParseEffects([]string{"evolve", "read", "userdata"})
+	got, err := ParseEffects([]string{"write", "read", "userdata"})
 	if err != nil {
 		t.Fatalf("ParseEffects: %v", err)
 	}
-	want := []admission.Effect{admission.EffectEvolve, admission.EffectRead, admission.EffectUserData}
+	want := []admission.Effect{admission.EffectWrite, admission.EffectRead, admission.EffectUserData}
 	if len(got) != len(want) {
 		t.Fatalf("ParseEffects = %v, want %v", got, want)
 	}

@@ -12,7 +12,6 @@
 //	host/      具体宿主：mcp、jsonrpc、glua、wasm、skill
 //	lifecycle/ 把宿主产物折成会话级扩展
 //	set/       已装扩展的集合（安装/释放/唯一名）
-//	evolve/    运行时自我演化
 //
 // # 在项目中的位置
 //

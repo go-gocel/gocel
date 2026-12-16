@@ -61,28 +61,9 @@ func TestEffectSetStringIsStable(t *testing.T) {
 // TestAllEffectsCoversEveryDeclaredEffect guards the allow-all default against
 // a newly added Effect being silently omitted.
 func TestAllEffectsCoversEveryDeclaredEffect(t *testing.T) {
-	for _, e := range []Effect{EffectRead, EffectWrite, EffectExec, EffectNetwork, EffectUserData, EffectEvolve} {
+	for _, e := range []Effect{EffectRead, EffectWrite, EffectExec, EffectNetwork, EffectUserData} {
 		if !AllEffects().Has(e) {
 			t.Fatalf("AllEffects() must contain %s", e)
 		}
-	}
-}
-
-// TestEffectEvolveIsADistinctNamedClass pins the E4 decision: rewriting the
-// run's own capability set is its own policy-relevant effect, not a re-use of
-// write/exec. It must have its own bit, its own canonical name, and round-trip
-// through ParseEffect.
-func TestEffectEvolveIsADistinctNamedClass(t *testing.T) {
-	if got := EffectEvolve.String(); got != "evolve" {
-		t.Fatalf("EffectEvolve.String() = %q, want %q", got, "evolve")
-	}
-	if EffectEvolve&(EffectRead|EffectWrite|EffectExec|EffectNetwork|EffectUserData) != 0 {
-		t.Fatal("EffectEvolve must occupy its own bit, distinct from every other effect")
-	}
-	if e, ok := ParseEffect("evolve"); !ok || e != EffectEvolve {
-		t.Fatalf("ParseEffect(\"evolve\") = (%v, %v), want (%v, true)", e, ok, EffectEvolve)
-	}
-	if !AllEffects().Has(EffectEvolve) {
-		t.Fatal("AllEffects() must contain evolve (D5: all means every declared effect)")
 	}
 }
