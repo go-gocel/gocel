@@ -16,9 +16,9 @@ import (
     "context"
 
     agent "github.com/go-gocel/gocel/agent"
-    extcontract "github.com/go-gocel/gocel/extension/contract"
-    "github.com/go-gocel/gocel/model/openai"
-    "github.com/go-gocel/gocel/tools/native/read"
+    extcontract "github.com/go-gocel/gocel/internal/extension/contract"
+    "github.com/go-gocel/gocel/internal/model/openai"
+    "github.com/go-gocel/gocel/internal/tools/native/read"
 )
 
 // Pick your provider by import — the kernel knows only the ChatModel contract.
@@ -55,6 +55,9 @@ fmt.Println(res.Content)
 运行时原子增删工具、事件帧流（人工介入走同一通道）、逐调用副作用准入。
 
 ## Layout
+
+Everything but `agent` lives under `internal/`; the tree below is rooted there.
+除 `agent` 外都在 `internal/` 下，下图以 `internal/` 为根。
 
 ```
 loop/        the kernel: react (the loop) · exec (model & tool dispatch) ·
@@ -172,8 +175,43 @@ what seven `nil` arguments meant.
 首批，`Apply` 此后追加；model、name、workspace 是构造事实，运行时变更被拒绝，其余
 下一轮生效。
 
+## v0.7.0 migration notes (from v0.6.0)
+
+One breaking change: the public surface is now exactly
+`github.com/go-gocel/gocel/agent`. Every other package moved under
+`internal/`. The migration is one substitution — insert `/internal` after
+`github.com/go-gocel/gocel`:
+
+| v0.6.0 | v0.7.0 |
+|---|---|
+| `github.com/go-gocel/gocel/agent` | unchanged |
+| `.../admission`, `.../channel`, `.../event`, `.../session`, `.../window`, `.../workspace` | `.../internal/...` |
+| `.../extension/...` | `.../internal/extension/...` |
+| `.../loop/...` | `.../internal/loop/...` |
+| `.../model/...` | `.../internal/model/...` |
+| `.../tools/...` | `.../internal/tools/...` |
+
+Go's internal rule then does the rest: a package under `internal/` is only
+importable by code rooted at `github.com/go-gocel/gocel/`. A consumer outside
+that tree cannot reach these packages at all, so a module that needs them
+must be rooted at a sub-path of `github.com/go-gocel/gocel/` (its own
+`go.mod`, with `module github.com/go-gocel/gocel/<name>`) — gocel-e2e is the
+first such consumer.
+
+The flat-layout boundary test is removed with the move: the module boundary
+is now compiler-enforced, but the intra-module layering rules it encoded are
+no longer pinned by a test.
+
+一处破坏性变更：对外只剩 `github.com/go-gocel/gocel/agent`，其余包全部移入
+`internal/`。迁移就是一次替换：在 `github.com/go-gocel/gocel` 后插入 `/internal`。
+此后 Go 的 internal 规则接管：`internal/` 下的包只能被
+`github.com/go-gocel/gocel/` 树内的代码导入。树外消费者必须把模块根落在
+`github.com/go-gocel/gocel/<name>`（子路径模块），gocel-e2e 即首个这样的消费者。
+扁平布局的边界测试随迁移移除：模块边界已由编译器保证，但它编码的模块内分层规则
+不再有测试固定。
+
 ## Development
 
-- Tests: `go test ./...` — a boundary test pins who may import whom.
+- Tests: `go test ./...` — the `internal/` boundary is enforced by the compiler.
 - Architecture rules live in [AGENTS.md](AGENTS.md).
 - License: Apache-2.0
