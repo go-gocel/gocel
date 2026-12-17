@@ -1,11 +1,11 @@
 package agent
 
 import (
-	"github.com/go-gocel/gocel/admission"
-	extcontract "github.com/go-gocel/gocel/extension/contract"
-	"github.com/go-gocel/gocel/loop/runctx"
-	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/workspace"
+	"github.com/go-gocel/gocel/internal/admission"
+	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
+	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/internal/workspace"
 )
 
 type Option func(*agentConfig)

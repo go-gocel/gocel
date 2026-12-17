@@ -3,12 +3,12 @@ package agent
 import (
 	"context"
 	"errors"
-	"github.com/go-gocel/gocel/loop/conversation"
-	"github.com/go-gocel/gocel/loop/exec"
-	"github.com/go-gocel/gocel/loop/ports"
-	react "github.com/go-gocel/gocel/loop/react"
-	"github.com/go-gocel/gocel/loop/runctx"
-	"github.com/go-gocel/gocel/session"
+	"github.com/go-gocel/gocel/internal/loop/conversation"
+	"github.com/go-gocel/gocel/internal/loop/exec"
+	"github.com/go-gocel/gocel/internal/loop/ports"
+	react "github.com/go-gocel/gocel/internal/loop/react"
+	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"github.com/go-gocel/gocel/internal/session"
 )
 
 // ── Turn execution ────────────────────────────────────────────────────────
