@@ -130,6 +130,48 @@ signature changed. Four unused MCP symbols found by staticcheck were removed.
 （`SetSeq`）的载荷盖章，`event.Frame` 结构化满足该接口，无既有签名变更。另
 清理 staticcheck 发现的 4 个未使用 MCP 符号。
 
+## v0.6.0 migration notes (from v0.5.2)
+
+Four breaking changes to the public surface, plus a round of glue removal
+along the `With*` options. The framework installs nothing on its own; what
+runs is still exactly what you import and name.
+
+| v0.5.2 | v0.6.0 |
+|---|---|
+| `evolve.New(hosts, set)`, the `evolve` package | removed — write a request button over `Agent.Apply(WithExtension(...))` if you want one |
+| `admission.EffectEvolve` | removed — its only consumer was `evolve` |
+| `Extension.RegisterHooks(Registrar)` | `Extension.Attach(Home) (detach func())` — the home (`Registrar` + `InstalledSet`) is handed over once, at install |
+| `extcontract.NewExtension(name, callables, registerHooks)` | `NewExtension(name, callables, attach func(Home) func())` |
+| `runctx.NewRunContext(sessionID, invocation, runPath, ws, state, ch, environment, opts)` | `runctx.NewRunContext(runctx.Params{...}, opts)` — every field is named |
+| `exec.WithHooks(r extcontract.Registrar)`, `exec.NewSampler(m, r Registrar)` | take `hooks.HookRegistry` — the `*hooks.Hooks` you already hold |
+
+`Agent.Apply(opts ...Option)` is new: an `Option` is now one change to a
+running agent. `New` applies the first batch; `Apply` applies more later.
+Model, name and workspace are construction facts and are refused at run
+time; everything else takes effect on the next turn.
+
+`NewRunContext` by name is the one most callers meet. The seven positional
+arguments were the seven fields of the run context laid out in order, three
+strings then four interfaces, so a transposed `state` and `channel` compiled
+silently. Named fields turn that into a compile error. The zero `Params` means
+what seven `nil` arguments meant.
+
+四处破坏性变更，外加一轮沿 `With*` 选项的粘合消除。框架仍不自行安装任何东西。
+
+- `extension/evolve` 包与 `admission.EffectEvolve` 删除：它替所有宿主决定了「模型可
+  自行安装」。需要请求按钮的宿主在 `Agent.Apply(WithExtension(...))` 之上自写。
+- `Extension.RegisterHooks(Registrar)` → `Extension.Attach(Home) (detach func())`：
+  家（`Registrar` + `InstalledSet`）在安装时一次性移交；`NewExtension` 第三个参数
+  随之变为 `attach func(Home) func()`。
+- `runctx.NewRunContext` 的 7 个位置参数 → `runctx.Params{...}`：字段全部具名，
+  `state` 与 `channel` 错位由编译器拒绝；零值 `Params` 等价于原来的 7 个 `nil`。
+- `exec.WithHooks` 与 `exec.NewSampler` 直接接收 `hooks.HookRegistry`：即你已持有的
+  `*hooks.Hooks`，运行时类型断言变为编译期检查。
+
+`Agent.Apply(opts ...Option)` 新增：Option 成为对运行中 agent 的一次变更。`New` 应用
+首批，`Apply` 此后追加；model、name、workspace 是构造事实，运行时变更被拒绝，其余
+下一轮生效。
+
 ## Development
 
 - Tests: `go test ./...` — a boundary test pins who may import whom.
