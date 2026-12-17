@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	extcontract "github.com/go-gocel/gocel/extension/contract"
-	react "github.com/go-gocel/gocel/loop/react"
-	"github.com/go-gocel/gocel/model"
+	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
+	react "github.com/go-gocel/gocel/internal/loop/react"
+	"github.com/go-gocel/gocel/internal/model"
 	"strings"
 
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/internal/tools"
 )
 
 // ── Agent as Extension ─────────────────────────────────────────────────────

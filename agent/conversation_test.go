@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/window"
+	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/internal/window"
 )
 
 // TestNewConversationAppliesWindowPolicy pins that the default conversation is
