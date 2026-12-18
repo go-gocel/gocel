@@ -8,7 +8,7 @@ import (
 	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/toolexec"
+	"github.com/go-gocel/gocel/internal/toolkit"
 	"github.com/go-gocel/gocel/model"
 )
 
@@ -56,7 +56,7 @@ func resolveToolCall(ctx context.Context, tc *model.Call, registry extension.Reg
 		r := failedResult("", "", "tool call is nil", errors.New("tool call is nil"))
 		return nil, &r
 	}
-	toolexec.NormalizeToolCall(tc)
+	toolkit.NormalizeToolCall(tc)
 	if registry == nil {
 		r := failedResult(tc.ID, tc.Function.Name, "no tool registry", errors.New("no tool registry"))
 		return nil, &r
@@ -85,8 +85,8 @@ func resolveToolCall(ctx context.Context, tc *model.Call, registry extension.Reg
 // 总是先问 Policy（唯一裁决点）。它单独报告 timedOut，使调用方能把结构化
 // TOOL_TIMEOUT 与真实失败区分开。
 func executeToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Call, selected extension.Callable, cfg *toolExecConfig) (*extension.CallResult, bool, error) {
-	required := admission.NewEffectSet(toolexec.EffectiveEffects(selected)...)
-	provided := toolexec.ProvidedEffects(selected)
+	required := admission.NewEffectSet(toolkit.EffectiveEffects(selected)...)
+	provided := toolkit.ProvidedEffects(selected)
 
 	// Scope the run context to the call before dispatch so the tool's emitted
 	// frames carry the call's identity (single source of output attribution
@@ -108,7 +108,7 @@ func executeToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Ca
 		Name:    tc.Function.Name,
 		Args:    tc.Function.Arguments,
 		ID:      tc.ID,
-		Effects: toolexec.EffectiveEffects(selected),
+		Effects: toolkit.EffectiveEffects(selected),
 	}
 	hooks.StampCall(callCtx, callRctx, call)
 	terminal := func(ctx context.Context, c *extension.Call) (*extension.CallResult, error) {

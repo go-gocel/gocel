@@ -9,7 +9,7 @@ import (
 	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/extension"
 	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
-	"github.com/go-gocel/gocel/internal/toolexec"
+	"github.com/go-gocel/gocel/internal/toolkit"
 	"github.com/go-gocel/gocel/model"
 	"io"
 	"sort"
@@ -536,7 +536,7 @@ func stopSignal(p map[string]any) error {
 	if !ok || reason == "" {
 		return nil
 	}
-	return toolexec.StopRun(reason)
+	return toolkit.StopRun(reason)
 }
 
 // ── write-back decoders ──────────────────────────────────────────────────

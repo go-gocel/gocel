@@ -121,7 +121,7 @@ assembly
                   models and tools
 
 implementation   internal/ — the kernel (loop/), providers (model/…), tool
-                  execution (toolexec/), extension hosts, window, session, …
+                  execution (toolkit/), extension hosts, window, session, …
 ```
 
 | Vocabulary 词汇 | 契约 Contracts | 组装 Assembly | 实现 Implementation |
@@ -273,7 +273,7 @@ and go through the same `With*`. There is no second way to install anything.
 | `internal/event` | `event`; `admission.DecisionInfo` moved here as `event.DecisionInfo` |
 | `internal/admission` | `admission` |
 | `internal/workspace` | `workspace` |
-| `internal/tools` (split) | `extension` holds the vocabulary (`Callable`, `Run`, `Interceptor`, `Extension`, `Home`, `Registrar`, …); dispatch and the implementations live in `internal/toolexec` |
+| `internal/tools` (split) | `extension` holds the vocabulary (`Callable`, `Run`, `Interceptor`, `Extension`, `Home`, `Registrar`, …); dispatch and the implementations live in `internal/toolkit` |
 | `internal/loop/conversation` | `conversation` |
 | `internal/loop/runctx` (`InputResolver`, `Run`) | `hitl`; `runctx.InProcessResolver` → `hitl.InProcessInputResolver` |
 | `internal/extension/contract` (`Extension`, `Home`, `Registrar`) | `extension` |

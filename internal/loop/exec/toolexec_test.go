@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-gocel/gocel/internal/toolexec/callable"
+	"github.com/go-gocel/gocel/internal/toolkit/callable"
 	"github.com/go-gocel/gocel/workspace"
 
 	"github.com/go-gocel/gocel/channel"

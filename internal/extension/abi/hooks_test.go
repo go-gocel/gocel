@@ -8,7 +8,7 @@ import (
 	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/extension"
 	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
-	"github.com/go-gocel/gocel/internal/toolexec"
+	"github.com/go-gocel/gocel/internal/toolkit"
 	"github.com/go-gocel/gocel/model"
 	"io"
 	"iter"
@@ -457,11 +457,11 @@ func (m *stopModule) OnEvent(_ context.Context, _ extension.Run, evt ExtEvent) (
 
 // TestModuleStopSignalEndsRunOrderly pins ④'s external face: a module that
 // returns the reserved `stop` key asks the kernel to end the run orderly. The
-// adapter surfaces it as a toolexec.StopError through the interceptor, so the
+// adapter surfaces it as a toolkit.StopError through the interceptor, so the
 // loop halts (aborted) instead of folding it into a tool failure.
 //
 // TestModuleStopSignalEndsRunOrderly 钉住 ④ 的对外面：返回保留键 `stop` 的模块
-// 请求内核有序结束运行。适配器经拦截器将其表为 toolexec.StopError，使循环停下
+// 请求内核有序结束运行。适配器经拦截器将其表为 toolkit.StopError，使循环停下
 // （aborted），而非折成工具失败。
 func TestModuleStopSignalEndsRunOrderly(t *testing.T) {
 	m := &stopModule{on: EventModelCall, reason: "guard: budget"}
@@ -470,14 +470,14 @@ func TestModuleStopSignalEndsRunOrderly(t *testing.T) {
 	defer stop()
 
 	_, err := runIntercept(t, reg, &extension.Call{Kind: extension.CallKindModel})
-	var se *toolexec.StopError
+	var se *toolkit.StopError
 	if !errors.As(err, &se) {
-		t.Fatalf("interceptor err = %v, want a toolexec.StopError", err)
+		t.Fatalf("interceptor err = %v, want a toolkit.StopError", err)
 	}
 	if se.Reason != "guard: budget" {
 		t.Fatalf("stop reason = %q, want %q", se.Reason, "guard: budget")
 	}
-	if !errors.Is(err, toolexec.ErrStopRun) {
+	if !errors.Is(err, toolkit.ErrStopRun) {
 		t.Fatal("the stop error must match ErrStopRun")
 	}
 }

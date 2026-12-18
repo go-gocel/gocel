@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/toolexec"
+	"github.com/go-gocel/gocel/internal/toolkit"
 	"github.com/go-gocel/gocel/model"
 )
 
@@ -13,7 +13,7 @@ func foldToolCallError(err error, tc *model.Call) toolExecResult {
 	if errors.Is(err, runctx.ErrInputSuspended) {
 		return toolExecResult{Err: err}
 	}
-	var stop *toolexec.StopError
+	var stop *toolkit.StopError
 	if errors.As(err, &stop) {
 		return toolExecResult{Err: err}
 	}

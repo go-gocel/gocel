@@ -4,7 +4,7 @@ import (
 	"context"
 	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
-	"github.com/go-gocel/gocel/internal/toolexec"
+	"github.com/go-gocel/gocel/internal/toolkit"
 	"github.com/go-gocel/gocel/model"
 )
 
@@ -64,7 +64,7 @@ func (s *sampler) CallModel(ctx context.Context, runCtx extension.Run, msgs []*m
 		}
 		return &extension.CallResult{Message: resp, Usage: usage}, nil
 	}
-	res, err := toolexec.DispatchCall(runCtx, s.hooks.Interceptors(), terminal)(ctx, call)
+	res, err := toolkit.DispatchCall(runCtx, s.hooks.Interceptors(), terminal)(ctx, call)
 	if err != nil {
 		return nil, nil, err
 	}

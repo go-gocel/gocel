@@ -5,7 +5,7 @@ import (
 	"errors"
 	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/toolexec"
+	"github.com/go-gocel/gocel/internal/toolkit"
 	"github.com/go-gocel/gocel/model"
 )
 
@@ -13,7 +13,7 @@ func dispatchTool(ctx context.Context, runCtx runctx.RunContext, call *extension
 	if len(interceptors) == 0 {
 		return terminal(ctx, call)
 	}
-	return toolexec.DispatchCall(runCtx, interceptors, terminal)(ctx, call)
+	return toolkit.DispatchCall(runCtx, interceptors, terminal)(ctx, call)
 }
 
 // runToolResult runs a tool, honoring the optional ToolWithResult capability.
@@ -70,7 +70,7 @@ func toolResultMessages(results []toolExecResult) []*model.Message {
 // 普通的单次调用失败折入消息，不在此报告。
 func stopFromResults(results []toolExecResult) error {
 	for _, r := range results {
-		var stop *toolexec.StopError
+		var stop *toolkit.StopError
 		if errors.As(r.Err, &stop) {
 			return r.Err
 		}

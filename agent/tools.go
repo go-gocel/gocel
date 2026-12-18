@@ -4,12 +4,12 @@ import (
 	"time"
 
 	"github.com/go-gocel/gocel/extension"
-	"github.com/go-gocel/gocel/internal/toolexec/native/edit"
-	"github.com/go-gocel/gocel/internal/toolexec/native/find"
-	"github.com/go-gocel/gocel/internal/toolexec/native/grep"
-	"github.com/go-gocel/gocel/internal/toolexec/native/read"
-	"github.com/go-gocel/gocel/internal/toolexec/native/shell"
-	"github.com/go-gocel/gocel/internal/toolexec/native/write"
+	"github.com/go-gocel/gocel/internal/toolkit/native/edit"
+	"github.com/go-gocel/gocel/internal/toolkit/native/find"
+	"github.com/go-gocel/gocel/internal/toolkit/native/grep"
+	"github.com/go-gocel/gocel/internal/toolkit/native/read"
+	"github.com/go-gocel/gocel/internal/toolkit/native/shell"
+	"github.com/go-gocel/gocel/internal/toolkit/native/write"
 )
 
 // ── Bundled tools ─────────────────────────────────────────────────────────

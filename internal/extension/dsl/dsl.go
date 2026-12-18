@@ -4,7 +4,7 @@ import (
 	"context"
 	"github.com/go-gocel/gocel/extension"
 
-	extcallable "github.com/go-gocel/gocel/internal/toolexec/callable"
+	extcallable "github.com/go-gocel/gocel/internal/toolkit/callable"
 )
 
 // ── Extension construction ──────────────────────────────────────────────
