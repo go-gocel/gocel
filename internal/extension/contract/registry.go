@@ -4,7 +4,7 @@ import (
 	"context"
 	"iter"
 
-	"github.com/go-gocel/gocel/internal/channel"
+	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/internal/tools"
 )
 

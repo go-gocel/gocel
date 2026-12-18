@@ -3,7 +3,7 @@ package react
 import (
 	"testing"
 
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
 )
 
 func TestAgentInput(t *testing.T) {

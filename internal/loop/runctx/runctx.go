@@ -3,8 +3,8 @@ package runctx
 import (
 	"context"
 	"errors"
+	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/event"
 	"github.com/go-gocel/gocel/internal/loop/state"
 	"github.com/go-gocel/gocel/internal/session"
 	"github.com/go-gocel/gocel/internal/tools"
@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-gocel/gocel/internal/channel"
+	"github.com/go-gocel/gocel/channel"
 )
 
 // runContext is the concrete per-turn environment behind the RunContext
@@ -222,7 +222,7 @@ func NewRunContext(p Params, opts ...RunContextOption) RunContext {
 var (
 	_ RunContext = (*runContext)(nil)
 	_ tools.Run  = RunContext(nil)
-	_ Run  = RunContext(nil)
+	_ Run        = RunContext(nil)
 )
 
 // WithCall returns a copy of this run context scoped to one tool call: Emit

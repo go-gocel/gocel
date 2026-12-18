@@ -3,7 +3,7 @@ package find
 import (
 	"context"
 	"fmt"
-	"github.com/go-gocel/gocel/internal/event"
+	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/internal/tools"
 	"os"
 	"path/filepath"

@@ -3,7 +3,7 @@ package session
 import (
 	"fmt"
 
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
 )
 
 // TerminateReason explains why an agent execution ended. The engine sets it;

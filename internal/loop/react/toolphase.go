@@ -2,10 +2,10 @@ package react
 
 import (
 	"context"
-	"github.com/go-gocel/gocel/internal/event"
-		loopports "github.com/go-gocel/gocel/internal/loop/ports"
+	"github.com/go-gocel/gocel/event"
+	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
 )
 
 func execToolPhase(ctx context.Context, runCtx runctx.RunContext, ports loopports.Ports, resp *model.Message, send func(*event.Frame)) ([]*model.Message, error) {

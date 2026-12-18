@@ -2,9 +2,9 @@ package react
 
 import (
 	"errors"
-	"github.com/go-gocel/gocel/internal/model"
 	"github.com/go-gocel/gocel/internal/session"
 	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/model"
 )
 
 func stopResult(produced []*model.Message, usage *model.TokenUsage, err error) *session.Result {

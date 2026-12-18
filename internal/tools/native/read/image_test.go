@@ -3,8 +3,8 @@ package read
 import (
 	"context"
 	"encoding/base64"
-	"github.com/go-gocel/gocel/internal/model"
 	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/model"
 	"os"
 	"path/filepath"
 	"strings"

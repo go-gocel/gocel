@@ -3,10 +3,10 @@ package react
 import (
 	"context"
 	"fmt"
-			"github.com/go-gocel/gocel/internal/event"
+	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/internal/loop/conversation"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
 )
 
 // applySteering consumes the steering inputs queued on the channel at the

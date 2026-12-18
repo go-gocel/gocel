@@ -35,7 +35,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
 	"io"
 	"net/http"
 	"net/url"

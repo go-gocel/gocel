@@ -10,8 +10,8 @@ package exec
 import (
 	"context"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/model"
 	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/model"
 	"sync"
 	"time"
 )

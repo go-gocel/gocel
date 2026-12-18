@@ -1,14 +1,14 @@
 // Package admission 回答一个问题：这一次调用允不允许发生。
 //
 // 它是权限词汇的唯一拥有者：调用想做什么（Effect）、碰的是什么（Resource/Scope）、
-// 谁裁决（Policy）、裁成了什么（Decision/DecisionInfo）。本包只做判断，不做执行：
+// 谁裁决（Policy）、裁成了什么（Decision）。本包只做判断，不做执行：
 // 没有I/O、不阻塞、不持有状态，同一个请求永远得到同一个裁决。
 //
 // # 在项目中的位置
 //
 // 叶子模块：只依赖标准库。tools 用 Effect 声明副作用；loop/exec 在每次工具调用前
 // 拿本包的 Policy 做裁决（Admit 在 loop/exec，不在这里——强制是内核的事，判断才是
-// 本包的事）；event 的裁决帧携带本包的 DecisionInfo；agent 把宿主的策略装进运行。
+// 本包的事）；event 的裁决帧携带 event.DecisionInfo；agent 把宿主的策略装进运行。
 //
 // # 提供的功能
 //
@@ -30,7 +30,6 @@
 //	  .Intersect(o)  两个范围的交集（交集为空 = 什么都碰不到）
 //	Decision         裁决结果：Kind（Allow / Ask / Deny）+ Reason
 //	DecisionKind     裁决的种类：Allow 放行；Ask 先问人再放行；Deny 拒绝
-//	DecisionInfo     裁决在事件流上的载荷：谁、在哪一步、对哪个工具、裁了什么、为什么
 //
 // 二、副作用
 //

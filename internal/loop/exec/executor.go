@@ -5,8 +5,8 @@ import (
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/state"
-	"github.com/go-gocel/gocel/internal/model"
 	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/model"
 )
 
 // Executor is the thin per-turn Ports implementation. It borrows the

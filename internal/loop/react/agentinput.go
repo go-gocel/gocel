@@ -1,6 +1,6 @@
 package react
 
-import "github.com/go-gocel/gocel/internal/model"
+import "github.com/go-gocel/gocel/model"
 
 // AgentInput is the input to an Agent's Run method: the messages to run, the
 // system prompt, and options.

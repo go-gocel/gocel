@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/model"
 	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/model"
 
 	"github.com/go-gocel/gocel/internal/tools/callable"
 	"github.com/go-gocel/gocel/internal/workspace/pathspec"

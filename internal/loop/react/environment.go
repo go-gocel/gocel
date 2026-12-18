@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"github.com/go-gocel/gocel/internal/admission"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
 	"strings"
 )
 

@@ -3,10 +3,10 @@ package tools
 import (
 	"context"
 
-	"github.com/go-gocel/gocel/internal/channel"
-	"github.com/go-gocel/gocel/internal/event"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/internal/workspace"
+	"github.com/go-gocel/gocel/model"
 )
 
 // Run is what a capability may ask of the run it executes in: which run it

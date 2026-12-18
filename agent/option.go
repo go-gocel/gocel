@@ -4,8 +4,8 @@ import (
 	"github.com/go-gocel/gocel/internal/admission"
 	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/model"
 	"github.com/go-gocel/gocel/internal/workspace"
+	"github.com/go-gocel/gocel/model"
 )
 
 type Option func(*agentConfig)

@@ -9,7 +9,7 @@ import (
 	"github.com/go-gocel/gocel/internal/session"
 	"github.com/go-gocel/gocel/internal/tools"
 
-	"github.com/go-gocel/gocel/internal/channel"
+	"github.com/go-gocel/gocel/channel"
 )
 
 // ── Interceptor set storage ─────────────────────────────────────────────

@@ -1,7 +1,7 @@
 package window
 
 import (
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
 )
 
 func (w *Window) stillOverBudget(cut int) bool {

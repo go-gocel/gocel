@@ -3,8 +3,8 @@ package event
 import (
 	"time"
 
-	"github.com/go-gocel/gocel/internal/channel"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/model"
 )
 
 // InboundKind classifies a message injected into a run's channel.

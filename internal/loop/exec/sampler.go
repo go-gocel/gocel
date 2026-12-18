@@ -3,8 +3,8 @@ package exec
 import (
 	"context"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
-	"github.com/go-gocel/gocel/internal/model"
 	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/model"
 )
 
 // sampler is the tools.Sampler an in-run collaborator (an external host answering

@@ -2,7 +2,7 @@ package conversation
 
 import (
 	"context"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
 )
 
 // Conversation is the L1 port that owns the live conversation state the Kernel

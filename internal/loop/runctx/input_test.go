@@ -3,11 +3,11 @@ package runctx
 import (
 	"context"
 	"errors"
-	"github.com/go-gocel/gocel/internal/event"
+	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/internal/loop/state"
 	"testing"
 
-	"github.com/go-gocel/gocel/internal/channel"
+	"github.com/go-gocel/gocel/channel"
 )
 
 // observed captures what the "human" saw while the run awaited input.

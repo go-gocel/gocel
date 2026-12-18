@@ -5,8 +5,8 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/channel"
 	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
 	"github.com/go-gocel/gocel/internal/extension/set"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
@@ -14,9 +14,9 @@ import (
 	"github.com/go-gocel/gocel/internal/loop/registry"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/loop/state"
-	"github.com/go-gocel/gocel/internal/model"
 	"github.com/go-gocel/gocel/internal/tools"
 	"github.com/go-gocel/gocel/internal/workspace"
+	"github.com/go-gocel/gocel/model"
 )
 
 // Agent is one running agent: a kernel, its extension set and the session

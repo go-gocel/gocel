@@ -7,7 +7,7 @@ import (
 	"fmt"
 	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
 	react "github.com/go-gocel/gocel/internal/loop/react"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
 	"strings"
 
 	"github.com/go-gocel/gocel/internal/tools"

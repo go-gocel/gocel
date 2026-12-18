@@ -3,7 +3,7 @@ package read
 import (
 	"encoding/base64"
 	"fmt"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
 	"net/http"
 	"os"
 

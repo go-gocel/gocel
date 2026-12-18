@@ -2,7 +2,7 @@ package window
 
 import (
 	"context"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
 )
 
 func (w *Window) Context(context.Context) []*model.Message {

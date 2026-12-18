@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/go-gocel/gocel/internal/event"
-		"github.com/go-gocel/gocel/internal/loop/conversation"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/internal/loop/conversation"
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/model"
 	"github.com/go-gocel/gocel/internal/session"
+	"github.com/go-gocel/gocel/model"
 )
 
 // React is the generic ReAct agent loop. It drives the model/tool cycle

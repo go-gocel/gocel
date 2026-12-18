@@ -2,7 +2,7 @@ package session
 
 import (
 	"errors"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
 	"time"
 )
 

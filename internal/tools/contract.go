@@ -3,8 +3,8 @@ package tools
 import (
 	"context"
 	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/model"
 	"github.com/go-gocel/gocel/internal/session"
+	"github.com/go-gocel/gocel/model"
 )
 
 // Callable is the model-callable payload the runtime executes — the concrete

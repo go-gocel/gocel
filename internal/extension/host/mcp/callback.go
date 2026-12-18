@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/go-gocel/gocel/internal/event"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/internal/session"
 	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/model"
 	"strings"
 	"time"
 )

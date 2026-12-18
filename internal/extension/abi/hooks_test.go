@@ -3,12 +3,12 @@ package abi
 import (
 	"context"
 	"errors"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/channel"
-	"github.com/go-gocel/gocel/internal/event"
 	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
-	"github.com/go-gocel/gocel/internal/model"
 	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/model"
 	"io"
 	"iter"
 	"testing"
@@ -164,7 +164,7 @@ func TestDecisionFrameObservedAsEvent(t *testing.T) {
 	m := &recordingModule{}
 	ch := &fakeChannel{done: make(chan struct{}), frames: []*event.Frame{
 		{Kind: event.FrameMark, Mark: event.MarkDecision, Seq: 1, Invocation: "inv-1", RunPath: "a",
-			Decision: &admission.DecisionInfo{AgentName: "a", StepIndex: 2, Tool: "shell", Args: `{"cmd":"ls"}`, Decision: "denied", Reason: "read-only"}},
+			Decision: &event.DecisionInfo{AgentName: "a", StepIndex: 2, Tool: "shell", Args: `{"cmd":"ls"}`, Decision: "denied", Reason: "read-only"}},
 	}}
 	reg := &frameSourceRegistrar{ch: ch}
 	stop := AdaptHooks(m).RegisterHooks(reg)

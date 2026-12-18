@@ -7,8 +7,8 @@ import (
 	"github.com/go-gocel/gocel/internal/admission"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/model"
 	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/model"
 )
 
 func runToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Call, registry tools.Registry, cfg *toolExecConfig) (res toolExecResult) {

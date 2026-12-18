@@ -5,8 +5,8 @@ import (
 	"errors"
 
 	"github.com/go-gocel/gocel/internal/loop/conversation"
-	"github.com/go-gocel/gocel/internal/model"
 	"github.com/go-gocel/gocel/internal/window"
+	"github.com/go-gocel/gocel/model"
 )
 
 // newConversation builds the conversation state a turn drives: the window

@@ -5,8 +5,8 @@ import (
 	"github.com/go-gocel/gocel/internal/loop/conversation"
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/model"
 	"github.com/go-gocel/gocel/internal/session"
+	"github.com/go-gocel/gocel/model"
 )
 
 // Kernel executes the agent loop. It is the Kernel port: it receives the

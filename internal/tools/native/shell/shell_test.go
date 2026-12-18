@@ -2,9 +2,9 @@ package shell
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/channel"
-	"github.com/go-gocel/gocel/internal/event"
 	"github.com/go-gocel/gocel/internal/tools"
 	"os"
 	"os/exec"
