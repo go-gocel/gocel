@@ -41,7 +41,7 @@ type StopError struct {
 // Error 渲染停止信号。
 func (e *StopError) Error() string {
 	if e.Reason == "" {
-		return "tools: run stopped"
+		return "toolexec: run stopped"
 	}
 	return "runtime: run stopped: " + e.Reason
 }

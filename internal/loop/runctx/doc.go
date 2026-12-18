@@ -4,14 +4,14 @@
 // # 它是什么
 //
 // 内核视角的运行环境契约（RunContext）及其实现。它是扩展、工具与宿主看到的运行的
-// 完整形态；能力只看见其中一部分（tools.Run、runctx.Run）。
+// 完整形态；能力只看见其中一部分（tools.Run、hitl.Run）。
 //
 // # 在项目中的位置
 //
 // loop 的子包。依赖 channel、event、admission、model、session、tools、
-// workspace、loop/state。被 react、exec、hooks 使用。另拥有人工介入策略
-// （InputResolver/InProcessResolver/ErrInput*）：RequestInput 背后的端口及其
-// 默认实现，声明在唯一消费它的地方。
+// workspace、loop/state、hitl。被 react、exec、hooks 使用。人工介入契约在公开包
+// hitl（InputResolver、Run、进程内默认策略）；本包只持有配置进来的策略，不安装
+// 默认——无策略时 RequestInput 以 hitl.ErrInputUnavailable fail-closed。
 //
 // # 开放的 API
 //
@@ -25,7 +25,7 @@
 //	WithCall(runCtx, id, name) RunContext   一次工具调用范围内的副本（Emit 盖上调用身份）
 //	Phase / PhaseRunning / PhaseAwaitingInput
 //
-// 编译期保证：RunContext 满足 tools.Run 与 runctx.Run。
+// 编译期保证：RunContext 满足 tools.Run 与 hitl.Run。
 //
 // # 怎么用
 //
