@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
 	"io"
 	"net/http"
 	"strings"
@@ -659,8 +659,8 @@ func toWireResponseFormat(f *model.ResponseFormat) *wireFormat {
 // 裸 data: 行，携带部分 generateResponse。函数调用整块到达而非分片，故无需按索引
 // 合并。
 type streamReader struct {
-	body io.ReadCloser
-	sc   *transport.SSEScanner
+	body  io.ReadCloser
+	sc    *transport.SSEScanner
 	model string
 
 	doneCh   chan struct{}

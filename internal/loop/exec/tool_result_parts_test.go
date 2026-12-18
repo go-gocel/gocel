@@ -2,9 +2,9 @@ package exec
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/registry"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/model"
 	"testing"
 )
 
@@ -15,20 +15,20 @@ type screenshotTool struct{}
 func (s *screenshotTool) Name() string           { return "screenshot" }
 func (s *screenshotTool) Description() string    { return "capture a screenshot" }
 func (s *screenshotTool) Schema() map[string]any { return map[string]any{"type": "object"} }
-func (s *screenshotTool) Meta() tools.ToolMeta {
-	return tools.ToolMeta{Kind: tools.ToolKindFunction}
+func (s *screenshotTool) Meta() extension.ToolMeta {
+	return extension.ToolMeta{Kind: extension.ToolKindFunction}
 }
-func (s *screenshotTool) Run(ctx context.Context, env tools.Run, args string) (string, error) {
+func (s *screenshotTool) Run(ctx context.Context, env extension.Run, args string) (string, error) {
 	return "[screenshot:shot_1]", nil
 }
-func (s *screenshotTool) RunResult(ctx context.Context, env tools.Run, args string) (string, []model.ContentPart, error) {
+func (s *screenshotTool) RunResult(ctx context.Context, env extension.Run, args string) (string, []model.ContentPart, error) {
 	return "[screenshot:shot_1]", []model.ContentPart{
 		model.NewImageDataPart("iVBORw0KGgo=", "image/png", "auto"),
 	}, nil
 }
 
 func newScreenshotRuntime() *Executor {
-	reg := registry.NewRegistry([]tools.Callable{&screenshotTool{}})
+	reg := registry.NewRegistry([]extension.Callable{&screenshotTool{}})
 	return NewExecutor(&mockModel{}, reg)
 }
 
@@ -48,7 +48,7 @@ func execScreenshot(t *testing.T, rt *Executor) *model.Message {
 // own multimodal parts.
 func TestInterceptorToolResult_KeepsPartsWhenOnlyTextRewritten(t *testing.T) {
 	rt := newScreenshotRuntime()
-	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+	rt.OnInterceptor(func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
 		res, err := next(ctx, call)
 		if err != nil {
 			return res, err
@@ -70,7 +70,7 @@ func TestInterceptorToolResult_KeepsPartsWhenOnlyTextRewritten(t *testing.T) {
 // parts in the same step.
 func TestInterceptorToolResult_ReplacesParts(t *testing.T) {
 	rt := newScreenshotRuntime()
-	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+	rt.OnInterceptor(func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
 		res, err := next(ctx, call)
 		if err != nil {
 			return res, err

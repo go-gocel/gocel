@@ -4,26 +4,8 @@ import (
 	"context"
 	"iter"
 
-	"github.com/go-gocel/gocel/internal/channel"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/channel"
 )
-
-// ── Registration ─────────────────────────────────────────────────────────
-
-// Registrar is the interface through which modules register the single
-// extension callback mechanism (the Interceptor). Lifecycle observation
-// travels on the event stream instead (RunContext.Emit → Channel → Frame);
-// there are no per-phase hook types.
-//
-// Registrar 是模块注册唯一扩展回调机制（拦截器）的接口。生命周期观测改走事件流
-// （RunContext.Emit → Channel → Frame）；不存在逐阶段的钩子类型。
-type Registrar interface {
-	// OnInterceptor registers the single extension callback mechanism. The
-	// first registered interceptor is outermost (D8).
-	//
-	// OnInterceptor 注册唯一的扩展回调机制。先注册者居最外层（D8）。
-	OnInterceptor(fn tools.Interceptor) func()
-}
 
 // FrameSource is the optional capability a Registrar exposes so a module
 // bridge can observe a session's lifecycle frames. A registrar without it

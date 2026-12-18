@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/event"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
 	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/internal/toolkit"
+	"github.com/go-gocel/gocel/model"
 	"io"
 	"sort"
 	"sync/atomic"
@@ -95,7 +96,7 @@ type ExtEvent struct {
 //
 // 返回 Type 与收到的不一致时视为非改写，忽略。
 type ExtHooks interface {
-	OnEvent(ctx context.Context, runCtx tools.Run, evt ExtEvent) (ExtEvent, error)
+	OnEvent(ctx context.Context, runCtx extension.Run, evt ExtEvent) (ExtEvent, error)
 }
 
 // HooksAdapter registers an external module's event bridge on a registrar and
@@ -107,7 +108,7 @@ type ExtHooks interface {
 // 闭包。它是 lifecycle 折入扩展 RegisterHooks 的模块位置适配器（ext 保持无框架
 // 依赖）。
 type HooksAdapter interface {
-	RegisterHooks(rt extcontract.Registrar) func()
+	RegisterHooks(rt extension.Registrar) func()
 }
 
 // AdaptHooks folds an ExtHooks into a HooksAdapter, registering ONE
@@ -130,7 +131,7 @@ type extHooksAdapter struct {
 	m ExtHooks
 }
 
-func (b *extHooksAdapter) RegisterHooks(rt extcontract.Registrar) func() {
+func (b *extHooksAdapter) RegisterHooks(rt extension.Registrar) func() {
 	if b.m == nil {
 		return nil
 	}
@@ -154,7 +155,7 @@ func (b *extHooksAdapter) RegisterHooks(rt extcontract.Registrar) func() {
 // 模块在事件流上观测 agent/step 生命周期，而非经回调。非 extcontract.FrameSource 的
 // 注册器（隔离运行时、测试）得到空操作；模块仍有拦截器。订阅水位之前的回放被
 // 跳过，故模块从安装起观测。
-func (b *extHooksAdapter) observeFrames(rt extcontract.Registrar) func() {
+func (b *extHooksAdapter) observeFrames(rt extension.Registrar) func() {
 	src, ok := rt.(extcontract.FrameSource)
 	if !ok {
 		return func() {}
@@ -250,7 +251,7 @@ func (b *extHooksAdapter) dispatchFrame(ctx context.Context, f *event.Frame) {
 // （流式则包装以在 EOF 观测）；工具调用执行前派发 tool_call，执行后派发
 // tool_result。纯观察生命周期事件（agent_start/agent_end/step_start/step_end）
 // 经 observeFrames 走帧流，不经本缝。
-func (b *extHooksAdapter) intercept(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+func (b *extHooksAdapter) intercept(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
 	if call == nil {
 		return next(ctx, call)
 	}
@@ -262,7 +263,7 @@ func (b *extHooksAdapter) intercept(ctx context.Context, runCtx tools.Run, call 
 		return nil, err
 	}
 	if res == nil {
-		res = &tools.CallResult{}
+		res = &extension.CallResult{}
 	}
 	if err := b.afterCall(ctx, runCtx, call, res); err != nil {
 		return nil, err
@@ -275,11 +276,11 @@ func (b *extHooksAdapter) intercept(ctx context.Context, runCtx tools.Run, call 
 //
 // beforeCall 按 Call 的种类派发调用前改写（model_call / tool_call），并把可写
 // 字段应用到 Call。
-func (b *extHooksAdapter) beforeCall(ctx context.Context, runCtx tools.Run, call *tools.Call) error {
+func (b *extHooksAdapter) beforeCall(ctx context.Context, runCtx extension.Run, call *extension.Call) error {
 	switch call.Kind {
-	case tools.CallKindTool:
+	case extension.CallKindTool:
 		return b.toolCallEvent(ctx, runCtx, call)
-	case tools.CallKindModel:
+	case extension.CallKindModel:
 		return b.modelCallEvent(ctx, runCtx, call)
 	}
 	return nil
@@ -295,11 +296,11 @@ func (b *extHooksAdapter) beforeCall(ctx context.Context, runCtx tools.Run, call
 // afterCall 按 Call 的种类派发调用后改写：工具调用为 tool_result，模型调用为
 // model_result。model_result 同样经拦截器观测：改写应用于返回的 response/usage，
 // 流式则在流结束时触发观测（此时 chunk 已被消费，故流式响应仅观测）。
-func (b *extHooksAdapter) afterCall(ctx context.Context, runCtx tools.Run, call *tools.Call, res *tools.CallResult) error {
+func (b *extHooksAdapter) afterCall(ctx context.Context, runCtx extension.Run, call *extension.Call, res *extension.CallResult) error {
 	switch call.Kind {
-	case tools.CallKindTool:
+	case extension.CallKindTool:
 		return b.toolResultEvent(ctx, runCtx, call, res)
-	case tools.CallKindModel:
+	case extension.CallKindModel:
 		if call.Streaming {
 			if res.Reader != nil {
 				res.Reader = &modelResultReader{ctx: ctx, b: b, runCtx: runCtx, call: call, raw: res.Reader}
@@ -315,7 +316,7 @@ func (b *extHooksAdapter) afterCall(ctx context.Context, runCtx tools.Run, call 
 // response/usage back to the CallResult.
 //
 // modelResultEvent 派发 model_result，并把返回的 response/usage 写回 CallResult。
-func (b *extHooksAdapter) modelResultEvent(ctx context.Context, runCtx tools.Run, call *tools.Call, res *tools.CallResult) error {
+func (b *extHooksAdapter) modelResultEvent(ctx context.Context, runCtx extension.Run, call *extension.Call, res *extension.CallResult) error {
 	evt := ExtEvent{Type: EventModelResult, Payload: map[string]any{
 		keyAgentName: call.AgentName,
 		keyStepIndex: call.StepIndex,
@@ -352,8 +353,8 @@ func (b *extHooksAdapter) modelResultEvent(ctx context.Context, runCtx tools.Run
 type modelResultReader struct {
 	ctx    context.Context
 	b      *extHooksAdapter
-	runCtx tools.Run
-	call   *tools.Call
+	runCtx extension.Run
+	call   *extension.Call
 	raw    model.StreamReader
 	closed atomic.Bool
 }
@@ -401,7 +402,7 @@ func (r *modelResultReader) Done() <-chan struct{} { return r.raw.Done() }
 // the CallResult.
 //
 // toolResultEvent 派发 tool_result，并把返回的 result 写回 CallResult。
-func (b *extHooksAdapter) toolResultEvent(ctx context.Context, runCtx tools.Run, call *tools.Call, res *tools.CallResult) error {
+func (b *extHooksAdapter) toolResultEvent(ctx context.Context, runCtx extension.Run, call *extension.Call, res *extension.CallResult) error {
 	evt := ExtEvent{Type: EventToolResult, Payload: map[string]any{
 		keyName:      call.Name,
 		keyResult:    res.Content,
@@ -427,7 +428,7 @@ func (b *extHooksAdapter) toolResultEvent(ctx context.Context, runCtx tools.Run,
 // modelCallEvent 先派发 messages 事件（已构建的上下文，可观测可改写），再派发
 // model_call，并把返回的 messages 在生成前写回 Call。两处改写都收于此，保持
 // 唯一改写缝：拦截器。
-func (b *extHooksAdapter) modelCallEvent(ctx context.Context, runCtx tools.Run, call *tools.Call) error {
+func (b *extHooksAdapter) modelCallEvent(ctx context.Context, runCtx extension.Run, call *extension.Call) error {
 	if err := b.messagesEvent(ctx, runCtx, call); err != nil {
 		return err
 	}
@@ -454,7 +455,7 @@ func (b *extHooksAdapter) modelCallEvent(ctx context.Context, runCtx tools.Run, 
 // list back to the Call.
 //
 // messagesEvent 派发 messages 事件，并把返回的消息列表写回 Call。
-func (b *extHooksAdapter) messagesEvent(ctx context.Context, runCtx tools.Run, call *tools.Call) error {
+func (b *extHooksAdapter) messagesEvent(ctx context.Context, runCtx extension.Run, call *extension.Call) error {
 	evt := ExtEvent{Type: EventMessages, Payload: map[string]any{
 		keyCount:    len(call.Messages),
 		keyMessages: call.Messages,
@@ -477,7 +478,7 @@ func (b *extHooksAdapter) messagesEvent(ctx context.Context, runCtx tools.Run, c
 // Call before execution.
 //
 // toolCallEvent 派发 tool_call，并把返回的 args 在执行前写回 Call。
-func (b *extHooksAdapter) toolCallEvent(ctx context.Context, runCtx tools.Run, call *tools.Call) error {
+func (b *extHooksAdapter) toolCallEvent(ctx context.Context, runCtx extension.Run, call *extension.Call) error {
 	evt := ExtEvent{Type: EventToolCall, Payload: map[string]any{
 		keyName:      call.Name,
 		keyArgs:      call.Args,
@@ -504,7 +505,7 @@ func (b *extHooksAdapter) toolCallEvent(ctx context.Context, runCtx tools.Run, c
 // dispatch 运行 OnEvent 并返回要写回的载荷。它是事件跨越语言边界的唯一位置。
 // 当模块未阻断、但返回了不同的事件类型（即并非改写）时，返回 nil 载荷与 nil
 // error。
-func (b *extHooksAdapter) dispatch(ctx context.Context, runCtx tools.Run, evt ExtEvent) (map[string]any, error) {
+func (b *extHooksAdapter) dispatch(ctx context.Context, runCtx extension.Run, evt ExtEvent) (map[string]any, error) {
 	out, err := b.m.OnEvent(ctx, runCtx, evt)
 	if err != nil {
 		return nil, err
@@ -535,7 +536,7 @@ func stopSignal(p map[string]any) error {
 	if !ok || reason == "" {
 		return nil
 	}
-	return tools.StopRun(reason)
+	return toolkit.StopRun(reason)
 }
 
 // ── write-back decoders ──────────────────────────────────────────────────

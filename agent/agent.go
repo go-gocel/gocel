@@ -5,18 +5,18 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/channel"
-	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/conversation"
+	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/hitl"
 	"github.com/go-gocel/gocel/internal/extension/set"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	react "github.com/go-gocel/gocel/internal/loop/react"
 	"github.com/go-gocel/gocel/internal/loop/registry"
-	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/loop/state"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/tools"
-	"github.com/go-gocel/gocel/internal/workspace"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/workspace"
 )
 
 // Agent is one running agent: a kernel, its extension set and the session
@@ -34,7 +34,7 @@ type Agent struct {
 	model model.ChatModel
 
 	kernel   react.Kernel
-	registry tools.Registry
+	registry extension.Registry
 	hooks    *hooks.Hooks
 	state    state.StateManager
 	channel  channel.Channel
@@ -70,12 +70,13 @@ type agentConfig struct {
 	model     model.ChatModel
 	workspace workspace.Workspace
 
-	extensions    []extcontract.Extension
+	extensions    []extension.Extension
 	policy        admission.Policy
 	systemPrompt  string
 	maxSteps      int
 	environment   func() map[string]any
-	inputResolver runctx.InputResolver
+	inputResolver hitl.InputResolver
+	conversation  func(model.ChatModel) conversation.Conversation
 }
 
 func New(opts ...Option) (*Agent, error) {

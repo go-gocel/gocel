@@ -3,12 +3,13 @@ package react
 import (
 	"context"
 	"errors"
+	"github.com/go-gocel/gocel/extension"
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/loop/state"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/session"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/internal/toolkit"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/result"
 	"testing"
 )
 
@@ -33,7 +34,7 @@ type endlessPorts struct {
 
 func (p *endlessPorts) CallModel(context.Context, runctx.RunContext, []*model.Message, ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	if p.stopAt > 0 && p.steps >= p.stopAt {
-		return nil, nil, tools.StopRun("test: enough steps")
+		return nil, nil, toolkit.StopRun("test: enough steps")
 	}
 	p.steps++
 	return &model.Message{
@@ -54,7 +55,7 @@ func (p *endlessPorts) CountTokens(context.Context, []*model.Message, ...model.G
 	return 0, nil
 }
 
-func (p *endlessPorts) ListTools(context.Context) []tools.Callable { return nil }
+func (p *endlessPorts) ListTools(context.Context) []extension.Callable { return nil }
 
 func (p *endlessPorts) State() state.StateManager { return nil }
 
@@ -99,7 +100,7 @@ func TestReact_UnsetBudgetHasNoStepCeiling(t *testing.T) {
 	if ports.steps != want {
 		t.Fatalf("model was called %d times, want %d: an unset budget must not cap the run (got %v)", ports.steps, want, res.Reason)
 	}
-	if res.Reason != session.TerminateAborted {
+	if res.Reason != result.TerminateAborted {
 		t.Fatalf("Reason = %v, want TerminateAborted from the test's own stop", res.Reason)
 	}
 }
@@ -126,7 +127,7 @@ func TestReact_ExplicitBudgetStillBounds(t *testing.T) {
 	if ports.steps != budget {
 		t.Fatalf("model was called %d times, want exactly the %d-step budget", ports.steps, budget)
 	}
-	if res.Reason != session.TerminateMaxSteps {
+	if res.Reason != result.TerminateMaxSteps {
 		t.Fatalf("Reason = %v, want TerminateMaxSteps", res.Reason)
 	}
 }

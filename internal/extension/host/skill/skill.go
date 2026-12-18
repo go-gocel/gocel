@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/tools"
-	"github.com/go-gocel/gocel/internal/workspace"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/workspace"
 	"os"
 	"path/filepath"
 	"sort"
@@ -46,7 +46,7 @@ type skillInfo struct {
 // Compiler 实现 host.CompileFunc：扫描每个配置根目录，并为每个技能返回一个
 // CallableSpec。没有任何可读技能的根目录 fail-closed（空产物是编程错误，不是合法
 // 扩展）。
-func Compiler(_ context.Context, runCtx tools.Run, code []byte) (host.Artifact, error) {
+func Compiler(_ context.Context, runCtx extension.Run, code []byte) (host.Artifact, error) {
 	var spec skillSpec
 	if err := json.Unmarshal(code, &spec); err != nil {
 		return host.Artifact{}, fmt.Errorf("skill: decode config: %w", err)
@@ -82,7 +82,15 @@ func Compiler(_ context.Context, runCtx tools.Run, code []byte) (host.Artifact, 
 				Description: info.Description,
 				Schema:      emptySchema(),
 				Effects:     []admission.Effect{admission.EffectRead},
-				Source:      tools.HostSkill,
+				// The skill host reads SKILL.md and bundled files and does
+				// nothing else; what it provides is exactly what it declares.
+				// Without this the kernel's host floor is empty and every
+				// skill call is refused before the policy is even asked.
+				//
+				// 技能宿主只读取 SKILL.md 与附带文件，别无其他；它提供的恰是它声明的。
+				// 缺了这一项，内核的宿主底线为空，每次技能调用在问到策略之前即被拒绝。
+				Provided: admission.NewEffectSet(admission.EffectRead),
+				Source:   extension.HostSkill,
 			},
 			Inv: &invoker{dir: info.dir},
 		})
@@ -103,7 +111,7 @@ type invoker struct {
 // skill takes no arguments (its value is the instructions themselves).
 //
 // Invoke 返回技能指引与支撑文件清单。技能不接受参数（其价值即指引本身）。
-func (i *invoker) Invoke(_ context.Context, _ tools.Run, _ string) (string, error) {
+func (i *invoker) Invoke(_ context.Context, _ extension.Run, _ string) (string, error) {
 	data, err := os.ReadFile(filepath.Join(i.dir, skillFileName))
 	if err != nil {
 		return "", fmt.Errorf("skill: read manifest: %w", err)
@@ -133,7 +141,7 @@ func emptySchema() map[string]any {
 // resolveRoots 把配置的根目录转为绝对目录。绝对根原样使用；相对根按运行的
 // workspace 解析，因为进程工作目录是二进制启动处，与运行被给定的 workspace 无关。
 // 无 workspace 时没有任何可解析基准，故相对根作为错误返回而非猜测。
-func resolveRoots(runCtx tools.Run, dirs []string) ([]string, error) {
+func resolveRoots(runCtx extension.Run, dirs []string) ([]string, error) {
 	roots := make([]string, 0, len(dirs))
 	for _, dir := range dirs {
 		if filepath.IsAbs(dir) {

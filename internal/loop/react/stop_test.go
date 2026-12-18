@@ -3,12 +3,13 @@ package react
 import (
 	"context"
 	"errors"
+	"github.com/go-gocel/gocel/extension"
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/loop/state"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/session"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/internal/toolkit"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/result"
 	"strings"
 	"testing"
 )
@@ -26,7 +27,7 @@ type stopPorts struct {
 
 func (p *stopPorts) CallModel(context.Context, runctx.RunContext, []*model.Message, ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	if p.fromModel {
-		return nil, nil, tools.StopRun("guard: budget")
+		return nil, nil, toolkit.StopRun("guard: budget")
 	}
 	return &model.Message{
 		Role:      model.RoleAssistant,
@@ -40,7 +41,7 @@ func (p *stopPorts) CallModelStream(context.Context, runctx.RunContext, []*model
 
 func (p *stopPorts) ExecTools(context.Context, runctx.RunContext, []*model.Call) ([]*model.Message, error) {
 	if p.fromTools {
-		return nil, tools.StopRun("guard: budget")
+		return nil, toolkit.StopRun("guard: budget")
 	}
 	return nil, nil
 }
@@ -49,7 +50,7 @@ func (p *stopPorts) CountTokens(context.Context, []*model.Message, ...model.GenO
 	return 0, nil
 }
 
-func (p *stopPorts) ListTools(context.Context) []tools.Callable { return nil }
+func (p *stopPorts) ListTools(context.Context) []extension.Callable { return nil }
 
 func (p *stopPorts) State() state.StateManager { return nil }
 
@@ -82,7 +83,7 @@ func TestReact_StopsOrderly(t *testing.T) {
 				Input:        []*model.Message{model.NewUserMessage("go")},
 			})
 
-			if res.Reason != session.TerminateAborted {
+			if res.Reason != result.TerminateAborted {
 				t.Fatalf("Reason = %v, want TerminateAborted (err=%v)", res.Reason, res.Err)
 			}
 			if res.Err == nil || !strings.Contains(res.Err.Error(), "guard: budget") {

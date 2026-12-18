@@ -3,12 +3,13 @@ package abi
 import (
 	"context"
 	"errors"
-	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/channel"
-	"github.com/go-gocel/gocel/internal/event"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
 	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/internal/toolkit"
+	"github.com/go-gocel/gocel/model"
 	"io"
 	"iter"
 	"testing"
@@ -23,7 +24,7 @@ type recordingModule struct {
 	blockOn map[string]error
 }
 
-func (r *recordingModule) OnEvent(_ context.Context, _ tools.Run, evt ExtEvent) (ExtEvent, error) {
+func (r *recordingModule) OnEvent(_ context.Context, _ extension.Run, evt ExtEvent) (ExtEvent, error) {
 	r.events = append(r.events, evt)
 	if err, ok := r.blockOn[evt.Type]; ok {
 		return evt, err
@@ -36,7 +37,7 @@ func (r *recordingModule) OnEvent(_ context.Context, _ tools.Run, evt ExtEvent) 
 //
 // captureRegistrar 记录注册到它的钩子，使测试能触发它们并检查模块观察到的事件。
 type captureRegistrar struct {
-	interceptor tools.Interceptor
+	interceptor extension.Interceptor
 }
 
 // recordingNext records that the chain was allowed to proceed, and yields a
@@ -45,18 +46,18 @@ type captureRegistrar struct {
 // recordingNext 记录链被允许继续，并产出可配置的工具结果。
 type recordingNext struct {
 	called bool
-	res    *tools.CallResult
+	res    *extension.CallResult
 }
 
-func (n *recordingNext) next(context.Context, *tools.Call) (*tools.CallResult, error) {
+func (n *recordingNext) next(context.Context, *extension.Call) (*extension.CallResult, error) {
 	n.called = true
 	if n.res == nil {
-		n.res = &tools.CallResult{}
+		n.res = &extension.CallResult{}
 	}
 	return n.res, nil
 }
 
-func (c *captureRegistrar) OnInterceptor(fn tools.Interceptor) func() {
+func (c *captureRegistrar) OnInterceptor(fn extension.Interceptor) func() {
 	c.interceptor = fn
 	return func() {}
 }
@@ -64,7 +65,7 @@ func (c *captureRegistrar) OnInterceptor(fn tools.Interceptor) func() {
 // runIntercept drives the registered interceptor with one Call.
 //
 // runIntercept 用一次工具 Call 驱动已注册的拦截器。
-func runIntercept(t *testing.T, reg *captureRegistrar, call *tools.Call) (*recordingNext, error) {
+func runIntercept(t *testing.T, reg *captureRegistrar, call *extension.Call) (*recordingNext, error) {
 	t.Helper()
 	if reg.interceptor == nil {
 		t.Fatal("no interceptor registered")
@@ -84,11 +85,11 @@ func TestAdaptHooksRegistersInterceptor(t *testing.T) {
 	}
 }
 
-// fakeChannel is a minimal tools.Run whose Events replays a fixed frame
+// fakeChannel is a minimal extension.Run whose Events replays a fixed frame
 // slice, so frame observation can be tested deterministically. All other
 // methods are unused (embedded nil interface).
 type fakeChannel struct {
-	tools.Run
+	extension.Run
 	frames []*event.Frame
 	done   chan struct{}
 }
@@ -164,7 +165,7 @@ func TestDecisionFrameObservedAsEvent(t *testing.T) {
 	m := &recordingModule{}
 	ch := &fakeChannel{done: make(chan struct{}), frames: []*event.Frame{
 		{Kind: event.FrameMark, Mark: event.MarkDecision, Seq: 1, Invocation: "inv-1", RunPath: "a",
-			Decision: &admission.DecisionInfo{AgentName: "a", StepIndex: 2, Tool: "shell", Args: `{"cmd":"ls"}`, Decision: "denied", Reason: "read-only"}},
+			Decision: &event.DecisionInfo{AgentName: "a", StepIndex: 2, Tool: "shell", Args: `{"cmd":"ls"}`, Decision: "denied", Reason: "read-only"}},
 	}}
 	reg := &frameSourceRegistrar{ch: ch}
 	stop := AdaptHooks(m).RegisterHooks(reg)
@@ -189,8 +190,8 @@ func TestToolCallEventDelivered(t *testing.T) {
 	reg := &captureRegistrar{}
 	AdaptHooks(m).RegisterHooks(reg)
 
-	call := &tools.Call{
-		Kind:         tools.CallKindTool,
+	call := &extension.Call{
+		Kind:         extension.CallKindTool,
 		Name:         "write",
 		Args:         `{"path":"/tmp/x"}`,
 		Effects:      []admission.Effect{admission.EffectWrite, admission.EffectExec},
@@ -224,7 +225,7 @@ func TestBlockPropagatesAsHookError(t *testing.T) {
 	reg := &captureRegistrar{}
 	AdaptHooks(m).RegisterHooks(reg)
 
-	call := &tools.Call{Kind: tools.CallKindTool, Name: "shell", Args: `rm -rf`}
+	call := &extension.Call{Kind: extension.CallKindTool, Name: "shell", Args: `rm -rf`}
 	_, err := runIntercept(t, reg, call)
 	if err == nil || err.Error() != "denied" {
 		t.Fatalf("intercept err = %v, want denied", err)
@@ -241,7 +242,7 @@ func TestBlockPropagatesAsHookError(t *testing.T) {
 // 边界回传事件的 wasm/jsonrpc 模块）。
 type rewriteModule struct{ out func(ExtEvent) ExtEvent }
 
-func (r rewriteModule) OnEvent(_ context.Context, _ tools.Run, evt ExtEvent) (ExtEvent, error) {
+func (r rewriteModule) OnEvent(_ context.Context, _ extension.Run, evt ExtEvent) (ExtEvent, error) {
 	if r.out == nil {
 		return evt, nil
 	}
@@ -255,7 +256,7 @@ func TestToolCallArgsWriteBack(t *testing.T) {
 		return evt
 	}}).RegisterHooks(reg)
 
-	call := &tools.Call{Kind: tools.CallKindTool, Name: "shell", Args: `rm -rf /`}
+	call := &extension.Call{Kind: extension.CallKindTool, Name: "shell", Args: `rm -rf /`}
 	if _, err := runIntercept(t, reg, call); err != nil {
 		t.Fatalf("intercept err = %v", err)
 	}
@@ -273,8 +274,8 @@ func TestToolResultWriteBack(t *testing.T) {
 		return evt
 	}}).RegisterHooks(reg)
 
-	call := &tools.Call{Kind: tools.CallKindTool, Name: "shell"}
-	n := &recordingNext{res: &tools.CallResult{Content: "secret output"}}
+	call := &extension.Call{Kind: extension.CallKindTool, Name: "shell"}
+	n := &recordingNext{res: &extension.CallResult{Content: "secret output"}}
 	if _, err := reg.interceptor(context.Background(), nil, call, n.next); err != nil {
 		t.Fatalf("intercept err = %v", err)
 	}
@@ -293,7 +294,7 @@ func TestModelCallMessagesWriteBackJSON(t *testing.T) {
 		return evt
 	}}).RegisterHooks(reg)
 
-	call := &tools.Call{Kind: tools.CallKindModel, Messages: []*model.Message{model.NewUserMessage("secret")}}
+	call := &extension.Call{Kind: extension.CallKindModel, Messages: []*model.Message{model.NewUserMessage("secret")}}
 	if _, err := runIntercept(t, reg, call); err != nil {
 		t.Fatalf("intercept err = %v", err)
 	}
@@ -330,8 +331,8 @@ func TestModelResultRewriteOnInterceptor(t *testing.T) {
 		return evt
 	}}).RegisterHooks(reg)
 
-	call := &tools.Call{Kind: tools.CallKindModel, AgentName: "a"}
-	n := &recordingNext{res: &tools.CallResult{Message: model.NewAssistantMessage("original")}}
+	call := &extension.Call{Kind: extension.CallKindModel, AgentName: "a"}
+	n := &recordingNext{res: &extension.CallResult{Message: model.NewAssistantMessage("original")}}
 	if _, err := reg.interceptor(context.Background(), nil, call, n.next); err != nil {
 		t.Fatalf("intercept err = %v", err)
 	}
@@ -345,9 +346,9 @@ func TestModelResultObservedOnStream(t *testing.T) {
 	reg := &captureRegistrar{}
 	AdaptHooks(m).RegisterHooks(reg)
 
-	call := &tools.Call{Kind: tools.CallKindModel, AgentName: "a", Streaming: true}
+	call := &extension.Call{Kind: extension.CallKindModel, AgentName: "a", Streaming: true}
 	raw := &fakeStream{chunks: []*model.Message{{Role: model.RoleAssistant, Content: "done"}}}
-	n := &recordingNext{res: &tools.CallResult{Reader: raw}}
+	n := &recordingNext{res: &extension.CallResult{Reader: raw}}
 	if _, err := reg.interceptor(context.Background(), nil, call, n.next); err != nil {
 		t.Fatalf("intercept err = %v", err)
 	}
@@ -375,7 +376,7 @@ func TestMessagesWriteBackReplacesList(t *testing.T) {
 		return evt
 	}}).RegisterHooks(reg)
 
-	call := &tools.Call{Kind: tools.CallKindModel, Messages: []*model.Message{model.NewSystemMessage("drop me"), model.NewUserMessage("hi")}}
+	call := &extension.Call{Kind: extension.CallKindModel, Messages: []*model.Message{model.NewSystemMessage("drop me"), model.NewUserMessage("hi")}}
 	if _, err := runIntercept(t, reg, call); err != nil {
 		t.Fatalf("intercept err = %v", err)
 	}
@@ -391,7 +392,7 @@ func TestWriteBackTypeMismatchIgnored(t *testing.T) {
 		return ExtEvent{Type: "something_else", Payload: map[string]any{"args": "should not apply"}}
 	}}).RegisterHooks(reg)
 
-	call := &tools.Call{Kind: tools.CallKindTool, Name: "shell", Args: "original"}
+	call := &extension.Call{Kind: extension.CallKindTool, Name: "shell", Args: "original"}
 	if _, err := runIntercept(t, reg, call); err != nil {
 		t.Fatalf("intercept err = %v", err)
 	}
@@ -405,7 +406,7 @@ func TestBlockTakesPrecedenceOverWriteBack(t *testing.T) {
 	blk := &recordingModule{blockOn: map[string]error{EventToolCall: errors.New("denied")}}
 	AdaptHooks(blk).RegisterHooks(reg)
 
-	call := &tools.Call{Kind: tools.CallKindTool, Name: "shell", Args: "original"}
+	call := &extension.Call{Kind: extension.CallKindTool, Name: "shell", Args: "original"}
 	_, err := runIntercept(t, reg, call)
 	if err == nil || err.Error() != "denied" {
 		t.Fatalf("err = %v, want denied", err)
@@ -422,7 +423,7 @@ func TestMalformedWriteBackBlocks(t *testing.T) {
 		return evt
 	}}).RegisterHooks(reg)
 
-	call := &tools.Call{Kind: tools.CallKindTool, Name: "shell", Args: "original"}
+	call := &extension.Call{Kind: extension.CallKindTool, Name: "shell", Args: "original"}
 	if _, err := runIntercept(t, reg, call); err == nil {
 		t.Fatal("a malformed writable field must fail closed, not be silently ignored")
 	}
@@ -447,7 +448,7 @@ type stopModule struct {
 	reason string
 }
 
-func (m *stopModule) OnEvent(_ context.Context, _ tools.Run, evt ExtEvent) (ExtEvent, error) {
+func (m *stopModule) OnEvent(_ context.Context, _ extension.Run, evt ExtEvent) (ExtEvent, error) {
 	if evt.Type == m.on {
 		evt.Payload = map[string]any{keyStop: m.reason}
 	}
@@ -456,11 +457,11 @@ func (m *stopModule) OnEvent(_ context.Context, _ tools.Run, evt ExtEvent) (ExtE
 
 // TestModuleStopSignalEndsRunOrderly pins ④'s external face: a module that
 // returns the reserved `stop` key asks the kernel to end the run orderly. The
-// adapter surfaces it as a tools.StopError through the interceptor, so the
+// adapter surfaces it as a toolkit.StopError through the interceptor, so the
 // loop halts (aborted) instead of folding it into a tool failure.
 //
 // TestModuleStopSignalEndsRunOrderly 钉住 ④ 的对外面：返回保留键 `stop` 的模块
-// 请求内核有序结束运行。适配器经拦截器将其表为 tools.StopError，使循环停下
+// 请求内核有序结束运行。适配器经拦截器将其表为 toolkit.StopError，使循环停下
 // （aborted），而非折成工具失败。
 func TestModuleStopSignalEndsRunOrderly(t *testing.T) {
 	m := &stopModule{on: EventModelCall, reason: "guard: budget"}
@@ -468,15 +469,15 @@ func TestModuleStopSignalEndsRunOrderly(t *testing.T) {
 	stop := AdaptHooks(m).RegisterHooks(reg)
 	defer stop()
 
-	_, err := runIntercept(t, reg, &tools.Call{Kind: tools.CallKindModel})
-	var se *tools.StopError
+	_, err := runIntercept(t, reg, &extension.Call{Kind: extension.CallKindModel})
+	var se *toolkit.StopError
 	if !errors.As(err, &se) {
-		t.Fatalf("interceptor err = %v, want a tools.StopError", err)
+		t.Fatalf("interceptor err = %v, want a toolkit.StopError", err)
 	}
 	if se.Reason != "guard: budget" {
 		t.Fatalf("stop reason = %q, want %q", se.Reason, "guard: budget")
 	}
-	if !errors.Is(err, tools.ErrStopRun) {
+	if !errors.Is(err, toolkit.ErrStopRun) {
 		t.Fatal("the stop error must match ErrStopRun")
 	}
 }

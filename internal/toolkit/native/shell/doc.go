@@ -1,0 +1,22 @@
+// Package shell 是内置的 shell 工具。
+//
+// # 它是什么
+//
+// 在工作区内运行 shell 命令：默认超时、并发输出流式推送、按准入策略放行。
+//
+// # 在项目中的位置
+//
+// toolkit/native 的子包（一个工具一个包）。依赖 extension、toolkit/callable、
+// workspace/pathspec、toolkit/utils 等叶子。
+//
+// # 开放的 API
+//
+// Tools() []extension.Callable   本包提供的工具
+//
+//	Option / WithShell / WithDefaultTimeout / WithMaxTimeout   选择 shell 与超时
+//	Terminal                                               运行命令的核心类型
+//
+// # 怎么用
+//
+// 宿主自行组合：agent.WithExtension(extension.NewExtension("x", shell.Tools(), nil))。
+package shell

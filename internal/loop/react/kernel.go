@@ -2,11 +2,11 @@ package react
 
 import (
 	"context"
-	"github.com/go-gocel/gocel/internal/loop/conversation"
+	"github.com/go-gocel/gocel/conversation"
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/session"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/result"
 )
 
 // Kernel executes the agent loop. It is the Kernel port: it receives the
@@ -18,7 +18,7 @@ import (
 // runctx.RunContext——身份与资源绝不经 context.Context 传递——外加它驱动的会话级
 // loopports.Ports 与本轮输入。
 type Kernel interface {
-	Run(ctx context.Context, runCtx runctx.RunContext, ports loopports.Ports, input *KernelInput) *session.Result
+	Run(ctx context.Context, runCtx runctx.RunContext, ports loopports.Ports, input *KernelInput) *result.Result
 }
 
 // KernelInput is the input for one Kernel run.

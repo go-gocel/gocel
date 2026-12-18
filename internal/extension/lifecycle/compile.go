@@ -3,25 +3,24 @@ package lifecycle
 import (
 	"context"
 	"fmt"
-	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
-	tools "github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/extension"
 	"sync"
 
 	"github.com/go-gocel/gocel/internal/extension/abi"
 	"github.com/go-gocel/gocel/internal/extension/host"
 )
 
-// CompileExtension names and folds a host artifact into a extcontract.Extension.
+// CompileExtension names and folds a host artifact into a extension.Extension.
 // Anonymous single-tool hosts take the qualified extension name; host-named
 // tools become QualifyTool(name, tool). A interceptor position folds into the
 // extension's Attach. A Reload position is not started here — it starts when
 // the extension meets its home at Attach, with the home's set as the sink.
 //
-// CompileExtension 命名并把宿主 artifact 折叠为 extcontract.Extension。匿名单工具
+// CompileExtension 命名并把宿主 artifact 折叠为 extension.Extension。匿名单工具
 // 宿主取限定扩展名；宿主命名工具变为 QualifyTool(name, tool)。模块位置折入扩展的
 // Attach。Reload 位置不在此启动——扩展在 Attach 见到家时才启动，以家的集合为
 // 刷新落点。
-func CompileExtension(ctx context.Context, name string, art host.Artifact, fallback abi.ExtCallable) (extcontract.Extension, error) {
+func CompileExtension(ctx context.Context, name string, art host.Artifact, fallback abi.ExtCallable) (extension.Extension, error) {
 	if name == "" {
 		CloseArtifact(art)
 		return nil, fmt.Errorf("lifecycle: extension name must not be empty")
@@ -55,7 +54,7 @@ func CompileExtension(ctx context.Context, name string, art host.Artifact, fallb
 	return ext, nil
 }
 
-// compiledExtension implements extcontract.Extension.
+// compiledExtension implements extension.Extension.
 type compiledExtension struct {
 	name      string
 	module    abi.ExtHooks
@@ -63,7 +62,7 @@ type compiledExtension struct {
 	fallback  abi.ExtCallable
 
 	toolsMu       sync.Mutex
-	tools         []tools.Callable
+	tools         []extension.Callable
 	callableNames []string
 	invokers      []abi.ExtInvoker
 
@@ -73,18 +72,18 @@ type compiledExtension struct {
 }
 
 var (
-	_ extcontract.Extension       = (*compiledExtension)(nil)
-	_ extcontract.ExtensionInfoer = (*compiledExtension)(nil)
+	_ extension.Extension       = (*compiledExtension)(nil)
+	_ extension.ExtensionInfoer = (*compiledExtension)(nil)
 )
 
 func (e *compiledExtension) Name() string { return e.name }
 
 // Tools returns a snapshot of the current callable set.
 // Tools 返回当前可调用集合的快照。
-func (e *compiledExtension) Callables() []tools.Callable {
+func (e *compiledExtension) Callables() []extension.Callable {
 	e.toolsMu.Lock()
 	defer e.toolsMu.Unlock()
-	return append([]tools.Callable(nil), e.tools...)
+	return append([]extension.Callable(nil), e.tools...)
 }
 
 // Attach binds the extension to its home: it registers the interceptor
@@ -95,9 +94,9 @@ func (e *compiledExtension) Callables() []tools.Callable {
 // Attach 把扩展绑定到它的家：模块位置（若有）注册到注册器面，目录观察者
 // （若有）以家的集合为热替换落点启动。返回摘除模块注册的闭包；观察者在
 // Release 时停止。
-func (e *compiledExtension) Attach(h extcontract.Home) func() {
+func (e *compiledExtension) Attach(h extension.Home) func() {
 	if e.reloadSrc != nil {
-		e.startReload(e.reloadSrc, h.Set)
+		e.startReload(e.reloadSrc, h.Sink)
 	}
 	if e.module == nil {
 		return nil
@@ -105,29 +104,29 @@ func (e *compiledExtension) Attach(h extcontract.Home) func() {
 	return abi.AdaptHooks(e.module).RegisterHooks(h.Registrar)
 }
 
-// Info implements extcontract.ExtensionInfoer for a host-compiled extension:
+// Info implements extension.ExtensionInfoer for a host-compiled extension:
 // external kind, source from the first callable's metadata, and positions
 // derived from the callable/module presence.
 //
-// Info 为宿主编译扩展实现 extcontract.ExtensionInfoer：external 种类，来源取自
+// Info 为宿主编译扩展实现 extension.ExtensionInfoer：external 种类，来源取自
 // 首个可调用的元数据，位置由可调用/模块的存在性推导。
-func (e *compiledExtension) Info() extcontract.ExtensionInfo {
+func (e *compiledExtension) Info() extension.ExtensionInfo {
 	e.toolsMu.Lock()
 	defer e.toolsMu.Unlock()
-	positions := make([]extcontract.Position, 0, 2)
-	var source tools.Host
+	positions := make([]extension.Position, 0, 2)
+	var source extension.Host
 	if len(e.tools) > 0 {
-		positions = append(positions, extcontract.PositionCallable)
+		positions = append(positions, extension.PositionCallable)
 		if m := e.tools[0].Meta(); m.Source != "" {
 			source = m.Source
 		}
 	}
 	if e.module != nil {
-		positions = append(positions, extcontract.PositionInterceptor)
+		positions = append(positions, extension.PositionInterceptor)
 	}
-	return extcontract.ExtensionInfo{
+	return extension.ExtensionInfo{
 		Name:      e.name,
-		Kind:      extcontract.ExtensionKindExternal,
+		Kind:      extension.ExtensionKindExternal,
 		Source:    source,
 		Positions: positions,
 		Callables: append([]string(nil), e.callableNames...),
@@ -155,7 +154,7 @@ func (e *compiledExtension) Release() error {
 // the set it replaced.
 //
 // swapTools 装载新编译的目录并关闭被替换集合的 invoker。
-func (e *compiledExtension) swapTools(tools []tools.Callable, names []string, invokers []abi.ExtInvoker) {
+func (e *compiledExtension) swapTools(tools []extension.Callable, names []string, invokers []abi.ExtInvoker) {
 	e.toolsMu.Lock()
 	old := e.invokers
 	e.tools = tools
@@ -171,7 +170,7 @@ func (e *compiledExtension) swapTools(tools []tools.Callable, names []string, in
 // hot-swaps the tool set through the home's sink.
 //
 // startReload 订阅宿主安装后的目录变化，并经家的落点热替换工具集。
-func (e *compiledExtension) startReload(src func(context.Context, func(host.Artifact)), sink extcontract.CallableSink) {
+func (e *compiledExtension) startReload(src func(context.Context, func(host.Artifact)), sink extension.CallableSink) {
 	fallback := e.fallback
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -192,7 +191,7 @@ func (e *compiledExtension) startReload(src func(context.Context, func(host.Arti
 				CloseArtifact(art)
 				return
 			}
-			tools := make([]tools.Callable, 0, len(specs))
+			tools := make([]extension.Callable, 0, len(specs))
 			names := make([]string, 0, len(specs))
 			invokers := make([]abi.ExtInvoker, 0, len(specs))
 			for _, s := range specs {
@@ -265,6 +264,18 @@ func resolveCallables(key string, tools []host.CallableSpec, fallback abi.ExtCal
 		}
 		if ext.Source == "" {
 			ext.Source = fallback.Source
+		}
+		// A host that declares no provided effects is fail-closed to nothing:
+		// the kernel intersects the host's floor with the policy, and an
+		// empty floor denies every call. The fallback is where the assembly
+		// states what the host physically provides when the artifact itself
+		// is silent (Lua, JSON-RPC, WASM); MCP and skills declare their own.
+		//
+		// 未声明宿主提供何能力的产物按 fail-closed 为空：内核把宿主底线与策略取交集，
+		// 空底线拒绝一切调用。fallback 是装配方声明宿主物理能力之处（Lua、JSON-RPC、
+		// WASM）；MCP 与技能自行声明。
+		if ext.Provided == 0 {
+			ext.Provided = fallback.Provided
 		}
 		out = append(out, resolvedTool{ext: ext, inv: ts.Inv})
 	}

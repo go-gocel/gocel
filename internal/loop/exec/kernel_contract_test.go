@@ -3,9 +3,9 @@ package exec
 import (
 	"context"
 	"errors"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/registry"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/model"
 	"strings"
 	"testing"
 )
@@ -19,10 +19,10 @@ type kernelSimpleTool struct {
 func (t *kernelSimpleTool) Name() string           { return t.name }
 func (t *kernelSimpleTool) Description() string    { return t.desc }
 func (t *kernelSimpleTool) Schema() map[string]any { return map[string]any{"type": "object"} }
-func (t *kernelSimpleTool) Meta() tools.ToolMeta {
-	return tools.ToolMeta{}
+func (t *kernelSimpleTool) Meta() extension.ToolMeta {
+	return extension.ToolMeta{}
 }
-func (t *kernelSimpleTool) Run(context.Context, tools.Run, string) (string, error) {
+func (t *kernelSimpleTool) Run(context.Context, extension.Run, string) (string, error) {
 	return "ok", nil
 }
 
@@ -42,10 +42,10 @@ func (m *errModel) CountTokens(context.Context, []*model.Message, ...model.GenOp
 // TestExecTools_InterceptorBeforeToolCall_Blocks: an interceptor error yields
 // a structured, identity-bearing blocked message.
 func TestExecTools_InterceptorBeforeToolCall_Blocks(t *testing.T) {
-	reg := registry.NewRegistry([]tools.Callable{&kernelSimpleTool{name: "test_tool", desc: "a test tool"}})
+	reg := registry.NewRegistry([]extension.Callable{&kernelSimpleTool{name: "test_tool", desc: "a test tool"}})
 	rt := NewExecutor(nil, reg)
 
-	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+	rt.OnInterceptor(func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
 		return nil, errors.New("blocked by test")
 	})
 
@@ -71,10 +71,10 @@ func TestExecTools_InterceptorBeforeToolCall_Blocks(t *testing.T) {
 // the result after next and returns an error replaces it with a structured
 // rejection message.
 func TestExecTools_InterceptorAfterToolCall_Rejects(t *testing.T) {
-	reg := registry.NewRegistry([]tools.Callable{&kernelSimpleTool{name: "test_tool", desc: "a test tool"}})
+	reg := registry.NewRegistry([]extension.Callable{&kernelSimpleTool{name: "test_tool", desc: "a test tool"}})
 	rt := NewExecutor(nil, reg)
 
-	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+	rt.OnInterceptor(func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
 		res, err := next(ctx, call)
 		if err != nil {
 			return res, err
@@ -104,14 +104,14 @@ func TestExecTools_InterceptorAfterToolCall_Rejects(t *testing.T) {
 // (E1 deliberate change): a blocked call fails alone while its siblings still
 // execute, and every tool_call still receives a message.
 func TestExecTools_InterceptorBlocksPerCall(t *testing.T) {
-	reg := registry.NewRegistry([]tools.Callable{
+	reg := registry.NewRegistry([]extension.Callable{
 		&kernelSimpleTool{name: "allowed"},
 		&kernelSimpleTool{name: "blocked1"},
 		&kernelSimpleTool{name: "blocked2"},
 	})
 	rt := NewExecutor(nil, reg)
 
-	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+	rt.OnInterceptor(func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
 		if call.Name == "allowed" {
 			return next(ctx, call)
 		}

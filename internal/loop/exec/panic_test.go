@@ -2,8 +2,8 @@ package exec
 
 import (
 	"context"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/model"
 	"strings"
 	"testing"
 )
@@ -13,7 +13,7 @@ import (
 // mechanism; it carries the same containment guarantee.
 func TestInterceptorPanicBecomesError(t *testing.T) {
 	rt := NewExecutor(&mockModel{}, nil)
-	rt.OnInterceptor(func(context.Context, tools.Run, *tools.Call, tools.Next) (*tools.CallResult, error) {
+	rt.OnInterceptor(func(context.Context, extension.Run, *extension.Call, extension.Next) (*extension.CallResult, error) {
 		panic("interceptor bug")
 	})
 	_, _, err := rt.CallModel(context.Background(), nil, []*model.Message{model.NewUserMessage("hi")})

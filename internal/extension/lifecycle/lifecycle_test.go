@@ -3,9 +3,9 @@ package lifecycle
 import (
 	"context"
 	"errors"
-	admission "github.com/go-gocel/gocel/internal/admission"
+	admission "github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
-	tools "github.com/go-gocel/gocel/internal/tools"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/go-gocel/gocel/internal/extension/abi"
-	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
 	"github.com/go-gocel/gocel/internal/extension/host"
 )
 
@@ -24,7 +23,7 @@ type fakeInvoker struct {
 	closed atomic.Bool
 }
 
-func (f *fakeInvoker) Invoke(context.Context, tools.Run, string) (string, error) {
+func (f *fakeInvoker) Invoke(context.Context, extension.Run, string) (string, error) {
 	return f.result, f.err
 }
 func (f *fakeInvoker) Close() error {
@@ -35,37 +34,37 @@ func (f *fakeInvoker) Close() error {
 // panicInvoker panics on Invoke; probe must reject it.
 type panicInvoker struct{}
 
-func (panicInvoker) Invoke(context.Context, tools.Run, string) (string, error) {
+func (panicInvoker) Invoke(context.Context, extension.Run, string) (string, error) {
 	panic("boom")
 }
 
 // bizErrInvoker returns a business error; probe must tolerate it.
 type bizErrInvoker struct{}
 
-func (bizErrInvoker) Invoke(context.Context, tools.Run, string) (string, error) {
+func (bizErrInvoker) Invoke(context.Context, extension.Run, string) (string, error) {
 	return "", errors.New("bad args")
 }
 
 // fakeSink records catalog refreshes pushed by Reload.
 type fakeSink struct {
 	mu        sync.Mutex
-	callables []tools.Callable
+	callables []extension.Callable
 }
 
-func (s *fakeSink) ReplaceExtensionCallables(_ context.Context, _ string, callables []tools.Callable) error {
+func (s *fakeSink) ReplaceExtensionCallables(_ context.Context, _ string, callables []extension.Callable) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.callables = append([]tools.Callable(nil), callables...)
+	s.callables = append([]extension.Callable(nil), callables...)
 	return nil
 }
-func (s *fakeSink) Install(context.Context, extcontract.Extension) error { return nil }
-func (s *fakeSink) Uninstall(context.Context, string) error             { return nil }
-func (s *fakeSink) List() []extcontract.ExtensionInfo                   { return nil }
+func (s *fakeSink) Install(context.Context, extension.Extension) error { return nil }
+func (s *fakeSink) Uninstall(context.Context, string) error            { return nil }
+func (s *fakeSink) List() []extension.ExtensionInfo                    { return nil }
 
-func (s *fakeSink) installed() []tools.Callable {
+func (s *fakeSink) installed() []extension.Callable {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]tools.Callable(nil), s.callables...)
+	return append([]extension.Callable(nil), s.callables...)
 }
 
 // fakeHooks counts probe events and can report Close.
@@ -74,7 +73,7 @@ type fakeHooks struct {
 	closed atomic.Bool
 }
 
-func (m *fakeHooks) OnEvent(context.Context, tools.Run, abi.ExtEvent) (abi.ExtEvent, error) {
+func (m *fakeHooks) OnEvent(context.Context, extension.Run, abi.ExtEvent) (abi.ExtEvent, error) {
 	m.events.Add(1)
 	return abi.ExtEvent{}, nil
 }
@@ -102,6 +101,7 @@ func TestCompileAnonymousSingleToolUsesFallback(t *testing.T) {
 		Description: "fallback desc",
 		Source:      "wasm",
 		Effects:     []admission.Effect{admission.EffectRead},
+		Provided:    admission.NewEffectSet(admission.EffectRead),
 	})
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
@@ -118,6 +118,35 @@ func TestCompileAnonymousSingleToolUsesFallback(t *testing.T) {
 	}
 	if len(tools[0].Meta().Effects) != 1 || tools[0].Meta().Effects[0] != admission.EffectRead {
 		t.Fatalf("fallback effects not applied: %v", tools[0].Meta().Effects)
+	}
+	// Provided is part of the same fallback: the kernel intersects the host's
+	// floor with the policy, and an artifact that declares nothing would
+	// otherwise be fail-closed to nothing no matter what the policy says.
+	//
+	// Provided 同属回退：内核把宿主底线与策略取交集，未声明的产物无论策略如何都会
+	// fail-closed 为空。
+	if !tools[0].Meta().Provided.Has(admission.EffectRead) {
+		t.Fatalf("fallback provided not applied: %v", tools[0].Meta().Provided)
+	}
+}
+
+// TestCompileKeepsArtifactProvidedWhenDeclared: a host that declares its own
+// provided effects (MCP, skills) is not overwritten by the fallback.
+//
+// 自行声明宿主能力的产物（MCP、技能）不被回退覆盖。
+func TestCompileKeepsArtifactProvidedWhenDeclared(t *testing.T) {
+	inv := &fakeInvoker{result: "ok"}
+	declared := admission.NewEffectSet(admission.EffectRead)
+	art := host.Artifact{Callables: []host.CallableSpec{{Ext: abi.ExtCallable{Provided: declared}, Inv: inv}}}
+	ext, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{
+		Provided: admission.AllEffects(),
+	})
+	if err != nil {
+		t.Fatalf("CompileExtension: %v", err)
+	}
+	got := ext.Callables()[0].Meta().Provided
+	if got != declared {
+		t.Fatalf("provided = %v, want the artifact's own %v", got, declared)
 	}
 }
 
@@ -197,7 +226,7 @@ func TestReleaseClosesInvokersAndModule(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
 	}
-	detach := ext.Attach(extcontract.Home{Registrar: hooks.NewHooks(nil)})
+	detach := ext.Attach(extension.Home{Registrar: hooks.NewHooks(nil)})
 	if detach == nil {
 		t.Fatal("interceptor position must register a detach closure")
 	}
@@ -233,7 +262,7 @@ func TestReloadHotSwapsThroughSink(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
 	}
-	ext.Attach(extcontract.Home{Set: sink})
+	ext.Attach(extension.Home{Sink: sink})
 	select {
 	case <-reloaded:
 	case <-time.After(2 * time.Second):
@@ -271,7 +300,7 @@ func TestReloadStopsOnRelease(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
 	}
-	ext.Attach(extcontract.Home{Set: sink})
+	ext.Attach(extension.Home{Sink: sink})
 	if err := ext.Release(); err != nil {
 		t.Fatalf("Release: %v", err)
 	}
@@ -298,7 +327,7 @@ func TestReloadClosesReplacedInvokers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
 	}
-	ext.Attach(extcontract.Home{Set: sink})
+	ext.Attach(extension.Home{Sink: sink})
 	defer ext.Release()
 
 	deadline := time.Now().Add(2 * time.Second)

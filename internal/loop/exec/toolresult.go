@@ -3,16 +3,17 @@ package exec
 import (
 	"context"
 	"errors"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/internal/toolkit"
+	"github.com/go-gocel/gocel/model"
 )
 
-func dispatchTool(ctx context.Context, runCtx runctx.RunContext, call *tools.Call, interceptors []tools.Interceptor, terminal tools.Next) (*tools.CallResult, error) {
+func dispatchTool(ctx context.Context, runCtx runctx.RunContext, call *extension.Call, interceptors []extension.Interceptor, terminal extension.Next) (*extension.CallResult, error) {
 	if len(interceptors) == 0 {
 		return terminal(ctx, call)
 	}
-	return tools.DispatchCall(runCtx, interceptors, terminal)(ctx, call)
+	return toolkit.DispatchCall(runCtx, interceptors, terminal)(ctx, call)
 }
 
 // runToolResult runs a tool, honoring the optional ToolWithResult capability.
@@ -21,8 +22,8 @@ func dispatchTool(ctx context.Context, runCtx runctx.RunContext, call *tools.Cal
 //
 // runToolResult 执行工具，支持可选的 ToolWithResult 能力。仅实现 Tool
 // 的工具返回 nil 片段——该零值保持纯文本路径不变。
-func runToolResult(ctx context.Context, env runctx.RunContext, t tools.Callable, argsJSON string) (string, []model.ContentPart, error) {
-	if twr, ok := t.(tools.ResultCallable); ok {
+func runToolResult(ctx context.Context, env runctx.RunContext, t extension.Callable, argsJSON string) (string, []model.ContentPart, error) {
+	if twr, ok := t.(extension.ResultCallable); ok {
 		return twr.RunResult(ctx, env, argsJSON)
 	}
 	s, err := t.Run(ctx, env, argsJSON)
@@ -69,7 +70,7 @@ func toolResultMessages(results []toolExecResult) []*model.Message {
 // 普通的单次调用失败折入消息，不在此报告。
 func stopFromResults(results []toolExecResult) error {
 	for _, r := range results {
-		var stop *tools.StopError
+		var stop *toolkit.StopError
 		if errors.As(r.Err, &stop) {
 			return r.Err
 		}

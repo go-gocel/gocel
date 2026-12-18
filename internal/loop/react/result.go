@@ -2,13 +2,14 @@ package react
 
 import (
 	"errors"
-	"github.com/go-gocel/gocel/internal/model"
 	"github.com/go-gocel/gocel/internal/session"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/internal/toolkit"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/result"
 )
 
-func stopResult(produced []*model.Message, usage *model.TokenUsage, err error) *session.Result {
-	var stop *tools.StopError
+func stopResult(produced []*model.Message, usage *model.TokenUsage, err error) *result.Result {
+	var stop *toolkit.StopError
 	if !errors.As(err, &stop) {
 		return nil
 	}
@@ -16,13 +17,13 @@ func stopResult(produced []*model.Message, usage *model.TokenUsage, err error) *
 	if reason == "" {
 		reason = session.DefaultAbortReason
 	}
-	return runResult(produced, usage, session.TerminateAborted, session.AbortError(reason))
+	return runResult(produced, usage, result.TerminateAborted, session.AbortError(reason))
 }
 
 // runResult builds a result whose Messages are the run's trace and whose
 // Content is its last assistant message.
-func runResult(produced []*model.Message, usage *model.TokenUsage, reason session.TerminateReason, err error) *session.Result {
-	return &session.Result{
+func runResult(produced []*model.Message, usage *model.TokenUsage, reason result.TerminateReason, err error) *result.Result {
+	return &result.Result{
 		Content:    lastContent(produced),
 		Messages:   produced,
 		TokenUsage: usage,

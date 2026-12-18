@@ -3,23 +3,24 @@ package react
 import (
 	"context"
 	"errors"
-		"github.com/go-gocel/gocel/internal/event"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/hitl"
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/loop/state"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/session"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/result"
 	"testing"
 
-	"github.com/go-gocel/gocel/internal/channel"
+	"github.com/go-gocel/gocel/channel"
 )
 
 // suspendResolver is a persistent-style HITL strategy: it never blocks, it
 // records nothing itself and simply reports that the run must suspend.
 type suspendResolver struct{ calls int }
 
-func (r *suspendResolver) ResolveInput(context.Context, runctx.Run, event.PendingInput) (event.Inbound, error) {
+func (r *suspendResolver) ResolveInput(context.Context, hitl.Run, event.PendingInput) (event.Inbound, error) {
 	r.calls++
 	return event.Inbound{}, runctx.ErrInputSuspended
 }
@@ -53,7 +54,7 @@ func (p *suspendPorts) CountTokens(context.Context, []*model.Message, ...model.G
 	return 0, nil
 }
 
-func (p *suspendPorts) ListTools(context.Context) []tools.Callable { return nil }
+func (p *suspendPorts) ListTools(context.Context) []extension.Callable { return nil }
 
 func (p *suspendPorts) State() state.StateManager { return nil }
 
@@ -80,7 +81,7 @@ func TestReact_SuspendsAwaitingInput(t *testing.T) {
 	if res.Err != nil {
 		t.Fatalf("suspension must not be an error, got %v", res.Err)
 	}
-	if res.Reason != session.TerminateAwaitingInput {
+	if res.Reason != result.TerminateAwaitingInput {
 		t.Fatalf("Reason = %v, want TerminateAwaitingInput", res.Reason)
 	}
 	if got := runCtx.Phase(); got != runctx.PhaseAwaitingInput {

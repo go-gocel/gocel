@@ -3,9 +3,9 @@ package runctx
 import (
 	"testing"
 
-	"github.com/go-gocel/gocel/internal/channel"
+	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/internal/loop/state"
-	"github.com/go-gocel/gocel/internal/workspace"
+	"github.com/go-gocel/gocel/workspace"
 )
 
 // TestNewRunContextParamsLandOnAccessors pins the Params contract: each field

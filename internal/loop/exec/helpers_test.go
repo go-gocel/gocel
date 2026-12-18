@@ -2,7 +2,7 @@ package exec
 
 import (
 	"context"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
 	"io"
 )
 

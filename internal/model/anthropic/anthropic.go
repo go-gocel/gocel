@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
 	"io"
 	"net/http"
 	"strings"
@@ -564,8 +564,8 @@ func toWireTools(tools []*model.ToolInfo) []wireTool {
 // streamReader 把 Anthropic 的具名 SSE 事件解码为规范消息。与 OpenAI 不同，每帧
 // 都命名其增量类型，故由事件名（而非仅载荷）决定映射。
 type streamReader struct {
-	body io.ReadCloser
-	sc   *transport.SSEScanner
+	body  io.ReadCloser
+	sc    *transport.SSEScanner
 	model string
 
 	doneCh   chan struct{}

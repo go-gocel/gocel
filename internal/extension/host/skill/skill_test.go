@@ -3,17 +3,17 @@ package skill
 import (
 	"context"
 	"encoding/json"
-	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/channel"
-	"github.com/go-gocel/gocel/internal/event"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/go-gocel/gocel/internal/extension/abi"
-	"github.com/go-gocel/gocel/internal/workspace"
+	"github.com/go-gocel/gocel/workspace"
 )
 
 func writeSkill(t *testing.T, root, dirName, name, desc, body string) {
@@ -62,7 +62,7 @@ func TestCompilerExpandsSkills(t *testing.T) {
 	if art.Callables[1].Ext.Description != "Generate PDF reports" {
 		t.Fatalf("description = %q", art.Callables[1].Ext.Description)
 	}
-	if art.Callables[0].Ext.Source != tools.HostSkill {
+	if art.Callables[0].Ext.Source != extension.HostSkill {
 		t.Fatalf("source = %q, want skill", art.Callables[0].Ext.Source)
 	}
 	if len(art.Callables[0].Ext.Effects) != 1 || art.Callables[0].Ext.Effects[0] != admission.EffectRead {
@@ -145,7 +145,7 @@ var _ abi.ExtInvoker = (*invoker)(nil)
 //
 // runCtxWithWorkspace 返回 workspace.Workspace 以 root 为根的 RunContext。编译器需要它来
 // 解析相对技能根目录：没有所相对的 workspace，相对路径没有意义。
-func runCtxWithWorkspace(t *testing.T, root string) tools.Run {
+func runCtxWithWorkspace(t *testing.T, root string) extension.Run {
 	t.Helper()
 	ws, err := workspace.Open(root,
 
@@ -211,8 +211,8 @@ func TestCompilerRejectsRelativeRootWithoutWorkspace(t *testing.T) {
 	}
 }
 
-// fakeRun is a tools.Run bound to a workspace only.
-// fakeRun 是只绑定工作区的 tools.Run。
+// fakeRun is a extension.Run bound to a workspace only.
+// fakeRun 是只绑定工作区的 extension.Run。
 type fakeRun struct{ ws workspace.Workspace }
 
 func (r fakeRun) Invocation() string                      { return "inv" }
@@ -220,8 +220,8 @@ func (r fakeRun) RunPath() string                         { return "agent" }
 func (r fakeRun) Workspace() workspace.Workspace          { return r.ws }
 func (r fakeRun) Emit(context.Context, *event.Frame) bool { return false }
 func (r fakeRun) Channel() channel.Channel                { return nil }
-func (r fakeRun) Sampler() tools.Sampler                  { return nil }
+func (r fakeRun) Sampler() extension.Sampler              { return nil }
 
-func newRunContext(ch channel.Channel, ws workspace.Workspace, smp tools.Sampler) tools.Run {
+func newRunContext(ch channel.Channel, ws workspace.Workspace, smp extension.Sampler) extension.Run {
 	return fakeRun{ws: ws}
 }

@@ -3,12 +3,12 @@ package exec
 import (
 	"context"
 	"errors"
-	"strings"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"strings"
 	"testing"
 
-	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/event"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/event"
 )
 
 // denies everything (the permissive default is the assembly root's explicit

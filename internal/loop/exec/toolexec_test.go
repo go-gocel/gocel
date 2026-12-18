@@ -10,11 +10,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/event"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/hitl"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/model"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -22,10 +23,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-gocel/gocel/internal/tools/callable"
-	"github.com/go-gocel/gocel/internal/workspace"
+	"github.com/go-gocel/gocel/internal/toolkit/callable"
+	"github.com/go-gocel/gocel/workspace"
 
-	"github.com/go-gocel/gocel/internal/channel"
+	"github.com/go-gocel/gocel/channel"
 )
 
 type execMockTool struct {
@@ -37,47 +38,47 @@ type execMockTool struct {
 func (t *execMockTool) Name() string           { return t.name }
 func (t *execMockTool) Description() string    { return "mock" }
 func (t *execMockTool) Schema() map[string]any { return map[string]any{"type": "object"} }
-func (t *execMockTool) Run(ctx context.Context, env tools.Run, args string) (string, error) {
+func (t *execMockTool) Run(ctx context.Context, env extension.Run, args string) (string, error) {
 	return t.fn(ctx, args)
 }
-func (t *execMockTool) Meta() tools.ToolMeta {
-	return tools.ToolMeta{Kind: tools.ToolKindFunction, Effects: t.effects}
+func (t *execMockTool) Meta() extension.ToolMeta {
+	return extension.ToolMeta{Kind: extension.ToolKindFunction, Effects: t.effects}
 }
 
 type execRegistry struct {
 	mu    sync.Mutex
-	tools map[string]tools.Callable
+	tools map[string]extension.Callable
 }
 
-func newExecRegistry(callables ...tools.Callable) *execRegistry {
-	r := &execRegistry{tools: map[string]tools.Callable{}}
+func newExecRegistry(callables ...extension.Callable) *execRegistry {
+	r := &execRegistry{tools: map[string]extension.Callable{}}
 	for _, t := range callables {
 		r.tools[t.Name()] = t
 	}
 	return r
 }
 
-func (r *execRegistry) List(context.Context) []tools.Callable {
+func (r *execRegistry) List(context.Context) []extension.Callable {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	out := make([]tools.Callable, 0, len(r.tools))
+	out := make([]extension.Callable, 0, len(r.tools))
 	for _, t := range r.tools {
 		out = append(out, t)
 	}
 	return out
 }
-func (r *execRegistry) Get(_ context.Context, name string) tools.Callable {
+func (r *execRegistry) Get(_ context.Context, name string) extension.Callable {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.tools[name]
 }
-func (r *execRegistry) Add(_ context.Context, t tools.Callable) error {
+func (r *execRegistry) Add(_ context.Context, t extension.Callable) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.tools[t.Name()] = t
 	return nil
 }
-func (r *execRegistry) Replace(_ context.Context, t tools.Callable) error {
+func (r *execRegistry) Replace(_ context.Context, t extension.Callable) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.tools[t.Name()] = t
@@ -89,7 +90,7 @@ func (r *execRegistry) Remove(_ context.Context, name string) error {
 	delete(r.tools, name)
 	return nil
 }
-func (r *execRegistry) Apply(_ context.Context, upsert []tools.Callable, remove []string) error {
+func (r *execRegistry) Apply(_ context.Context, upsert []extension.Callable, remove []string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, name := range remove {
@@ -157,9 +158,9 @@ type extMockTool struct {
 	provided admission.EffectSet
 }
 
-func (t *extMockTool) Meta() tools.ToolMeta {
-	return tools.ToolMeta{
-		Kind:     tools.ToolKindExternal,
+func (t *extMockTool) Meta() extension.ToolMeta {
+	return extension.ToolMeta{
+		Kind:     extension.ToolKindExternal,
 		Effects:  t.effects,
 		Provided: t.provided,
 	}
@@ -323,10 +324,10 @@ type emittingTool struct {
 func (t *emittingTool) Name() string           { return t.name }
 func (t *emittingTool) Description() string    { return "emitting" }
 func (t *emittingTool) Schema() map[string]any { return map[string]any{"type": "object"} }
-func (t *emittingTool) Meta() tools.ToolMeta {
-	return tools.ToolMeta{Kind: tools.ToolKindFunction}
+func (t *emittingTool) Meta() extension.ToolMeta {
+	return extension.ToolMeta{Kind: extension.ToolKindFunction}
 }
-func (t *emittingTool) Run(ctx context.Context, env tools.Run, _ string) (string, error) {
+func (t *emittingTool) Run(ctx context.Context, env extension.Run, _ string) (string, error) {
 	if env != nil {
 		env.Emit(ctx, event.StyledOutputFrame(t.chunk+":1", event.StyleToolOutput))
 		env.Emit(ctx, event.StyledOutputFrame(t.chunk+":2", event.StyleToolOutput))
@@ -404,13 +405,13 @@ type execMultimodalTool struct{ name string }
 func (t *execMultimodalTool) Name() string           { return t.name }
 func (t *execMultimodalTool) Description() string    { return "multimodal" }
 func (t *execMultimodalTool) Schema() map[string]any { return map[string]any{"type": "object"} }
-func (t *execMultimodalTool) Meta() tools.ToolMeta {
-	return tools.ToolMeta{Kind: tools.ToolKindFunction}
+func (t *execMultimodalTool) Meta() extension.ToolMeta {
+	return extension.ToolMeta{Kind: extension.ToolKindFunction}
 }
-func (t *execMultimodalTool) Run(context.Context, tools.Run, string) (string, error) {
+func (t *execMultimodalTool) Run(context.Context, extension.Run, string) (string, error) {
 	return "[screenshot:shot_1]", nil
 }
-func (t *execMultimodalTool) RunResult(context.Context, tools.Run, string) (string, []model.ContentPart, error) {
+func (t *execMultimodalTool) RunResult(context.Context, extension.Run, string) (string, []model.ContentPart, error) {
 	return "[screenshot:shot_1]", []model.ContentPart{
 		model.NewImageDataPart("iVBORw0KGgo=", "image/png", "auto"),
 	}, nil
@@ -603,7 +604,7 @@ func TestExecTools_ScopeJudgesResource(t *testing.T) {
 		Content string `json:"content"`
 	}
 	tool := callable.MustNew("writer",
-		func(ctx context.Context, env tools.Run, a writerArgs) (string, error) {
+		func(ctx context.Context, env extension.Run, a writerArgs) (string, error) {
 			ran++
 			return "wrote", nil
 		},
@@ -638,7 +639,7 @@ func TestExecTools_ScopeJudgesResource(t *testing.T) {
 func TestExecTools_AskPausesForHuman(t *testing.T) {
 	ran := 0
 	tool := callable.MustNew("toucher",
-		func(ctx context.Context, env tools.Run) (string, error) {
+		func(ctx context.Context, env extension.Run) (string, error) {
 			ran++
 			return "ok", nil
 		},
@@ -648,7 +649,7 @@ func TestExecTools_AskPausesForHuman(t *testing.T) {
 	ask := admission.Rules{List: []admission.Rule{{Effect: admission.EffectWrite, Decision: admission.Ask, Reason: "confirm"}}}
 
 	run := func(reply string) {
-		res := runctx.InputResolverFunc(func(ctx context.Context, runCtx runctx.Run, req event.PendingInput) (event.Inbound, error) {
+		res := hitl.InputResolverFunc(func(ctx context.Context, runCtx hitl.Run, req event.PendingInput) (event.Inbound, error) {
 			if req.Kind != ApprovalKind {
 				t.Fatalf("pending kind = %q, want approval", req.Kind)
 			}
@@ -678,10 +679,10 @@ func TestExecTools_AskPausesForHuman(t *testing.T) {
 // 抵达 ExecTools 的错误返回。此前批次只浮出 StopError；挂起被折进单次调用结果，内核
 // 从未看见它，于是本该停驻的运行结束了。
 func TestExecTools_AskSuspendsRun(t *testing.T) {
-	tool := callable.MustNew("w", func(ctx context.Context, e tools.Run) (string, error) { return "ok", nil },
+	tool := callable.MustNew("w", func(ctx context.Context, e extension.Run) (string, error) { return "ok", nil },
 		callable.WithName("w"), callable.WithEffects(admission.EffectWrite))
 	ask := admission.Rules{List: []admission.Rule{{Effect: admission.EffectWrite, Decision: admission.Ask}}}
-	res := runctx.InputResolverFunc(func(context.Context, runctx.Run, event.PendingInput) (event.Inbound, error) {
+	res := hitl.InputResolverFunc(func(context.Context, hitl.Run, event.PendingInput) (event.Inbound, error) {
 		return event.Inbound{}, runctx.ErrInputSuspended
 	})
 	_, err := NewExecutor(nil, newExecRegistry(tool)).ExecTools(context.Background(),
@@ -731,7 +732,7 @@ func TestExecTools_RunsTheToolWithTheModifiedArguments(t *testing.T) {
 			return "ok", nil
 		}}
 	ask := admission.Rules{List: []admission.Rule{{Effect: admission.EffectWrite, Decision: admission.Ask}}}
-	res := runctx.InputResolverFunc(func(_ context.Context, _ runctx.Run, req event.PendingInput) (event.Inbound, error) {
+	res := hitl.InputResolverFunc(func(_ context.Context, _ hitl.Run, req event.PendingInput) (event.Inbound, error) {
 		if req.Kind != ApprovalKind {
 			t.Fatalf("pending kind = %q, want approval", req.Kind)
 		}

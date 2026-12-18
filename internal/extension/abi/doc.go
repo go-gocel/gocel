@@ -1,5 +1,5 @@
 // Package abi 是进程外模块的 ABI：任何外部扩展——WebAssembly、Lua、JSON-RPC——都归结
-// 为两个契约（可调用、钩子），再由这里适配成内核认识的 tools.Callable 与拦截器。
+// 为两个契约（可调用、钩子），再由这里适配成内核认识的 extension.Callable 与拦截器。
 //
 // # 它是什么
 //
@@ -15,7 +15,7 @@
 //	ExtCallable / ExtInvoker / CloseableInvoker / CloseInvoker   模块侧：一个可调用及其调用器
 //	ExtHooks / HooksAdapter / CloseableHooks / CloseHooks         模块侧：钩子及适配器
 //	ExtEvent                                                       模块看到的事件（生命周期帧的翻译）
-//	AdaptCallable(ext, inv) tools.Callable                        把模块可调用适配为工具
+//	AdaptCallable(ext, inv) extension.Callable                        把模块可调用适配为工具
 //	AdaptHooks(...)                                               把模块钩子适配为拦截器并订阅帧
 //	ParseEffects(names) (admission.EffectSet, error)              解析模块声明的副作用名
 //

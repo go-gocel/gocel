@@ -3,10 +3,11 @@ package exec
 import (
 	"context"
 	"errors"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/internal/toolkit"
+	"github.com/go-gocel/gocel/model"
 	"io"
 	"sync/atomic"
 )
@@ -23,7 +24,7 @@ func (rt *Executor) injectTools(ctx context.Context, opts []model.GenOption) []m
 	cfg.Apply(opts)
 	if cfg.Tools == nil && rt.tools != nil {
 		if listed := rt.tools.List(ctx); len(listed) > 0 {
-			opts = append([]model.GenOption{model.WithTools(tools.FromCallables(listed))}, opts...)
+			opts = append([]model.GenOption{model.WithTools(toolkit.FromCallables(listed))}, opts...)
 		}
 	}
 	return opts
@@ -42,16 +43,16 @@ func (rt *Executor) CallModel(ctx context.Context, runCtx runctx.RunContext, msg
 
 	opts = rt.injectTools(ctx, opts)
 
-	call := &tools.Call{Kind: tools.CallKindModel, Messages: msgs, Opts: opts}
+	call := &extension.Call{Kind: extension.CallKindModel, Messages: msgs, Opts: opts}
 	hooks.StampCall(ctx, runCtx, call)
-	terminal := func(ctx context.Context, c *tools.Call) (*tools.CallResult, error) {
+	terminal := func(ctx context.Context, c *extension.Call) (*extension.CallResult, error) {
 		resp, usage, err := rt.model.Generate(ctx, c.Messages, c.Opts...)
 		if err != nil {
 			return nil, err
 		}
-		return &tools.CallResult{Message: resp, Usage: usage}, nil
+		return &extension.CallResult{Message: resp, Usage: usage}, nil
 	}
-	res, err := tools.DispatchCall(runCtx, rt.hooks.Interceptors(), terminal)(ctx, call)
+	res, err := toolkit.DispatchCall(runCtx, rt.hooks.Interceptors(), terminal)(ctx, call)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -73,16 +74,16 @@ func (rt *Executor) CallModelStream(ctx context.Context, runCtx runctx.RunContex
 
 	opts = rt.injectTools(ctx, opts)
 
-	call := &tools.Call{Kind: tools.CallKindModel, Messages: msgs, Opts: opts, Streaming: true}
+	call := &extension.Call{Kind: extension.CallKindModel, Messages: msgs, Opts: opts, Streaming: true}
 	hooks.StampCall(ctx, runCtx, call)
-	terminal := func(ctx context.Context, c *tools.Call) (*tools.CallResult, error) {
+	terminal := func(ctx context.Context, c *extension.Call) (*extension.CallResult, error) {
 		raw, err := rt.model.Stream(ctx, c.Messages, c.Opts...)
 		if err != nil {
 			return nil, err
 		}
-		return &tools.CallResult{Reader: &eofCloseReader{raw: raw}}, nil
+		return &extension.CallResult{Reader: &eofCloseReader{raw: raw}}, nil
 	}
-	res, err := tools.DispatchCall(runCtx, rt.hooks.Interceptors(), terminal)(ctx, call)
+	res, err := toolkit.DispatchCall(runCtx, rt.hooks.Interceptors(), terminal)(ctx, call)
 	if err != nil {
 		return nil, err
 	}

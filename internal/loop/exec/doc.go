@@ -17,7 +17,7 @@
 //	ExecutorOption / WithHooks / WithAgentName / WithStateManager     构造选项
 //	Executor 实现 ports.Ports：CallModel、CallModelStream、ExecTools、CountTokens、
 //	ListTools、State、RunStep
-//	NewSampler(model, hooks) tools.Sampler   运行内协作者使用的模型调用能力
+//	NewSampler(model, hooks) extension.Sampler   运行内协作者使用的模型调用能力
 //	Admit(ctx, runCtx, policy, provided, required, args, of)   准入：按工具声明的每个副作用
 //	                                               各裁决一次；拒绝返回 *NotAuthorizedError
 //	NotAuthorizedError / RequestOf / ApprovalKind / ApprovalModifiedArgs   准入的词汇

@@ -2,7 +2,7 @@ package openai
 
 import (
 	"encoding/json"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
 )
 
 // This file is the OpenAI Chat Completions wire format and its two-way mapping

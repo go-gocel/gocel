@@ -4,8 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
-	tools "github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/extension"
 	"sync"
 )
 
@@ -26,15 +25,15 @@ import (
 // 那些属于组装它的一方。
 type Set struct {
 	mu     sync.Mutex
-	reg    tools.Registry
-	hooks  extcontract.Registrar
+	reg    extension.Registry
+	hooks  extension.Registrar
 	byName map[string]*entry
 	order  []string
 }
 
 var (
-	_ extcontract.CallableSink = (*Set)(nil)
-	_ extcontract.InstalledSet = (*Set)(nil)
+	_ extension.CallableSink = (*Set)(nil)
+	_ extension.CallableSink = (*Set)(nil)
 )
 
 // entry is one installed extension plus its derived description and the
@@ -42,8 +41,8 @@ var (
 //
 // entry 是一个已装扩展及其推导出的描述，以及所挂钩子的摘除闭包。
 type entry struct {
-	ext    extcontract.Extension
-	info   extcontract.ExtensionInfo
+	ext    extension.Extension
+	info   extension.ExtensionInfo
 	detach func()
 }
 
@@ -53,7 +52,7 @@ type entry struct {
 //
 // NewSet 在给定原语之上构建空集合。两者皆必需：无 registry 的集合无法使可调用
 // 可见，无 registrar 的集合无法挂载拦截器。
-func NewSet(reg tools.Registry, hooks extcontract.Registrar) (*Set, error) {
+func NewSet(reg extension.Registry, hooks extension.Registrar) (*Set, error) {
 	if reg == nil {
 		return nil, errors.New("ext: NewSet: nil Registry")
 	}
@@ -82,7 +81,7 @@ func NewSet(reg tools.Registry, hooks extcontract.Registrar) (*Set, error) {
 //
 // BindRegistrar 不重新注册已装扩展：它只对之后安装的扩展生效。在扩展存活时重绑
 // 会让它们的钩子留在先前的 Registrar 上。
-func (s *Set) BindRegistrar(hooks extcontract.Registrar) error {
+func (s *Set) BindRegistrar(hooks extension.Registrar) error {
 	if hooks == nil {
 		return errors.New("ext: BindRegistrar: nil Registrar")
 	}
@@ -111,7 +110,7 @@ func (s *Set) BindRegistrar(hooks extcontract.Registrar) error {
 // 释放旧版本。可能失败的一步出错时，集合保持原样。
 //
 // Install 消费 ext：成功归集合所有；失败则在此释放，故调用方不得再次释放。
-func (s *Set) Install(ctx context.Context, ext extcontract.Extension) (err error) {
+func (s *Set) Install(ctx context.Context, ext extension.Extension) (err error) {
 	if ext == nil {
 		return errors.New("ext: Install: nil extension")
 	}
@@ -174,9 +173,9 @@ func (s *Set) Install(ctx context.Context, ext extcontract.Extension) (err error
 	if old != nil && old.detach != nil {
 		old.detach()
 	}
-	detach := ext.Attach(extcontract.Home{Registrar: s.hooks, Set: s})
+	detach := ext.Attach(extension.Home{Registrar: s.hooks, Sink: s})
 
-	info := extcontract.Describe(ext)
+	info := extension.Describe(ext)
 	info.Callables = names
 	s.put(name, &entry{ext: ext, info: info, detach: detach})
 
@@ -228,7 +227,7 @@ func (s *Set) Uninstall(ctx context.Context, name string) error {
 //
 // ReplaceExtensionCallables 原子替换已装扩展的可调用成员。它是消费者侧的 reload 汇点：宿主推送刷新
 // 后的目录，集合丢弃扩展不再暴露的工具并更新其权威描述。仍暴露的工具原地重插入。
-func (s *Set) ReplaceExtensionCallables(ctx context.Context, name string, callables []tools.Callable) error {
+func (s *Set) ReplaceExtensionCallables(ctx context.Context, name string, callables []extension.Callable) error {
 	s.mu.Lock()
 	e := s.byName[name]
 	if e == nil {
@@ -265,10 +264,10 @@ func (s *Set) ReplaceExtensionCallables(ctx context.Context, name string, callab
 // descriptions.
 //
 // List 按安装顺序返回已装扩展的描述。结果是副本：改动它无法改变集合的权威描述。
-func (s *Set) List() []extcontract.ExtensionInfo {
+func (s *Set) List() []extension.ExtensionInfo {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make([]extcontract.ExtensionInfo, 0, len(s.order))
+	out := make([]extension.ExtensionInfo, 0, len(s.order))
 	for _, n := range s.order {
 		if e := s.byName[n]; e != nil {
 			out = append(out, cloneInfo(e.info))
@@ -279,7 +278,7 @@ func (s *Set) List() []extcontract.ExtensionInfo {
 
 // Get returns the extension installed under name, if any.
 // Get 返回 name 下已装的扩展（若有）。
-func (s *Set) Get(name string) (extcontract.Extension, bool) {
+func (s *Set) Get(name string) (extension.Extension, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	e := s.byName[name]
@@ -342,8 +341,8 @@ func (s *Set) delete(name string) {
 // collectCallables filters nil callables and returns them alongside their
 // names.
 // collectCallables 过滤 nil 可调用并连同名字返回。
-func collectCallables(in []tools.Callable) ([]tools.Callable, []string) {
-	tools := make([]tools.Callable, 0, len(in))
+func collectCallables(in []extension.Callable) ([]extension.Callable, []string) {
+	tools := make([]extension.Callable, 0, len(in))
 	names := make([]string, 0, len(in))
 	for _, t := range in {
 		if t == nil {
@@ -357,7 +356,7 @@ func collectCallables(in []tools.Callable) ([]tools.Callable, []string) {
 
 // namesOf returns the names of the given callables, ignoring nils.
 // namesOf 返回给定可调用的名字，忽略 nil。
-func namesOf(in []tools.Callable) []string {
+func namesOf(in []extension.Callable) []string {
 	names := make([]string, 0, len(in))
 	for _, t := range in {
 		if t != nil {
@@ -414,9 +413,9 @@ func staleCallables(e *entry, next []string) []string {
 // cloneInfo deep-copies the slice fields so callers cannot mutate the set's
 // authoritative description through an enumeration result.
 // cloneInfo 深拷贝切片字段，使调用方无法经枚举结果改动集合的权威描述。
-func cloneInfo(in extcontract.ExtensionInfo) extcontract.ExtensionInfo {
+func cloneInfo(in extension.ExtensionInfo) extension.ExtensionInfo {
 	out := in
-	out.Positions = append([]extcontract.Position(nil), in.Positions...)
+	out.Positions = append([]extension.Position(nil), in.Positions...)
 	out.Callables = append([]string(nil), in.Callables...)
 	return out
 }

@@ -1,11 +1,12 @@
 package agent
 
 import (
-	"github.com/go-gocel/gocel/internal/admission"
-	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
-	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/workspace"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/conversation"
+	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/hitl"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/workspace"
 )
 
 type Option func(*agentConfig)
@@ -40,7 +41,7 @@ func WithModel(m model.ChatModel) Option {
 // Agent.Apply(WithExtension(...)) 可再装——允许但不建议：安装改变工具集，使
 // 提供方前缀缓存自下一轮起失效。会话中琢磨出的能力更适合沉淀为文件（技能、
 // 脚本），由 agent 用既有工具读取执行，下次 New 时安装。
-func WithExtension(exts ...extcontract.Extension) Option {
+func WithExtension(exts ...extension.Extension) Option {
 	return func(c *agentConfig) { c.extensions = append(c.extensions, exts...) }
 }
 
@@ -79,6 +80,20 @@ func WithEnvironment(f func() map[string]any) Option {
 }
 
 // WithInputResolver supplies the human-in-the-loop strategy.
-func WithInputResolver(r runctx.InputResolver) Option {
+func WithInputResolver(r hitl.InputResolver) Option {
 	return func(c *agentConfig) { c.inputResolver = r }
+}
+
+// WithConversation sets the conversation policy the agent hands out from
+// NewConversation. The agent passes its own model to the factory, because
+// the policy takes what it needs from the model — the budget from its
+// ContextWindow, the summarizer from the model itself — and the caller
+// should never have to reach into the agent for it. A policy that needs
+// nothing from the model ignores the argument.
+//
+// WithConversation 设置 agent 从 NewConversation 给出的会话策略。agent 把自己的模型
+// 交给工厂，因为策略从模型取它需要的东西——预算取自 ContextWindow，摘要器取自模型
+// 自身——调用方永远不必伸手进 agent 去拿它。不需要模型任何东西的策略忽略该参数。
+func WithConversation(new func(model.ChatModel) conversation.Conversation) Option {
+	return func(c *agentConfig) { c.conversation = new }
 }

@@ -2,12 +2,12 @@ package react
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/extension"
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/loop/state"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/session"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/result"
 	"testing"
 )
 
@@ -41,7 +41,7 @@ func (p *resumePorts) CountTokens(context.Context, []*model.Message, ...model.Ge
 	return 0, nil
 }
 
-func (p *resumePorts) ListTools(context.Context) []tools.Callable { return nil }
+func (p *resumePorts) ListTools(context.Context) []extension.Callable { return nil }
 
 func (p *resumePorts) State() state.StateManager { return nil }
 
@@ -77,7 +77,7 @@ func TestReact_ResumesPendingToolCalls(t *testing.T) {
 	if res.Err != nil {
 		t.Fatalf("Run err = %v", res.Err)
 	}
-	if res.Reason != session.TerminateFinished {
+	if res.Reason != result.TerminateFinished {
 		t.Fatalf("Reason = %v, want TerminateFinished", res.Reason)
 	}
 	if len(ports.gotCalls) != 1 || ports.gotCalls[0] != "write" {

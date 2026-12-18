@@ -2,12 +2,13 @@ package exec
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/internal/toolkit"
+	"github.com/go-gocel/gocel/model"
 )
 
-// sampler is the tools.Sampler an in-run collaborator (an external host answering
+// sampler is the extension.Sampler an in-run collaborator (an external host answering
 // a server-initiated sampling request) uses to complete outside the kernel's
 // own loop. It is the agent's one model reached through the same interceptor
 // chain every other model call takes — retry, limiter and audit see it — but
@@ -15,7 +16,7 @@ import (
 // for a completion, not for the model to pick a tool.
 //
 // sampler 是运行内协作者（应答服务端发起的 sampling 请求的外部宿主）在内核循环之外
-// 用来补全的 tools.Sampler。它是 agent 的唯一模型，经与其他模型调用相同的拦截器链——重试、
+// 用来补全的 extension.Sampler。它是 agent 的唯一模型，经与其他模型调用相同的拦截器链——重试、
 // 限流、审计都看得见它——但不注入内核循环注入的工具 schema：sampling 请求要的是
 // 一次补全，不是让模型选工具。
 type sampler struct {
@@ -23,15 +24,15 @@ type sampler struct {
 	hooks hooks.HookRegistry
 }
 
-var _ tools.Sampler = (*sampler)(nil)
+var _ extension.Sampler = (*sampler)(nil)
 
-// NewSampler builds the tools.Sampler over the agent's model and hook collection.
+// NewSampler builds the extension.Sampler over the agent's model and hook collection.
 // The collection is taken by its own type so a registrar that cannot supply the
 // interceptor chain cannot be handed in.
 //
-// NewSampler 在 agent 的模型与钩子集合之上构建 tools.Sampler。集合以其自身类型接收，
+// NewSampler 在 agent 的模型与钩子集合之上构建 extension.Sampler。集合以其自身类型接收，
 // 故无法提供拦截器链的 registrar 无法被传入。
-func NewSampler(model model.ChatModel, h hooks.HookRegistry) tools.Sampler {
+func NewSampler(model model.ChatModel, h hooks.HookRegistry) extension.Sampler {
 	return &sampler{model: model, hooks: h}
 }
 
@@ -50,20 +51,20 @@ func (s *sampler) Name() string {
 // CallModel performs one synchronous completion through the interceptors.
 //
 // CallModel 经拦截器链执行一次同步补全。
-func (s *sampler) CallModel(ctx context.Context, runCtx tools.Run, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
+func (s *sampler) CallModel(ctx context.Context, runCtx extension.Run, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	if s == nil || s.model == nil {
 		return nil, nil, ErrNilModel
 	}
-	call := &tools.Call{Kind: tools.CallKindModel, Messages: msgs, Opts: opts}
+	call := &extension.Call{Kind: extension.CallKindModel, Messages: msgs, Opts: opts}
 	hooks.StampCall(ctx, runCtx, call)
-	terminal := func(ctx context.Context, c *tools.Call) (*tools.CallResult, error) {
+	terminal := func(ctx context.Context, c *extension.Call) (*extension.CallResult, error) {
 		resp, usage, err := s.model.Generate(ctx, c.Messages, c.Opts...)
 		if err != nil {
 			return nil, err
 		}
-		return &tools.CallResult{Message: resp, Usage: usage}, nil
+		return &extension.CallResult{Message: resp, Usage: usage}, nil
 	}
-	res, err := tools.DispatchCall(runCtx, s.hooks.Interceptors(), terminal)(ctx, call)
+	res, err := toolkit.DispatchCall(runCtx, s.hooks.Interceptors(), terminal)(ctx, call)
 	if err != nil {
 		return nil, nil, err
 	}

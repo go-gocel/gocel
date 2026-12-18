@@ -2,10 +2,10 @@ package exec
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/registry"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/model"
 	"testing"
 )
 
@@ -29,7 +29,7 @@ func (m *namelessModel) Stream(context.Context, []*model.Message, ...model.GenOp
 // TestSamplerName 固定：模型知道自己的名字（model.NamedModel）时 sampler 报告之，
 // 不知道时什么都不报——绝不编造名字。
 func TestSamplerName(t *testing.T) {
-	var s tools.Sampler = NewSampler(&namelessModel{}, hooks.NewHooks(nil))
+	var s extension.Sampler = NewSampler(&namelessModel{}, hooks.NewHooks(nil))
 	if got := s.Name(); got != "" {
 		t.Fatalf("Name() on a model without NamedModel = %q, want \"\"", got)
 	}

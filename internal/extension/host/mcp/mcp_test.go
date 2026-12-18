@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/channel"
-	"github.com/go-gocel/gocel/internal/event"
-		"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/model"
 	"net"
 	"os"
 	"os/exec"
@@ -22,7 +22,7 @@ import (
 
 	"github.com/go-gocel/gocel/internal/extension/abi"
 	"github.com/go-gocel/gocel/internal/extension/host"
-	"github.com/go-gocel/gocel/internal/workspace"
+	"github.com/go-gocel/gocel/workspace"
 )
 
 // fakeMCP speaks just enough MCP/JSON-RPC over an in-memory pipe to drive the
@@ -381,7 +381,7 @@ func TestCompilerExpandsCatalog(t *testing.T) {
 	if art.Callables[0].Ext.Schema["type"] != "object" {
 		t.Fatalf("Tools[0].Schema = %v, want the remote input schema", art.Callables[0].Ext.Schema)
 	}
-	if art.Callables[0].Ext.Source != tools.HostMCP {
+	if art.Callables[0].Ext.Source != extension.HostMCP {
 		t.Fatalf("Tools[0].Source = %q, want mcp", art.Callables[0].Ext.Source)
 	}
 	if art.Callables[1].Ext.Name != "weird_name" {
@@ -390,6 +390,13 @@ func TestCompilerExpandsCatalog(t *testing.T) {
 	A := art.Callables[0].Ext.Effects
 	if len(A) != 2 {
 		t.Fatalf("Effects = %v, want the default exec+network", A)
+	}
+	// The declared effects are also the host floor: an MCP tool with an
+	// empty Provided would be refused before the policy is asked.
+	//
+	// 声明的作用同时是宿主底线：Provided 为空的 MCP 工具会在问到策略之前被拒绝。
+	if !art.Callables[0].Ext.Provided.Has(admission.EffectExec) || !art.Callables[0].Ext.Provided.Has(admission.EffectNetwork) {
+		t.Fatalf("Provided = %v, want the default exec+network", art.Callables[0].Ext.Provided)
 	}
 }
 
@@ -402,6 +409,9 @@ func TestCompilerHonorsEffectOverride(t *testing.T) {
 	}
 	if len(art.Callables[0].Ext.Effects) != 1 || art.Callables[0].Ext.Effects[0] != admission.EffectRead {
 		t.Fatalf("Effects = %v, want [read]", art.Callables[0].Ext.Effects)
+	}
+	if !art.Callables[0].Ext.Provided.Has(admission.EffectRead) || art.Callables[0].Ext.Provided.Has(admission.EffectExec) {
+		t.Fatalf("Provided = %v, want exactly [read]", art.Callables[0].Ext.Provided)
 	}
 }
 
@@ -858,7 +868,7 @@ func TestSamplingServedByRunModel(t *testing.T) {
 
 	m := &fakeSamplingModel{reply: "sampled text"}
 	// A Sampler is a model-call capability; the test model answers through it.
-	sampler := samplerFunc(func(ctx context.Context, _ tools.Run, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
+	sampler := samplerFunc(func(ctx context.Context, _ extension.Run, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 		return m.Generate(ctx, msgs, opts...)
 	})
 	env := newRunContext(nil, nil, sampler)
@@ -1422,11 +1432,11 @@ func processAlive(pid int) bool {
 	return data[i+2] != 'Z'
 }
 
-// samplerFunc adapts a plain function to tools.Sampler.
-type samplerFunc func(context.Context, tools.Run, []*model.Message, ...model.GenOption) (*model.Message, *model.TokenUsage, error)
+// samplerFunc adapts a plain function to extension.Sampler.
+type samplerFunc func(context.Context, extension.Run, []*model.Message, ...model.GenOption) (*model.Message, *model.TokenUsage, error)
 
 func (samplerFunc) Name() string { return "test" }
 
-func (f samplerFunc) CallModel(ctx context.Context, runCtx tools.Run, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
+func (f samplerFunc) CallModel(ctx context.Context, runCtx extension.Run, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	return f(ctx, runCtx, msgs, opts...)
 }

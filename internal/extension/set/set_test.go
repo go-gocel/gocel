@@ -2,10 +2,9 @@ package set_test
 
 import (
 	"context"
-	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/registry"
-	tools "github.com/go-gocel/gocel/internal/tools"
 	"strings"
 	"testing"
 
@@ -15,11 +14,11 @@ import (
 // setCallable is a minimal named callable for registry assertions.
 type setCallable struct{ name string }
 
-func (c setCallable) Name() string           { return c.name }
-func (c setCallable) Description() string    { return "" }
-func (c setCallable) Schema() map[string]any { return nil }
-func (c setCallable) Meta() tools.ToolMeta   { return tools.ToolMeta{} }
-func (c setCallable) Run(context.Context, tools.Run, string) (string, error) {
+func (c setCallable) Name() string             { return c.name }
+func (c setCallable) Description() string      { return "" }
+func (c setCallable) Schema() map[string]any   { return nil }
+func (c setCallable) Meta() extension.ToolMeta { return extension.ToolMeta{} }
+func (c setCallable) Run(context.Context, extension.Run, string) (string, error) {
 	return "", nil
 }
 
@@ -27,16 +26,16 @@ func (c setCallable) Run(context.Context, tools.Run, string) (string, error) {
 // release.
 type setExtension struct {
 	name       string
-	tools      []tools.Callable
+	tools      []extension.Callable
 	detached   bool
 	released   int
 	releaseErr error
-	onRegister func(extcontract.Registrar) func()
+	onRegister func(extension.Registrar) func()
 }
 
-func (e *setExtension) Name() string                { return e.name }
-func (e *setExtension) Callables() []tools.Callable { return e.tools }
-func (e *setExtension) Attach(h extcontract.Home) func() {
+func (e *setExtension) Name() string                    { return e.name }
+func (e *setExtension) Callables() []extension.Callable { return e.tools }
+func (e *setExtension) Attach(h extension.Home) func() {
 	if e.onRegister != nil {
 		return e.onRegister(h.Registrar)
 	}
@@ -50,7 +49,7 @@ func (e *setExtension) Release() error {
 // setWiring hands out the two primitives a Set needs, through the public
 // assembly port.
 
-func newTestSet(t *testing.T) (*set.Set, tools.Registry) {
+func newTestSet(t *testing.T) (*set.Set, extension.Registry) {
 	t.Helper()
 	reg := registry.NewRegistry(nil)
 	extSet, err := set.NewSet(reg, hooks.NewHooks(nil))
@@ -72,8 +71,8 @@ func newTestSet(t *testing.T) (*set.Set, tools.Registry) {
 func TestSetInstallRejectsForeignCallableName(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newTestSet(t)
-	mk := func(extName, callableName string) extcontract.Extension {
-		return &setExtension{name: extName, tools: []tools.Callable{setCallable{name: callableName}}}
+	mk := func(extName, callableName string) extension.Extension {
+		return &setExtension{name: extName, tools: []extension.Callable{setCallable{name: callableName}}}
 	}
 
 	if err := s.Install(ctx, mk("one", "dup")); err != nil {
@@ -109,8 +108,8 @@ func TestSetInstallRejectsForeignCallableName(t *testing.T) {
 func TestSetReplaceExtensionCallablesRejectsForeignCallableName(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newTestSet(t)
-	mk := func(extName string, callables ...string) extcontract.Extension {
-		tools := make([]tools.Callable, 0, len(callables))
+	mk := func(extName string, callables ...string) extension.Extension {
+		tools := make([]extension.Callable, 0, len(callables))
 		for _, c := range callables {
 			tools = append(tools, setCallable{name: c})
 		}
@@ -125,11 +124,11 @@ func TestSetReplaceExtensionCallablesRejectsForeignCallableName(t *testing.T) {
 	}
 
 	// Same extension growing its own catalog is the supported reload.
-	if err := s.ReplaceExtensionCallables(ctx, "two", []tools.Callable{setCallable{name: "b"}, setCallable{name: "c"}}); err != nil {
+	if err := s.ReplaceExtensionCallables(ctx, "two", []extension.Callable{setCallable{name: "b"}, setCallable{name: "c"}}); err != nil {
 		t.Fatalf("legitimate reload rejected: %v", err)
 	}
 
-	err := s.ReplaceExtensionCallables(ctx, "two", []tools.Callable{setCallable{name: "b"}, setCallable{name: "a"}})
+	err := s.ReplaceExtensionCallables(ctx, "two", []extension.Callable{setCallable{name: "b"}, setCallable{name: "a"}})
 	if err == nil || !strings.Contains(err.Error(), `callable "a"`) || !strings.Contains(err.Error(), `"one"`) {
 		t.Fatalf("takeover err = %v, want cross-extension takeover rejected", err)
 	}

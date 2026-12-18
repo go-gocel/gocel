@@ -3,10 +3,10 @@ package react
 import (
 	"context"
 	"errors"
-	"github.com/go-gocel/gocel/internal/event"
+	"github.com/go-gocel/gocel/event"
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
 	"io"
 )
 

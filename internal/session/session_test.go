@@ -2,7 +2,8 @@ package session
 
 import (
 	"errors"
-	"github.com/go-gocel/gocel/internal/model"
+	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/window"
 	"os"
 	"path/filepath"
 	"testing"
@@ -27,7 +28,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		model.NewUserMessage("hello"),
 		model.NewAssistantMessage("hi"),
 	}
-	rec.Compaction = &Compaction{Summary: "earlier rounds", FirstKept: 1}
+	rec.Compaction = &window.Compaction{Summary: "earlier rounds", FirstKept: 1}
 	if err := store.Save(rec); err != nil {
 		t.Fatalf("Save: %v", err)
 	}

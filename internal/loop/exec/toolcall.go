@@ -4,14 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/go-gocel/gocel/internal/admission"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/internal/toolkit"
+	"github.com/go-gocel/gocel/model"
 )
 
-func runToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Call, registry tools.Registry, cfg *toolExecConfig) (res toolExecResult) {
+func runToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Call, registry extension.Registry, cfg *toolExecConfig) (res toolExecResult) {
 	defer func() {
 		if r := recover(); r != nil {
 			name, id := toolIdentity(tc)
@@ -39,7 +40,7 @@ func runToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Call, 
 		return foldToolCallError(err, tc)
 	}
 	if callRes == nil {
-		callRes = &tools.CallResult{}
+		callRes = &extension.CallResult{}
 	}
 	return toolExecResult{Message: newToolResultMessage(callRes.Content, callRes.Parts, tc.ID, tc.Function.Name)}
 }
@@ -50,12 +51,12 @@ func runToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Call, 
 //
 // resolveToolCall 规范化调用并解析其已注册工具。nil 调用、nil 注册表或工具缺失
 // 降级为结构化失败结果而非 panic（C 系列）；调用方须原样返回它。
-func resolveToolCall(ctx context.Context, tc *model.Call, registry tools.Registry) (tools.Callable, *toolExecResult) {
+func resolveToolCall(ctx context.Context, tc *model.Call, registry extension.Registry) (extension.Callable, *toolExecResult) {
 	if tc == nil {
 		r := failedResult("", "", "tool call is nil", errors.New("tool call is nil"))
 		return nil, &r
 	}
-	tools.NormalizeToolCall(tc)
+	toolkit.NormalizeToolCall(tc)
 	if registry == nil {
 		r := failedResult(tc.ID, tc.Function.Name, "no tool registry", errors.New("no tool registry"))
 		return nil, &r
@@ -83,9 +84,9 @@ func resolveToolCall(ctx context.Context, tc *model.Call, registry tools.Registr
 // 之前看到每次调用并可阻断；它无法绕过准入，因为抵达工具的唯一路径是终点，而终点
 // 总是先问 Policy（唯一裁决点）。它单独报告 timedOut，使调用方能把结构化
 // TOOL_TIMEOUT 与真实失败区分开。
-func executeToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Call, selected tools.Callable, cfg *toolExecConfig) (*tools.CallResult, bool, error) {
-	required := admission.NewEffectSet(tools.EffectiveEffects(selected)...)
-	provided := tools.ProvidedEffects(selected)
+func executeToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Call, selected extension.Callable, cfg *toolExecConfig) (*extension.CallResult, bool, error) {
+	required := admission.NewEffectSet(toolkit.EffectiveEffects(selected)...)
+	provided := toolkit.ProvidedEffects(selected)
 
 	// Scope the run context to the call before dispatch so the tool's emitted
 	// frames carry the call's identity (single source of output attribution
@@ -102,15 +103,15 @@ func executeToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Ca
 			defer cancel()
 		}
 	}
-	call := &tools.Call{
-		Kind:    tools.CallKindTool,
+	call := &extension.Call{
+		Kind:    extension.CallKindTool,
 		Name:    tc.Function.Name,
 		Args:    tc.Function.Arguments,
 		ID:      tc.ID,
-		Effects: tools.EffectiveEffects(selected),
+		Effects: toolkit.EffectiveEffects(selected),
 	}
 	hooks.StampCall(callCtx, callRctx, call)
-	terminal := func(ctx context.Context, c *tools.Call) (*tools.CallResult, error) {
+	terminal := func(ctx context.Context, c *extension.Call) (*extension.CallResult, error) {
 		var policy admission.Policy
 		if callRctx != nil && callRctx.Policy() != nil {
 			policy = callRctx.Policy()
@@ -134,7 +135,7 @@ func executeToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Ca
 		if err != nil {
 			return nil, err
 		}
-		return &tools.CallResult{Content: content, Parts: parts}, nil
+		return &extension.CallResult{Content: content, Parts: parts}, nil
 	}
 	callRes, err := dispatchTool(callCtx, callRctx, call, cfg.interceptors, terminal)
 	timedOut := callCtx.Err() == context.DeadlineExceeded

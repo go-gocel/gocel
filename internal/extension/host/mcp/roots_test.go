@@ -1,8 +1,8 @@
 package mcp
 
 import (
-	"github.com/go-gocel/gocel/internal/tools"
-	"github.com/go-gocel/gocel/internal/workspace"
+	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/workspace"
 	"io/fs"
 	"testing"
 )
@@ -23,12 +23,12 @@ func (w stubWorkspace) ReadFS() fs.FS                      { return nil }
 //
 // rootsRunCtx 是只携带 workspace 的 RunContext。
 type rootsRunCtx struct {
-	tools.Run
+	extension.Run
 	ws workspace.Workspace
 }
 
 func (r *rootsRunCtx) Workspace() workspace.Workspace { return r.ws }
-func (*rootsRunCtx) Sampler() tools.Sampler           { return nil }
+func (*rootsRunCtx) Sampler() extension.Sampler       { return nil }
 
 // TestRootsFromContext pins every shape that yields no roots: no run, no
 // workspace, a relative root, an empty root. A root the host cannot state as
@@ -47,7 +47,7 @@ func TestRootsFromContext(t *testing.T) {
 		{"empty root", &rootsRunCtx{ws: stubWorkspace{""}}},
 	}
 	for _, c := range cases {
-		var ctx tools.Run
+		var ctx extension.Run
 		if c.ctx != nil {
 			ctx = c.ctx
 		}

@@ -3,17 +3,31 @@ package runctx
 import (
 	"context"
 	"errors"
-	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/event"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/hitl"
 	"github.com/go-gocel/gocel/internal/loop/state"
 	"github.com/go-gocel/gocel/internal/session"
-	"github.com/go-gocel/gocel/internal/tools"
-	"github.com/go-gocel/gocel/internal/workspace"
+	"github.com/go-gocel/gocel/workspace"
 	"sync"
 	"time"
 
-	"github.com/go-gocel/gocel/internal/channel"
+	"github.com/go-gocel/gocel/channel"
 )
+
+// ErrInputSuspended is returned by RunContext.RequestInput when the run's
+// strategy hands control back instead of blocking — the persistent-suspension
+// strategy. It is a control signal, not a failure: the pending request stays
+// authoritative and the run parks at awaiting-input, to be continued by a
+// resume once an answer arrives (possibly after a restart). The in-process
+// strategy never returns it.
+//
+// ErrInputSuspended 在运行策略交还控制而非阻塞时（持久挂起策略）由
+// RunContext.RequestInput 返回。它是控制信号而非失败：待决请求保持权威，运行
+// 停驻于 awaiting-input，待应答到达后由恢复继续（可能跨重启）。进程内策略
+// 从不返回它。
+var ErrInputSuspended = errors.New("runctx: input suspended")
 
 // runContext is the concrete per-turn environment behind the RunContext
 // contract. It is built once per turn and borrowed by the Executor.
@@ -29,11 +43,11 @@ type runContext struct {
 	channel     channel.Channel
 	environment func() map[string]any
 	policy      admission.Policy
-	sampler     tools.Sampler
+	sampler     extension.Sampler
 	// resolver is the human-in-the-loop execution strategy behind
 	// RequestInput; nil means the in-process strategy.
-	// resolver 是 RequestInput 背后的人工介入执行策略；nil 表示进程内策略。
-	resolver InputResolver
+	// resolver 是 RequestInput 背后的人工介入执行策略；nil 时 RequestInput 按 fail-closed 处理。
+	resolver hitl.InputResolver
 	// phase is shared across WithCall copies so a call-scoped view and the base
 	// view agree on the run's lifecycle state.
 	// phase 在 WithCall 拷贝间共享，使 call-scoped 视图与基础视图对运行生命周期
@@ -78,7 +92,7 @@ func WithPolicy(p admission.Policy) RunContextOption {
 // WithSampler 安装本运行的窄模型调用能力，交给必须在核循环之外询问模型的运行内
 // 协作者（应答 MCP sampling 的外部宿主）。未提供时 Sampler() 为 nil，此类请求
 // fail-closed。
-func WithSampler(s tools.Sampler) RunContextOption {
+func WithSampler(s extension.Sampler) RunContextOption {
 	return func(e *runContext) {
 		if s != nil {
 			e.sampler = s
@@ -92,7 +106,7 @@ func WithSampler(s tools.Sampler) RunContextOption {
 //
 // WithInputResolver 安装本运行的人工介入执行策略。未提供时，RequestInput 使用
 // 进程内策略（发布请求、在通道上阻塞等待应答）。
-func WithInputResolver(r InputResolver) RunContextOption {
+func WithInputResolver(r hitl.InputResolver) RunContextOption {
 	return func(e *runContext) {
 		if r != nil {
 			e.resolver = r
@@ -220,9 +234,9 @@ func NewRunContext(p Params, opts ...RunContextOption) RunContext {
 }
 
 var (
-	_ RunContext = (*runContext)(nil)
-	_ tools.Run  = RunContext(nil)
-	_ Run  = RunContext(nil)
+	_ RunContext    = (*runContext)(nil)
+	_ extension.Run = RunContext(nil)
+	_ hitl.Run      = RunContext(nil)
 )
 
 // WithCall returns a copy of this run context scoped to one tool call: Emit
@@ -268,7 +282,7 @@ func (e *runContext) Policy() admission.Policy {
 	return e.policy
 }
 
-func (e *runContext) Sampler() tools.Sampler { return e.sampler }
+func (e *runContext) Sampler() extension.Sampler { return e.sampler }
 
 // Phase returns the run's lifecycle state; a nil context reports running.
 // Phase 返回运行的生命周期状态；nil 上下文报告 running。
@@ -306,7 +320,7 @@ func (e *runContext) Pending() (event.PendingInput, bool) {
 // awaiting-input、把等待委托给运行的策略，随后恢复 running 并清除记录。
 func (e *runContext) RequestInput(ctx context.Context, req event.PendingInput) (event.Inbound, error) {
 	if e == nil {
-		return event.Inbound{}, ErrInputUnavailable
+		return event.Inbound{}, hitl.ErrInputUnavailable
 	}
 	if req.RequestID == "" {
 		req.RequestID = session.NewInvocationID()
@@ -317,7 +331,13 @@ func (e *runContext) RequestInput(ctx context.Context, req event.PendingInput) (
 	}
 	e.recordPending(req)
 	e.phase.set(PhaseAwaitingInput)
-	in, err := e.inputResolver().ResolveInput(ctx, e, req)
+	resolver := e.inputResolver()
+	if resolver == nil {
+		e.clearPending(req.RequestID)
+		e.phase.set(PhaseRunning)
+		return event.Inbound{}, hitl.ErrInputUnavailable
+	}
+	in, err := resolver.ResolveInput(ctx, e, req)
 	if errors.Is(err, ErrInputSuspended) {
 		// A suspending strategy keeps the run parked: the pending record stays
 		// authoritative and the phase stays awaiting-input, so a later resume
@@ -350,15 +370,14 @@ func (e *runContext) clearPending(requestID string) {
 	e.pending.clear()
 }
 
-// inputResolver returns the run's HITL strategy, defaulting to the in-process
-// one.
+// inputResolver returns the run's HITL strategy. The kernel installs no
+// default: a run without a strategy cannot answer a request and fails
+// closed. The assembly (agent) supplies the in-process strategy.
 //
-// inputResolver 返回本运行的 HITL 策略，默认进程内策略。
-func (e *runContext) inputResolver() InputResolver {
-	if e.resolver != nil {
-		return e.resolver
-	}
-	return InProcessResolver()
+// inputResolver 返回本运行的 HITL 策略。内核不安装默认值：无策略的运行无法应答
+// 请求，按 fail-closed 处理。进程内策略由组装方（agent）提供。
+func (e *runContext) inputResolver() hitl.InputResolver {
+	return e.resolver
 }
 func (e *runContext) Environment() map[string]any {
 	if e == nil || e.environment == nil {

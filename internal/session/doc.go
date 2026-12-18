@@ -5,7 +5,7 @@
 //
 // # 在项目中的位置
 //
-// 叶子模块：只依赖 model。loop/react 产出 Result；window 读写 Compaction；
+// 叶子模块：只依赖 model。loop/react 产出 Result；window 拥有 Compaction，本包持久化它；
 // agent 用 SessionID 为每次运行编号；宿主用 Store 把会话持久化。
 //
 // # 提供的功能
@@ -23,7 +23,7 @@
 //	                       CreatedAt / UpdatedAt
 //	  .Touch()             刷新 UpdatedAt
 //	NewSessionContent()    新建带身份与时间戳的空会话
-//	Compaction             压缩检查点：Summary（摘要）、FirstKept（从此轮起原样
+//	（Compaction 在公开包 gocel/window；本包引用它）
 //	                       保留）、TokensBefore（压缩前大小）。由 window 生成，
 //	                       会话负责记录
 //	SessionRecord          任何可存入 Store 的记录要满足的接口：

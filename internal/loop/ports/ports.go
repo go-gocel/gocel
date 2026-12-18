@@ -3,10 +3,10 @@ package ports
 import (
 	"context"
 
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/loop/state"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/model"
 )
 
 // ModelExecutor is the model-and-tool face of the machinery: synchronous and
@@ -20,7 +20,7 @@ type ModelExecutor interface {
 	CallModelStream(ctx context.Context, runCtx runctx.RunContext, msgs []*model.Message, opts ...model.GenOption) (model.StreamReader, error)
 	ExecTools(ctx context.Context, runCtx runctx.RunContext, toolCalls []*model.Call) ([]*model.Message, error)
 	CountTokens(ctx context.Context, msgs []*model.Message, opts ...model.GenOption) (int, error)
-	ListTools(ctx context.Context) []tools.Callable
+	ListTools(ctx context.Context) []extension.Callable
 }
 
 // Ports is the session-level mechanism set the kernel drives for one run. It

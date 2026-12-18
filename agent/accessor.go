@@ -4,13 +4,11 @@ import (
 	"context"
 	"iter"
 
-	"github.com/go-gocel/gocel/internal/channel"
-	"github.com/go-gocel/gocel/internal/event"
-	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
-	"github.com/go-gocel/gocel/internal/loop/conversation"
-	"github.com/go-gocel/gocel/internal/loop/react"
-	"github.com/go-gocel/gocel/internal/model"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/conversation"
+	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/model"
 )
 
 // ── Accessors ──────────────────────────────────────────────────────────────
@@ -24,10 +22,7 @@ func (a *Agent) NewConversation() conversation.Conversation {
 // Registry returns the agent's callable set — the runtime mutation handle:
 // Apply atomically replaces membership, and the next model call sees the new
 // set.
-func (a *Agent) Registry() tools.Registry { return a.registry }
-
-// Registrar returns the agent's hook collection.
-func (a *Agent) Registrar() extcontract.Registrar { return a.hooks }
+func (a *Agent) Registry() extension.Registry { return a.registry }
 
 // Channel returns the session's channel: the event stream and the input
 // stream. Frames travel inside its envelopes; Events unwraps them.
@@ -48,10 +43,7 @@ func (a *Agent) Events(ctx context.Context) iter.Seq[*event.Frame] {
 	}
 }
 
-// Seq is the channel's watermark, read before a turn starts.
-func (a *Agent) Seq() uint64 { return a.channel.Seq() }
-
 // TurnInput builds one turn's input from a user message.
-func (a *Agent) TurnInput(text string) react.AgentInput {
-	return react.AgentInput{Messages: []*model.Message{model.NewUserMessage(text)}}
+func (a *Agent) TurnInput(text string) Input {
+	return Input{Messages: []*model.Message{model.NewUserMessage(text)}}
 }
