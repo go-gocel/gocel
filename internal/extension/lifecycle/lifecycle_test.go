@@ -101,6 +101,7 @@ func TestCompileAnonymousSingleToolUsesFallback(t *testing.T) {
 		Description: "fallback desc",
 		Source:      "wasm",
 		Effects:     []admission.Effect{admission.EffectRead},
+		Provided:    admission.NewEffectSet(admission.EffectRead),
 	})
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
@@ -117,6 +118,35 @@ func TestCompileAnonymousSingleToolUsesFallback(t *testing.T) {
 	}
 	if len(tools[0].Meta().Effects) != 1 || tools[0].Meta().Effects[0] != admission.EffectRead {
 		t.Fatalf("fallback effects not applied: %v", tools[0].Meta().Effects)
+	}
+	// Provided is part of the same fallback: the kernel intersects the host's
+	// floor with the policy, and an artifact that declares nothing would
+	// otherwise be fail-closed to nothing no matter what the policy says.
+	//
+	// Provided 同属回退：内核把宿主底线与策略取交集，未声明的产物无论策略如何都会
+	// fail-closed 为空。
+	if !tools[0].Meta().Provided.Has(admission.EffectRead) {
+		t.Fatalf("fallback provided not applied: %v", tools[0].Meta().Provided)
+	}
+}
+
+// TestCompileKeepsArtifactProvidedWhenDeclared: a host that declares its own
+// provided effects (MCP, skills) is not overwritten by the fallback.
+//
+// 自行声明宿主能力的产物（MCP、技能）不被回退覆盖。
+func TestCompileKeepsArtifactProvidedWhenDeclared(t *testing.T) {
+	inv := &fakeInvoker{result: "ok"}
+	declared := admission.NewEffectSet(admission.EffectRead)
+	art := host.Artifact{Callables: []host.CallableSpec{{Ext: abi.ExtCallable{Provided: declared}, Inv: inv}}}
+	ext, err := CompileExtension(context.Background(), "demo", art, abi.ExtCallable{
+		Provided: admission.AllEffects(),
+	})
+	if err != nil {
+		t.Fatalf("CompileExtension: %v", err)
+	}
+	got := ext.Callables()[0].Meta().Provided
+	if got != declared {
+		t.Fatalf("provided = %v, want the artifact's own %v", got, declared)
 	}
 }
 

@@ -265,6 +265,18 @@ func resolveCallables(key string, tools []host.CallableSpec, fallback abi.ExtCal
 		if ext.Source == "" {
 			ext.Source = fallback.Source
 		}
+		// A host that declares no provided effects is fail-closed to nothing:
+		// the kernel intersects the host's floor with the policy, and an
+		// empty floor denies every call. The fallback is where the assembly
+		// states what the host physically provides when the artifact itself
+		// is silent (Lua, JSON-RPC, WASM); MCP and skills declare their own.
+		//
+		// 未声明宿主提供何能力的产物按 fail-closed 为空：内核把宿主底线与策略取交集，
+		// 空底线拒绝一切调用。fallback 是装配方声明宿主物理能力之处（Lua、JSON-RPC、
+		// WASM）；MCP 与技能自行声明。
+		if ext.Provided == 0 {
+			ext.Provided = fallback.Provided
+		}
 		out = append(out, resolvedTool{ext: ext, inv: ts.Inv})
 	}
 	return out, nil

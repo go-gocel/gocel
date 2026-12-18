@@ -82,7 +82,15 @@ func Compiler(_ context.Context, runCtx extension.Run, code []byte) (host.Artifa
 				Description: info.Description,
 				Schema:      emptySchema(),
 				Effects:     []admission.Effect{admission.EffectRead},
-				Source:      extension.HostSkill,
+				// The skill host reads SKILL.md and bundled files and does
+				// nothing else; what it provides is exactly what it declares.
+				// Without this the kernel's host floor is empty and every
+				// skill call is refused before the policy is even asked.
+				//
+				// 技能宿主只读取 SKILL.md 与附带文件，别无其他；它提供的恰是它声明的。
+				// 缺了这一项，内核的宿主底线为空，每次技能调用在问到策略之前即被拒绝。
+				Provided: admission.NewEffectSet(admission.EffectRead),
+				Source:   extension.HostSkill,
 			},
 			Inv: &invoker{dir: info.dir},
 		})
