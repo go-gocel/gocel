@@ -8,8 +8,6 @@ import (
 	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/model"
 	"strings"
-
-	"github.com/go-gocel/gocel/tools"
 )
 
 // ── Agent as Extension ─────────────────────────────────────────────────────
@@ -30,14 +28,14 @@ func (a *Agent) Extension() extension.Extension {
 
 // Callables returns the agent's callable position: one callable that runs a
 // single turn and returns the agent's final answer as text.
-func (a *Agent) Callables() []tools.Callable {
-	return []tools.Callable{&agentCallable{agent: a}}
+func (a *Agent) Callables() []extension.Callable {
+	return []extension.Callable{&agentCallable{agent: a}}
 }
 
 // agentCallable is the Callable view of an Agent.
 type agentCallable struct{ agent *Agent }
 
-var _ tools.Callable = (*agentCallable)(nil)
+var _ extension.Callable = (*agentCallable)(nil)
 
 func (c *agentCallable) Name() string        { return c.agent.name }
 func (c *agentCallable) Description() string { return agentToolDocumentation }
@@ -53,14 +51,14 @@ func (c *agentCallable) Schema() map[string]any {
 		"required": []any{"message"},
 	}
 }
-func (c *agentCallable) Meta() tools.ToolMeta {
-	return tools.ToolMeta{
-		Kind:   tools.ToolKindAgent,
-		Source: tools.HostGo,
+func (c *agentCallable) Meta() extension.ToolMeta {
+	return extension.ToolMeta{
+		Kind:   extension.ToolKindAgent,
+		Source: extension.HostGo,
 	}
 }
 
-func (c *agentCallable) Run(ctx context.Context, _ tools.Run, argsJSON string) (string, error) {
+func (c *agentCallable) Run(ctx context.Context, _ extension.Run, argsJSON string) (string, error) {
 	message, err := decodeAgentArgs(argsJSON)
 	if err != nil {
 		return "", err

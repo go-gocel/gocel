@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/session"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/tools"
 	"strings"
 	"time"
 )
@@ -124,7 +124,7 @@ func (c *conn) replyResult(rpc *rpcClient, msg inbound, result any) {
 //
 // modelName 从将应答的 sampler 返回服务本次运行的模型，用于 sampling 结果的元数据。
 // 不自报名字的模型返回 "gocel"，而非会误导的空串。
-func modelName(runCtx tools.Run) string {
+func modelName(runCtx extension.Run) string {
 	if runCtx != nil {
 		if s := runCtx.Sampler(); s != nil && s.Name() != "" {
 			return s.Name()

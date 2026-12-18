@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/go-gocel/gocel/admission"
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 	"os"
 	"path/filepath"
 
@@ -15,12 +15,12 @@ import (
 
 // Tools returns the write tool.
 // Tools 返回 write 工具。
-func Tools() []tools.Callable {
-	return []tools.Callable{callable.MustFromFunc(call,
+func Tools() []extension.Callable {
+	return []extension.Callable{callable.MustFromFunc(call,
 		callable.WithName("write"),
 		callable.WithDescription("Write content to a file, creating parent directories if needed. Use this for full-file writes; prefer edit for surgical changes. Pass expect_version from a read to reject overwriting a file changed since that read."),
 		callable.WithEffect(admission.EffectWrite, callable.PathFromArg("path")),
-		callable.WithSource(tools.HostGo),
+		callable.WithSource(extension.HostGo),
 	)}
 }
 
@@ -38,7 +38,7 @@ type writeArgs struct {
 // and create-if-absent options.
 //
 // call 把内容写入文件，并遵循版本校验、备份与 create_if_absent 选项。
-func call(ctx context.Context, env tools.Run, args writeArgs) (string, error) {
+func call(ctx context.Context, env extension.Run, args writeArgs) (string, error) {
 	select {
 	case <-ctx.Done():
 		return "", ctx.Err()

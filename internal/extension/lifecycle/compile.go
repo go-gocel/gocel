@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"github.com/go-gocel/gocel/extension"
-	tools "github.com/go-gocel/gocel/tools"
 	"sync"
 
 	"github.com/go-gocel/gocel/internal/extension/abi"
@@ -63,7 +62,7 @@ type compiledExtension struct {
 	fallback  abi.ExtCallable
 
 	toolsMu       sync.Mutex
-	tools         []tools.Callable
+	tools         []extension.Callable
 	callableNames []string
 	invokers      []abi.ExtInvoker
 
@@ -81,10 +80,10 @@ func (e *compiledExtension) Name() string { return e.name }
 
 // Tools returns a snapshot of the current callable set.
 // Tools 返回当前可调用集合的快照。
-func (e *compiledExtension) Callables() []tools.Callable {
+func (e *compiledExtension) Callables() []extension.Callable {
 	e.toolsMu.Lock()
 	defer e.toolsMu.Unlock()
-	return append([]tools.Callable(nil), e.tools...)
+	return append([]extension.Callable(nil), e.tools...)
 }
 
 // Attach binds the extension to its home: it registers the interceptor
@@ -115,7 +114,7 @@ func (e *compiledExtension) Info() extension.ExtensionInfo {
 	e.toolsMu.Lock()
 	defer e.toolsMu.Unlock()
 	positions := make([]extension.Position, 0, 2)
-	var source tools.Host
+	var source extension.Host
 	if len(e.tools) > 0 {
 		positions = append(positions, extension.PositionCallable)
 		if m := e.tools[0].Meta(); m.Source != "" {
@@ -155,7 +154,7 @@ func (e *compiledExtension) Release() error {
 // the set it replaced.
 //
 // swapTools 装载新编译的目录并关闭被替换集合的 invoker。
-func (e *compiledExtension) swapTools(tools []tools.Callable, names []string, invokers []abi.ExtInvoker) {
+func (e *compiledExtension) swapTools(tools []extension.Callable, names []string, invokers []abi.ExtInvoker) {
 	e.toolsMu.Lock()
 	old := e.invokers
 	e.tools = tools
@@ -192,7 +191,7 @@ func (e *compiledExtension) startReload(src func(context.Context, func(host.Arti
 				CloseArtifact(art)
 				return
 			}
-			tools := make([]tools.Callable, 0, len(specs))
+			tools := make([]extension.Callable, 0, len(specs))
 			names := make([]string, 0, len(specs))
 			invokers := make([]abi.ExtInvoker, 0, len(specs))
 			for _, s := range specs {

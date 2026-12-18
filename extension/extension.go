@@ -7,15 +7,12 @@
 //
 // # 在项目中的位置
 //
-// 词汇层之上：只依赖 tools。agent 用它装配（WithExtension），内核的扩展集实现
-// 安装与释放。两边都向下依赖这里，互不相识。
+// 词汇层之上：只依赖 model、event、channel、admission、workspace。agent 用它
+// 装配（WithExtension），内核的扩展集实现安装与释放。两边都向下依赖这里，互不
+// 相识。
 package extension
 
-import (
-	"context"
-
-	"github.com/go-gocel/gocel/tools"
-)
+import "context"
 
 // Position names one orthogonal facet an Extension can occupy. A single
 // extension may occupy either, both, or (in a degenerate case) neither.
@@ -42,11 +39,11 @@ const (
 
 // ExtensionKind classifies how an extension was produced — the single axis
 // that distinguishes a Go-authored extension from one compiled out of an
-// external host blob. It is orthogonal to tools.Host (where the code came
+// external host blob. It is orthogonal to extension.Host (where the code came
 // from).
 //
 // ExtensionKind 按扩展如何被生产分类——区分 Go 编写的扩展与从外部宿主
-// 代码块编译出的扩展的唯一轴。它与 tools.Host（代码来自哪）正交。
+// 代码块编译出的扩展的唯一轴。它与 extension.Host（代码来自哪）正交。
 type ExtensionKind string
 
 const (
@@ -78,7 +75,7 @@ type ExtensionInfo struct {
 	Kind ExtensionKind
 	// Source is the origin host tag ("go", "wasm", …), empty when unknown.
 	// Source 是来源宿主标签（"go"、"wasm"…），未知时为空。
-	Source tools.Host
+	Source Host
 	// Positions lists the facets the extension occupies.
 	// Positions 列出扩展占据的位置。
 	Positions []Position
@@ -114,7 +111,7 @@ type Extension interface {
 
 	// Callables returns the callable positions, possibly empty.
 	// Callables 返回可调用位置，可为空。
-	Callables() []tools.Callable
+	Callables() []Callable
 
 	// Attach binds the extension to its home at install time and returns the
 	// closure that detaches whatever it bound, or nil when it binds nothing.
@@ -179,9 +176,9 @@ func Describe(ext Extension) ExtensionInfo {
 //
 // deriveInfo 是从名字、可调用工具与是否注册钩子推导默认 ExtensionInfo 的
 // 实现。当可调用声明的来源非 Go 时 Kind 为 external。
-func deriveInfo(name string, callables []tools.Callable, hasInterceptor bool) ExtensionInfo {
+func deriveInfo(name string, callables []Callable, hasInterceptor bool) ExtensionInfo {
 	names := make([]string, 0, len(callables))
-	var source tools.Host
+	var source Host
 	for _, c := range callables {
 		if c == nil {
 			continue
@@ -199,7 +196,7 @@ func deriveInfo(name string, callables []tools.Callable, hasInterceptor bool) Ex
 		positions = append(positions, PositionInterceptor)
 	}
 	kind := ExtensionKindNative
-	if source != "" && source != tools.HostGo {
+	if source != "" && source != HostGo {
 		kind = ExtensionKindExternal
 	}
 	return ExtensionInfo{
@@ -219,7 +216,7 @@ func deriveInfo(name string, callables []tools.Callable, hasInterceptor bool) Ex
 // 默认内存扩展。它是原生扩展原语。
 type staticExtension struct {
 	name      string
-	callables []tools.Callable
+	callables []Callable
 	attach    func(Home) func()
 }
 
@@ -230,12 +227,12 @@ type staticExtension struct {
 //
 // NewExtension 从名字、可调用与绑定函数构建最小原生扩展。名字必须非空；
 // attach 可为 nil（仅可调用或退化扩展），且须返回摘除其所绑之物的闭包。
-func NewExtension(name string, callables []tools.Callable, attach func(Home) func()) Extension {
+func NewExtension(name string, callables []Callable, attach func(Home) func()) Extension {
 	return &staticExtension{name: name, callables: callables, attach: attach}
 }
 
 func (e *staticExtension) Name() string { return e.name }
-func (e *staticExtension) Callables() []tools.Callable {
+func (e *staticExtension) Callables() []Callable {
 	return e.callables
 }
 func (e *staticExtension) Release() error {
@@ -281,7 +278,7 @@ type CallableSink interface {
 	//
 	// ReplaceExtensionCallables 原子替换具名扩展的可调用成员，丢弃它不再暴露的
 	// 可调用。
-	ReplaceExtensionCallables(ctx context.Context, name string, callables []tools.Callable) error
+	ReplaceExtensionCallables(ctx context.Context, name string, callables []Callable) error
 }
 
 // ── Interceptor registration ──────────────────────────────────────────────
@@ -298,5 +295,5 @@ type Registrar interface {
 	// interceptor is outermost.
 	//
 	// OnInterceptor 注册一个拦截器。先注册者居最外层。
-	OnInterceptor(fn tools.Interceptor) func()
+	OnInterceptor(fn Interceptor) func()
 }

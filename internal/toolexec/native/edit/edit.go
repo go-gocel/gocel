@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/go-gocel/gocel/admission"
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 	"os"
 	"sort"
 	"strings"
@@ -16,12 +16,12 @@ import (
 
 // Tools returns the edit tool.
 // Tools 返回 edit 工具。
-func Tools() []tools.Callable {
-	return []tools.Callable{callable.MustFromFunc(call,
+func Tools() []extension.Callable {
+	return []extension.Callable{callable.MustFromFunc(call,
 		callable.WithName("edit"),
 		callable.WithDescription("Edit a file by replacing exact strings. Pass edits[] to apply several disjoint replacements in one call; each is matched against the original file, must be unique, and must not overlap another edit. Or pass old_string/new_string (optionally replace_all) for one replacement. Get old_string from read with raw=true; pass expect_version from that read to reject edits of files changed since (stale version)."),
 		callable.WithEffect(admission.EffectWrite, callable.PathFromArg("path")),
-		callable.WithSource(tools.HostGo),
+		callable.WithSource(extension.HostGo),
 	)}
 }
 
@@ -62,7 +62,7 @@ type editOp struct {
 // non-overlap, and version guards.
 //
 // call 应用请求的替换，并遵循唯一性、不重叠与版本守卫。
-func call(ctx context.Context, env tools.Run, args editArgs) (string, error) {
+func call(ctx context.Context, env extension.Run, args editArgs) (string, error) {
 	select {
 	case <-ctx.Done():
 		return "", ctx.Err()

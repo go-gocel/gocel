@@ -9,7 +9,6 @@ import (
 	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/hitl"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/tools"
 	"github.com/go-gocel/gocel/workspace"
 	"strings"
 	"sync"
@@ -98,14 +97,14 @@ func TestAgentCallable_DoesNotClearSystemPrompt(t *testing.T) {
 // Close teardown releases installed extensions exactly once.
 type releaseRecordingExtension struct {
 	name  string
-	tools []tools.Callable
+	tools []extension.Callable
 
 	mu       sync.Mutex
 	released int
 }
 
-func (e *releaseRecordingExtension) Name() string                { return e.name }
-func (e *releaseRecordingExtension) Callables() []tools.Callable { return e.tools }
+func (e *releaseRecordingExtension) Name() string                    { return e.name }
+func (e *releaseRecordingExtension) Callables() []extension.Callable { return e.tools }
 func (e *releaseRecordingExtension) Attach(extension.Home) (detach func()) {
 	return nil
 }
@@ -126,11 +125,11 @@ func (e *releaseRecordingExtension) releaseCount() int {
 // is used to build extensions whose callable names collide.
 type nameCallable struct{ name string }
 
-func (c nameCallable) Name() string           { return c.name }
-func (c nameCallable) Description() string    { return "" }
-func (c nameCallable) Schema() map[string]any { return nil }
-func (c nameCallable) Meta() tools.ToolMeta   { return tools.ToolMeta{} }
-func (c nameCallable) Run(context.Context, tools.Run, string) (string, error) {
+func (c nameCallable) Name() string             { return c.name }
+func (c nameCallable) Description() string      { return "" }
+func (c nameCallable) Schema() map[string]any   { return nil }
+func (c nameCallable) Meta() extension.ToolMeta { return extension.ToolMeta{} }
+func (c nameCallable) Run(context.Context, extension.Run, string) (string, error) {
 	return "", nil
 }
 
@@ -138,7 +137,7 @@ func (c nameCallable) Run(context.Context, tools.Run, string) (string, error) {
 // installed extension once. The pre-refactor New never called ext.Release at
 // all; Close is the seam that finally runs the set's teardown.
 func TestAgentCloseReleasesExtensions(t *testing.T) {
-	ext := &releaseRecordingExtension{name: "rec", tools: []tools.Callable{nameCallable{name: "rec-tool"}}}
+	ext := &releaseRecordingExtension{name: "rec", tools: []extension.Callable{nameCallable{name: "rec-tool"}}}
 	a, err := New(WithModel(&recordingModel{}), WithExtension(ext))
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -156,7 +155,7 @@ func TestAgentCloseReleasesExtensions(t *testing.T) {
 // existing behaviour preserved by delegating installation to ext.Set.
 func TestAgentNewRejectsCallableNameConflict(t *testing.T) {
 	mk := func(name string) extension.Extension {
-		return extension.NewExtension(name, []tools.Callable{nameCallable{name: "dup"}}, nil)
+		return extension.NewExtension(name, []extension.Callable{nameCallable{name: "dup"}}, nil)
 	}
 	_, err := New(WithModel(&recordingModel{}), WithExtension(mk("one"), mk("two")))
 	if err == nil {
@@ -184,7 +183,7 @@ func TestNewInstallsNoDefaultTools(t *testing.T) {
 // TestWithExtensionInstallsCallables 固定调用方的路径：import 工具，折成扩展，经
 // WithExtension 安装。
 func TestWithExtensionInstallsCallables(t *testing.T) {
-	ext := extension.NewExtension("mine", []tools.Callable{nameCallable{name: "mine-tool"}}, nil)
+	ext := extension.NewExtension("mine", []extension.Callable{nameCallable{name: "mine-tool"}}, nil)
 	a, err := New(WithModel(&recordingModel{}), WithExtension(ext))
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -323,7 +322,7 @@ func TestApplyInputResolverReachesNextRunContext(t *testing.T) {
 // 正是 Apply 此后接受的同一选项。工具对下一轮可见，无需任何其他 API。
 func TestApplyInstallsExtensionAtRuntime(t *testing.T) {
 	a := mustAgent(t, &recordingModel{})
-	later := extension.NewExtension("later", []tools.Callable{nameCallable{name: "later-tool"}}, nil)
+	later := extension.NewExtension("later", []extension.Callable{nameCallable{name: "later-tool"}}, nil)
 	if err := a.Apply(WithExtension(later)); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -401,7 +400,7 @@ func TestApplyConcurrentInstallsAll(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			name := fmt.Sprintf("racer-%d", i)
-			ext := extension.NewExtension(name, []tools.Callable{nameCallable{name: name + "-tool"}}, nil)
+			ext := extension.NewExtension(name, []extension.Callable{nameCallable{name: name + "-tool"}}, nil)
 			if err := a.Apply(WithExtension(ext)); err != nil {
 				t.Errorf("Apply(%s): %v", name, err)
 			}

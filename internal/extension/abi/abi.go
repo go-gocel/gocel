@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/go-gocel/gocel/admission"
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 )
 
 // ExtCallable describes an external tool independently of its host. It is pure
@@ -44,7 +44,7 @@ type ExtCallable struct {
 	// Source 标识来源宿主——调用方为任意语言自选的标签（"wasm"、"lua"、
 	// "js"、"jsonrpc"、…）。它是开放集合：内核从不据此分支；仅透传到
 	// ToolMeta 用于可观测性与命名空间隔离。
-	Source tools.Host
+	Source extension.Host
 
 	// Provided is the effect set the host physically provides (sandbox
 	// capability). The host registry stamps it from the registration-time
@@ -73,7 +73,7 @@ type ExtInvoker interface {
 	//
 	// Invoke 以 JSON 参数运行外部扩展，返回 JSON 结果。error 区分「执行失败」
 	// 与「工具返回了错误内容」（后者是正常结果）。
-	Invoke(ctx context.Context, runCtx tools.Run, argsJSON string) (string, error)
+	Invoke(ctx context.Context, runCtx extension.Run, argsJSON string) (string, error)
 }
 
 // CloseableInvoker is an optional capability: a host that owns a resource
@@ -164,7 +164,7 @@ func CloseHooks(mod ExtHooks) {
 //
 // AdaptCallable 把 ExtCallable 描述与 ExtInvoker 折叠为内核 tools.Callable。这是外部
 // 扩展对引擎可见的唯一入口——所有宿主都经此路由。
-func AdaptCallable(ext ExtCallable, inv ExtInvoker) tools.Callable {
+func AdaptCallable(ext ExtCallable, inv ExtInvoker) extension.Callable {
 	return &extCallableAdapter{ext: ext, inv: inv}
 }
 
@@ -181,13 +181,13 @@ func (a *extCallableAdapter) Description() string { return a.ext.Description }
 
 func (a *extCallableAdapter) Schema() map[string]any { return a.ext.Schema }
 
-func (a *extCallableAdapter) Run(ctx context.Context, env tools.Run, argsJSON string) (string, error) {
+func (a *extCallableAdapter) Run(ctx context.Context, env extension.Run, argsJSON string) (string, error) {
 	return a.inv.Invoke(ctx, env, argsJSON)
 }
 
-func (a *extCallableAdapter) Meta() tools.ToolMeta {
-	return tools.ToolMeta{
-		Kind:      tools.ToolKindExternal, // any external host, whatever the language
+func (a *extCallableAdapter) Meta() extension.ToolMeta {
+	return extension.ToolMeta{
+		Kind:      extension.ToolKindExternal, // any external host, whatever the language
 		Source:    a.ext.Source,
 		Effects:   a.ext.Effects,
 		Provided:  a.ext.Provided,
@@ -197,4 +197,4 @@ func (a *extCallableAdapter) Meta() tools.ToolMeta {
 
 // compile-time assertion: extCallableAdapter satisfies tools.Callable.
 // 编译期断言：extCallableAdapter 满足 tools.Callable。
-var _ tools.Callable = (*extCallableAdapter)(nil)
+var _ extension.Callable = (*extCallableAdapter)(nil)

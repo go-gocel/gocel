@@ -1,4 +1,4 @@
-package tools
+package extension
 
 import "github.com/go-gocel/gocel/admission"
 

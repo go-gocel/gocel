@@ -2,7 +2,7 @@ package registry
 
 import (
 	"context"
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -14,10 +14,10 @@ type namedTool struct{ name string }
 func (t *namedTool) Name() string           { return t.name }
 func (t *namedTool) Description() string    { return "test" }
 func (t *namedTool) Schema() map[string]any { return nil }
-func (t *namedTool) Meta() tools.ToolMeta {
-	return tools.ToolMeta{}
+func (t *namedTool) Meta() extension.ToolMeta {
+	return extension.ToolMeta{}
 }
-func (t *namedTool) Run(context.Context, tools.Run, string) (string, error) {
+func (t *namedTool) Run(context.Context, extension.Run, string) (string, error) {
 	return "ok", nil
 }
 
@@ -51,10 +51,10 @@ func TestRegistry_AddApplyRemove(t *testing.T) {
 	}
 
 	b := &namedTool{name: "a"}
-	if err := reg.Apply(ctx, []tools.Callable{b, &namedTool{name: "b"}}, nil); err != nil {
+	if err := reg.Apply(ctx, []extension.Callable{b, &namedTool{name: "b"}}, nil); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
-	if reg.Get(ctx, "a") != tools.Callable(b) {
+	if reg.Get(ctx, "a") != extension.Callable(b) {
 		t.Fatal("Apply did not upsert a")
 	}
 	if reg.Get(ctx, "b") == nil {
@@ -98,7 +98,7 @@ func TestRegistry_ApplySameNameInBothListsRemoves(t *testing.T) {
 	}
 
 	// Same name in both lists: upsert a replacement, then remove it.
-	if err := reg.Apply(ctx, []tools.Callable{&namedTool{name: "x"}}, []string{"x"}); err != nil {
+	if err := reg.Apply(ctx, []extension.Callable{&namedTool{name: "x"}}, []string{"x"}); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
 	if got := reg.Get(ctx, "x"); got != nil {
@@ -137,7 +137,7 @@ func TestRegistry_ApplyIsAtomicForReaders(t *testing.T) {
 			// A batch that upserts "gone" and removes it in the same call: the
 			// intermediate state contains "gone", the final state does not.
 			if err := reg.Apply(ctx,
-				[]tools.Callable{&namedTool{name: "gone"}},
+				[]extension.Callable{&namedTool{name: "gone"}},
 				[]string{"gone"},
 			); err != nil {
 				return

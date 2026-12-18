@@ -4,15 +4,14 @@ import (
 	"context"
 	"errors"
 	admission "github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
-	tools "github.com/go-gocel/gocel/tools"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/extension/abi"
 	"github.com/go-gocel/gocel/internal/extension/host"
 )
@@ -24,7 +23,7 @@ type fakeInvoker struct {
 	closed atomic.Bool
 }
 
-func (f *fakeInvoker) Invoke(context.Context, tools.Run, string) (string, error) {
+func (f *fakeInvoker) Invoke(context.Context, extension.Run, string) (string, error) {
 	return f.result, f.err
 }
 func (f *fakeInvoker) Close() error {
@@ -35,37 +34,37 @@ func (f *fakeInvoker) Close() error {
 // panicInvoker panics on Invoke; probe must reject it.
 type panicInvoker struct{}
 
-func (panicInvoker) Invoke(context.Context, tools.Run, string) (string, error) {
+func (panicInvoker) Invoke(context.Context, extension.Run, string) (string, error) {
 	panic("boom")
 }
 
 // bizErrInvoker returns a business error; probe must tolerate it.
 type bizErrInvoker struct{}
 
-func (bizErrInvoker) Invoke(context.Context, tools.Run, string) (string, error) {
+func (bizErrInvoker) Invoke(context.Context, extension.Run, string) (string, error) {
 	return "", errors.New("bad args")
 }
 
 // fakeSink records catalog refreshes pushed by Reload.
 type fakeSink struct {
 	mu        sync.Mutex
-	callables []tools.Callable
+	callables []extension.Callable
 }
 
-func (s *fakeSink) ReplaceExtensionCallables(_ context.Context, _ string, callables []tools.Callable) error {
+func (s *fakeSink) ReplaceExtensionCallables(_ context.Context, _ string, callables []extension.Callable) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.callables = append([]tools.Callable(nil), callables...)
+	s.callables = append([]extension.Callable(nil), callables...)
 	return nil
 }
 func (s *fakeSink) Install(context.Context, extension.Extension) error { return nil }
 func (s *fakeSink) Uninstall(context.Context, string) error            { return nil }
 func (s *fakeSink) List() []extension.ExtensionInfo                    { return nil }
 
-func (s *fakeSink) installed() []tools.Callable {
+func (s *fakeSink) installed() []extension.Callable {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]tools.Callable(nil), s.callables...)
+	return append([]extension.Callable(nil), s.callables...)
 }
 
 // fakeHooks counts probe events and can report Close.
@@ -74,7 +73,7 @@ type fakeHooks struct {
 	closed atomic.Bool
 }
 
-func (m *fakeHooks) OnEvent(context.Context, tools.Run, abi.ExtEvent) (abi.ExtEvent, error) {
+func (m *fakeHooks) OnEvent(context.Context, extension.Run, abi.ExtEvent) (abi.ExtEvent, error) {
 	m.events.Add(1)
 	return abi.ExtEvent{}, nil
 }

@@ -2,8 +2,8 @@ package exec
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/tools"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -37,7 +37,7 @@ func TestHooks_RegisterFireConcurrent(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for j := 0; j < 50; j++ {
-				off := rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+				off := rt.OnInterceptor(func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
 					return next(ctx, call)
 				})
 				off()
@@ -57,7 +57,7 @@ func TestHooks_UnregisterIsEffectiveAcrossSnapshot(t *testing.T) {
 	rt := NewExecutor(&mockModel{}, nil)
 	var mu sync.Mutex
 	hits := 0
-	off := rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+	off := rt.OnInterceptor(func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
 		mu.Lock()
 		hits++
 		mu.Unlock()

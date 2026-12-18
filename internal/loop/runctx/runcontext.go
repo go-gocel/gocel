@@ -5,8 +5,8 @@ import (
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/state"
-	"github.com/go-gocel/gocel/tools"
 	"github.com/go-gocel/gocel/workspace"
 )
 
@@ -100,7 +100,7 @@ type RunContext interface {
 	// Sampler 向运行内协作者（应答 MCP sampling 请求的外部宿主）暴露本运行的
 	// 模型调用能力。它随 RunContext（唯一显式的 per-run 载体）传递，故不经
 	// context.Context 走私任何能力。运行未接模型时为 nil。
-	Sampler() tools.Sampler
+	Sampler() extension.Sampler
 
 	// Emit publishes one frame on this run's channel, stamping the identity
 	// fields a producer cannot know (invocation, run path, executing call id)

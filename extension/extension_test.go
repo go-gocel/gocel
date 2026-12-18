@@ -2,21 +2,20 @@ package extension
 
 import (
 	"context"
-	"github.com/go-gocel/gocel/tools"
 	"testing"
 )
 
 // stubTool is a minimal Callable whose only meaningful field is its name/source.
 type stubTool struct {
 	name string
-	meta tools.ToolMeta
+	meta ToolMeta
 }
 
 func (t stubTool) Name() string           { return t.name }
 func (t stubTool) Description() string    { return "" }
 func (t stubTool) Schema() map[string]any { return nil }
-func (t stubTool) Meta() tools.ToolMeta   { return t.meta }
-func (t stubTool) Run(context.Context, tools.Run, string) (string, error) {
+func (t stubTool) Meta() ToolMeta         { return t.meta }
+func (t stubTool) Run(context.Context, Run, string) (string, error) {
 	return "", nil
 }
 
@@ -25,7 +24,7 @@ func stubHooks(h Home) func() { return h.Registrar.OnInterceptor(nil) }
 
 func TestNewExtensionDescribesPositions(t *testing.T) {
 	e := NewExtension("read",
-		[]tools.Callable{stubTool{name: "read", meta: tools.ToolMeta{Source: tools.HostGo}}},
+		[]Callable{stubTool{name: "read", meta: ToolMeta{Source: HostGo}}},
 		stubHooks,
 	)
 	info := Describe(e)
@@ -35,7 +34,7 @@ func TestNewExtensionDescribesPositions(t *testing.T) {
 	if info.Kind != ExtensionKindNative {
 		t.Fatalf("kind = %q, want native", info.Kind)
 	}
-	if info.Source != tools.HostGo {
+	if info.Source != HostGo {
 		t.Fatalf("source = %q, want go", info.Source)
 	}
 	if len(info.Positions) != 2 || info.Positions[0] != PositionCallable || info.Positions[1] != PositionInterceptor {
@@ -55,14 +54,14 @@ func TestNewExtensionNoHooksHasNoHooksPosition(t *testing.T) {
 
 func TestNewExtensionExternalSource(t *testing.T) {
 	e := NewExtension("ext/wasm",
-		[]tools.Callable{stubTool{name: "ext/wasm", meta: tools.ToolMeta{Source: tools.Host("wasm")}}},
+		[]Callable{stubTool{name: "ext/wasm", meta: ToolMeta{Source: Host("wasm")}}},
 		nil,
 	)
 	info := Describe(e)
 	if info.Kind != ExtensionKindExternal {
 		t.Fatalf("kind = %q, want external", info.Kind)
 	}
-	if info.Source != tools.Host("wasm") {
+	if info.Source != Host("wasm") {
 		t.Fatalf("source = %q, want wasm", info.Source)
 	}
 }
@@ -79,6 +78,6 @@ func TestAttachBindsHooks(t *testing.T) {
 // countRegistrar counts the register calls that flow through it.
 type countRegistrar struct{ calls int }
 
-func (c *countRegistrar) OnInterceptor(tools.Interceptor) func() { c.calls++; return func() {} }
+func (c *countRegistrar) OnInterceptor(Interceptor) func() { c.calls++; return func() {} }
 
 var _ Registrar = (*countRegistrar)(nil)

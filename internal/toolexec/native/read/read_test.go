@@ -3,7 +3,7 @@ package read
 import (
 	"context"
 	"encoding/json"
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +13,7 @@ import (
 )
 
 // newReadTool resolves the standard-API tool instance.
-func newReadTool() tools.Callable { return Tools()[0] }
+func newReadTool() extension.Callable { return Tools()[0] }
 
 func makeArgs(m map[string]any) string {
 	data, _ := json.Marshal(m)

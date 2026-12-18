@@ -5,8 +5,8 @@ import (
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/toolexec"
-	"github.com/go-gocel/gocel/tools"
 	"os"
 	"os/exec"
 	"strings"
@@ -29,7 +29,7 @@ func requireSh(t *testing.T) {
 	}
 }
 
-func runTerminal(t *testing.T, env tools.Run, command string) (string, error) {
+func runTerminal(t *testing.T, env extension.Run, command string) (string, error) {
 	t.Helper()
 	args := terminalArgs{Command: command}
 	return Terminal(context.Background(), env, args)
@@ -57,7 +57,7 @@ func TestTerminalWithoutSinkIsUnchanged(t *testing.T) {
 // streamCtx builds a ctx whose runtime is a channel-backed Executor, so the
 // terminal tool's live output streams onto the channel via tool-output frames.
 // It returns the ctx and the channel consumers read those frames from.
-func streamCtx(t *testing.T) (tools.Run, channel.Channel) {
+func streamCtx(t *testing.T) (extension.Run, channel.Channel) {
 	t.Helper()
 	ch := channel.New()
 	env := newRunContext(nil, ch)

@@ -7,8 +7,8 @@ import (
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/conversation"
 	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/tools"
 )
 
 // ── Accessors ──────────────────────────────────────────────────────────────
@@ -22,7 +22,7 @@ func (a *Agent) NewConversation() conversation.Conversation {
 // Registry returns the agent's callable set — the runtime mutation handle:
 // Apply atomically replaces membership, and the next model call sees the new
 // set.
-func (a *Agent) Registry() tools.Registry { return a.registry }
+func (a *Agent) Registry() extension.Registry { return a.registry }
 
 // Channel returns the session's channel: the event stream and the input
 // stream. Frames travel inside its envelopes; Events unwraps them.

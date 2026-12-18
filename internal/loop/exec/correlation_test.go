@@ -2,11 +2,11 @@ package exec
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/registry"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/tools"
 	"testing"
 )
 
@@ -16,10 +16,10 @@ type simpleTool struct{}
 func (t *simpleTool) Name() string           { return "noop" }
 func (t *simpleTool) Description() string    { return "noop test tool" }
 func (t *simpleTool) Schema() map[string]any { return map[string]any{"type": "object"} }
-func (t *simpleTool) Meta() tools.ToolMeta {
-	return tools.ToolMeta{Kind: tools.ToolKindFunction}
+func (t *simpleTool) Meta() extension.ToolMeta {
+	return extension.ToolMeta{Kind: extension.ToolKindFunction}
 }
-func (t *simpleTool) Run(context.Context, tools.Run, string) (string, error) {
+func (t *simpleTool) Run(context.Context, extension.Run, string) (string, error) {
 	return "ok", nil
 }
 
@@ -28,7 +28,7 @@ func (t *simpleTool) Run(context.Context, tools.Run, string) (string, error) {
 //
 // newCorrRuntime 构建执行器：其 per-turn RunContext 携带给定 agent 名与 invocation
 // id，并返回携带同一 RunContext 的 context。
-func newCorrRuntime(agentName, invocation string, callables ...tools.Callable) (*Executor, runctx.RunContext, context.Context) {
+func newCorrRuntime(agentName, invocation string, callables ...extension.Callable) (*Executor, runctx.RunContext, context.Context) {
 	env := runctx.NewRunContext(runctx.Params{SessionID: "sess", Invocation: invocation, RunPath: agentName})
 	rt := NewExecutor(&mockModel{}, registry.NewRegistry(callables),
 		WithAgentName(agentName))
@@ -46,9 +46,9 @@ func TestModelCallInterceptor_CarriesCorrelation(t *testing.T) {
 		return c, info, nil
 	})
 
-	var callInfo *tools.Call
-	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
-		if call.Kind == tools.CallKindModel {
+	var callInfo *extension.Call
+	rt.OnInterceptor(func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
+		if call.Kind == extension.CallKindModel {
 			callInfo = call
 		}
 		return next(ctx, call)
@@ -82,9 +82,9 @@ func TestToolCallInterceptor_CarriesCorrelation(t *testing.T) {
 		return c, info, nil
 	})
 
-	var callInfo *tools.Call
-	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
-		if call.Kind == tools.CallKindTool {
+	var callInfo *extension.Call
+	rt.OnInterceptor(func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
+		if call.Kind == extension.CallKindTool {
 			callInfo = call
 		}
 		return next(ctx, call)
@@ -119,9 +119,9 @@ func TestToolCallInterceptor_CarriesCorrelation(t *testing.T) {
 func TestModelInterceptor_WithoutStep_HasStepIndexMinusOne(t *testing.T) {
 	rt, env, ctx := newCorrRuntime("agent-c", "inv-c")
 
-	var info *tools.Call
-	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
-		if call.Kind == tools.CallKindModel {
+	var info *extension.Call
+	rt.OnInterceptor(func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
+		if call.Kind == extension.CallKindModel {
 			info = call
 		}
 		return next(ctx, call)

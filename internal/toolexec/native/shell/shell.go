@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -125,7 +125,7 @@ func WithShell(name string, args ...string) Option {
 // 者一样收敛到通道。
 type progressPublisher struct {
 	ctx context.Context
-	env tools.Run
+	env extension.Run
 }
 
 // emit publishes one throttled chunk as a tool-output frame. The full combined
@@ -375,7 +375,7 @@ func resolveTimeout(declared string, cfg *config) (time.Duration, error) {
 	return d, nil
 }
 
-func terminalWithConfig(ctx context.Context, env tools.Run, args terminalArgs, cfg *config) (string, error) {
+func terminalWithConfig(ctx context.Context, env extension.Run, args terminalArgs, cfg *config) (string, error) {
 
 	wd := "."
 	if env != nil && env.Workspace() != nil {
@@ -416,24 +416,24 @@ func terminalWithConfig(ctx context.Context, env tools.Run, args terminalArgs, c
 // and tests; Tools exposes the option-based variant.
 // Terminal 以默认超时策略（DefaultTimeout / MaxTimeout）执行 shell 命令。
 // 保留为普通函数供直接调用方和测试使用；Tools 暴露基于选项的变体。
-func Terminal(ctx context.Context, env tools.Run, args terminalArgs) (string, error) {
+func Terminal(ctx context.Context, env extension.Run, args terminalArgs) (string, error) {
 	return terminalWithConfig(ctx, env, args, defaultConfig())
 }
 
 // Tools returns all shell tools (currently the parameterized terminal).
 // Tools 返回全部 shell 工具（当前为参数化 terminal）。
-func Tools(opts ...Option) []tools.Callable {
+func Tools(opts ...Option) []extension.Callable {
 	cfg := defaultConfig()
 	for _, o := range opts {
 		o(cfg)
 	}
-	return []tools.Callable{terminalTool(cfg)}
+	return []extension.Callable{terminalTool(cfg)}
 }
 
-func terminalTool(cfg *config) tools.Callable {
+func terminalTool(cfg *config) extension.Callable {
 	dialect := shellDialect(resolveShell(cfg))
 	return callable.MustFromFunc(
-		func(ctx context.Context, env tools.Run, args terminalArgs) (string, error) {
+		func(ctx context.Context, env extension.Run, args terminalArgs) (string, error) {
 			return terminalWithConfig(ctx, env, args, cfg)
 		},
 		callable.WithName("terminal"),

@@ -4,7 +4,7 @@ import (
 	"context"
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/workspace"
 )
 
@@ -21,7 +21,7 @@ import (
 type fakeRun struct {
 	ch  channel.Channel
 	ws  workspace.Workspace
-	smp tools.Sampler
+	smp extension.Sampler
 }
 
 func (r fakeRun) Invocation() string             { return "inv" }
@@ -33,10 +33,10 @@ func (r fakeRun) Emit(_ context.Context, ev *event.Frame) bool {
 	}
 	return r.ch.Publish(&channel.Event{Payload: ev})
 }
-func (r fakeRun) Channel() channel.Channel { return r.ch }
-func (r fakeRun) Sampler() tools.Sampler   { return r.smp }
+func (r fakeRun) Channel() channel.Channel   { return r.ch }
+func (r fakeRun) Sampler() extension.Sampler { return r.smp }
 
 // newRunContext builds the run environment for a test.
-func newRunContext(ch channel.Channel, ws workspace.Workspace, smp tools.Sampler) tools.Run {
+func newRunContext(ch channel.Channel, ws workspace.Workspace, smp extension.Sampler) extension.Run {
 	return fakeRun{ch: ch, ws: ws, smp: smp}
 }

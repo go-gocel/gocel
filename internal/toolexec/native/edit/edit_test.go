@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/workspace"
 	"os"
 	"path/filepath"
@@ -32,13 +32,13 @@ func (c *capRunContext) Invocation() string                           { return "
 func (c *capRunContext) RunPath() string                              { return "agent" }
 func (c *capRunContext) Workspace() workspace.Workspace               { return c.ws }
 func (c *capRunContext) Channel() channel.Channel                     { return nil }
-func (c *capRunContext) Sampler() tools.Sampler                       { return nil }
+func (c *capRunContext) Sampler() extension.Sampler                   { return nil }
 func (c *capRunContext) Emit(_ context.Context, ev *event.Frame) bool { return true }
 
-var _ tools.Run = (*capRunContext)(nil)
+var _ extension.Run = (*capRunContext)(nil)
 
 // newEditTool resolves the standard-API tool instance.
-func newEditTool() tools.Callable { return Tools()[0] }
+func newEditTool() extension.Callable { return Tools()[0] }
 
 func TestToolName(t *testing.T) {
 	tools := Tools()

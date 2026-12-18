@@ -4,10 +4,10 @@ import (
 	"context"
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/extension/abi"
 	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
-	"github.com/go-gocel/gocel/tools"
 	"sync"
 	"testing"
 	"time"
@@ -19,7 +19,7 @@ type recordingModule struct {
 	events []abi.ExtEvent
 }
 
-func (m *recordingModule) OnEvent(_ context.Context, _ tools.Run, evt abi.ExtEvent) (abi.ExtEvent, error) {
+func (m *recordingModule) OnEvent(_ context.Context, _ extension.Run, evt abi.ExtEvent) (abi.ExtEvent, error) {
 	m.mu.Lock()
 	m.events = append(m.events, evt)
 	m.mu.Unlock()

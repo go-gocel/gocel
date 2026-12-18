@@ -5,10 +5,10 @@ import (
 	"errors"
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/hitl"
 	"github.com/go-gocel/gocel/internal/loop/state"
 	"github.com/go-gocel/gocel/internal/session"
-	"github.com/go-gocel/gocel/tools"
 	"github.com/go-gocel/gocel/workspace"
 	"sync"
 	"time"
@@ -43,7 +43,7 @@ type runContext struct {
 	channel     channel.Channel
 	environment func() map[string]any
 	policy      admission.Policy
-	sampler     tools.Sampler
+	sampler     extension.Sampler
 	// resolver is the human-in-the-loop execution strategy behind
 	// RequestInput; nil means the in-process strategy.
 	// resolver 是 RequestInput 背后的人工介入执行策略；nil 时 RequestInput 按 fail-closed 处理。
@@ -92,7 +92,7 @@ func WithPolicy(p admission.Policy) RunContextOption {
 // WithSampler 安装本运行的窄模型调用能力，交给必须在核循环之外询问模型的运行内
 // 协作者（应答 MCP sampling 的外部宿主）。未提供时 Sampler() 为 nil，此类请求
 // fail-closed。
-func WithSampler(s tools.Sampler) RunContextOption {
+func WithSampler(s extension.Sampler) RunContextOption {
 	return func(e *runContext) {
 		if s != nil {
 			e.sampler = s
@@ -234,9 +234,9 @@ func NewRunContext(p Params, opts ...RunContextOption) RunContext {
 }
 
 var (
-	_ RunContext = (*runContext)(nil)
-	_ tools.Run  = RunContext(nil)
-	_ hitl.Run   = RunContext(nil)
+	_ RunContext    = (*runContext)(nil)
+	_ extension.Run = RunContext(nil)
+	_ hitl.Run      = RunContext(nil)
 )
 
 // WithCall returns a copy of this run context scoped to one tool call: Emit
@@ -282,7 +282,7 @@ func (e *runContext) Policy() admission.Policy {
 	return e.policy
 }
 
-func (e *runContext) Sampler() tools.Sampler { return e.sampler }
+func (e *runContext) Sampler() extension.Sampler { return e.sampler }
 
 // Phase returns the run's lifecycle state; a nil context reports running.
 // Phase 返回运行的生命周期状态；nil 上下文报告 running。

@@ -3,8 +3,8 @@ package read
 import (
 	"context"
 	"encoding/base64"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/tools"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,9 +33,9 @@ func TestRead_ImageAttachesContentPart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tool, ok := newReadTool().(tools.ResultCallable)
+	tool, ok := newReadTool().(extension.ResultCallable)
 	if !ok {
-		t.Fatal("read must implement tools.ResultCallable to carry image parts")
+		t.Fatal("read must implement extension.ResultCallable to carry image parts")
 	}
 	out, parts, err := tool.RunResult(context.Background(), nil, makeArgs(map[string]any{"path": path}))
 	if err != nil {
@@ -68,7 +68,7 @@ func TestRead_TextHasNoParts(t *testing.T) {
 	if err := os.WriteFile(path, []byte("hello\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tool := newReadTool().(tools.ResultCallable)
+	tool := newReadTool().(extension.ResultCallable)
 	out, parts, err := tool.RunResult(context.Background(), nil, makeArgs(map[string]any{"path": path}))
 	if err != nil {
 		t.Fatal(err)
@@ -190,7 +190,7 @@ func TestRead_UnsupportedImageStaysBinaryError(t *testing.T) {
 	if err := os.WriteFile(path, tiff, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tool := newReadTool().(tools.ResultCallable)
+	tool := newReadTool().(extension.ResultCallable)
 	out, parts, err := tool.RunResult(context.Background(), nil, makeArgs(map[string]any{"path": path}))
 	if err == nil {
 		t.Fatalf("RunResult = %s/%v, want a binary-file error", out, parts)

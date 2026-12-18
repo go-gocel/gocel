@@ -111,8 +111,9 @@ contracts       depend on vocabulary only
   event/          Frame, Inbound, PendingInput, DecisionInfo
   conversation/   the Conversation port
   result/         Result, TerminateReason
-  tools/          Callable, Run, Sampler, Interceptor, ToolMeta
-  extension/      Extension, Home, Registrar, CallableSink
+  extension/      Callable, Run, Sampler, Interceptor, ToolMeta, Extension,
+                  Home, Registrar, CallableSink — tools and hooks are the
+                  two positions one extension occupies
   hitl/           InputResolver, Run, the in-process resolver
 
 assembly
@@ -125,7 +126,7 @@ implementation   internal/ — the kernel (loop/), providers (model/…), tool
 
 | Vocabulary 词汇 | 契约 Contracts | 组装 Assembly | 实现 Implementation |
 |---|---|---|---|
-| `model` `channel` `admission` `workspace` | `event` `conversation` `result` `tools` `extension` `hitl` | `agent` | `internal/*` |
+| `model` `channel` `admission` `workspace` | `event` `conversation` `result` `extension` `hitl` | `agent` | `internal/*` |
 ## v0.5.1 release notes (from v0.5.0)
 
 One fix: the human-approval "modified" verdict is now lossless.
@@ -272,7 +273,7 @@ and go through the same `With*`. There is no second way to install anything.
 | `internal/event` | `event`; `admission.DecisionInfo` moved here as `event.DecisionInfo` |
 | `internal/admission` | `admission` |
 | `internal/workspace` | `workspace` |
-| `internal/tools` (split) | `tools` holds the vocabulary (`Callable`, `Run`, `Interceptor`, …); dispatch and the implementations live in `internal/toolexec` |
+| `internal/tools` (split) | `extension` holds the vocabulary (`Callable`, `Run`, `Interceptor`, `Extension`, `Home`, `Registrar`, …); dispatch and the implementations live in `internal/toolexec` |
 | `internal/loop/conversation` | `conversation` |
 | `internal/loop/runctx` (`InputResolver`, `Run`) | `hitl`; `runctx.InProcessResolver` → `hitl.InProcessInputResolver` |
 | `internal/extension/contract` (`Extension`, `Home`, `Registrar`) | `extension` |
@@ -282,6 +283,7 @@ and go through the same `With*`. There is no second way to install anything.
 | `agent.Agent.Registrar()` | removed — register interceptors through `Extension.Attach` |
 | `extension.InstalledSet` (`Install` / `Uninstall` / `List`) | removed — no production caller; `Home.Set` → `Home.Sink` (`CallableSink`) |
 | internal tools via `tools/native/*` | `agent.FileSystem()`, `agent.Shell(opts...)` |
+| `tools` and `extension` | merged: one package `extension` carries both — tools and hooks are the two positions one extension occupies |
 
 The kernel no longer installs a default human-in-the-loop strategy: a run
 context without an `InputResolver` fails closed with `hitl.ErrInputUnavailable`.

@@ -4,7 +4,7 @@ import (
 	"context"
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/workspace"
 	"testing"
 
@@ -18,7 +18,7 @@ func (testEnv) Invocation() string             { return "inv" }
 func (testEnv) RunPath() string                { return "agent" }
 func (testEnv) Workspace() workspace.Workspace { return nil }
 func (testEnv) Channel() channel.Channel       { return nil }
-func (testEnv) Sampler() tools.Sampler         { return nil }
+func (testEnv) Sampler() extension.Sampler     { return nil }
 func (testEnv) Emit(context.Context, *event.Frame) bool {
 	return false
 }
@@ -29,9 +29,9 @@ func TestNewRequiresEnvParameter(t *testing.T) {
 }
 
 func TestNewInjectsEnvAndHidesItFromSchema(t *testing.T) {
-	var got tools.Run
+	var got extension.Run
 	ft, err := callable.New("probe",
-		func(ctx context.Context, env tools.Run, args struct {
+		func(ctx context.Context, env extension.Run, args struct {
 			N int `json:"n"`
 		}) string {
 			got = env
@@ -62,7 +62,7 @@ func TestNewInjectsEnvAndHidesItFromSchema(t *testing.T) {
 }
 
 func TestFuncMeta(t *testing.T) {
-	ft, err := callable.New("m", func(ctx context.Context, env tools.Run) string { return "" },
+	ft, err := callable.New("m", func(ctx context.Context, env extension.Run) string { return "" },
 		callable.WithDescription("desc"), callable.WithSource("go"))
 	if err != nil {
 		t.Fatal(err)

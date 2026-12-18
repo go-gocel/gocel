@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,7 +53,7 @@ type searchState struct {
 	//
 	// 流式进度：裸调用时 env 为 nil，时间戳用于限速。访问是单协程的（遍历
 	// 非并发），故无需互斥锁。
-	env      tools.Run
+	env      extension.Run
 	visited  int
 	lastEmit time.Time
 }
@@ -63,7 +63,7 @@ type searchState struct {
 //
 // runSearch 遍历 root，返回相对路径匹配 pattern 的每个文件。root 不存在
 // 时返回诚实的空结果，而不是错误。
-func runSearch(ctx context.Context, env tools.Run, opts *findOptions) ([]fileMatch, error) {
+func runSearch(ctx context.Context, env extension.Run, opts *findOptions) ([]fileMatch, error) {
 	info, err := os.Stat(opts.root)
 	if err != nil {
 		if os.IsNotExist(err) {

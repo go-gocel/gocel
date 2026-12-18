@@ -9,7 +9,6 @@ import (
 	"github.com/go-gocel/gocel/extension"
 	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
 	"github.com/go-gocel/gocel/internal/session"
-	"github.com/go-gocel/gocel/tools"
 )
 
 // ── Interceptor set storage ─────────────────────────────────────────────
@@ -68,7 +67,7 @@ func (s *hookSet[T]) snapshot() []T {
 // 本包，树中其余部分只以 extension.Registrar 看见它。它也实现 extcontract.FrameSource：
 // 构造时传入的会话通道，就是模块 on_event 观测生命周期帧所用的通道。
 type Hooks struct {
-	interceptors hookSet[tools.Interceptor]
+	interceptors hookSet[extension.Interceptor]
 	channel      channel.Channel
 }
 
@@ -124,7 +123,7 @@ func (h *Hooks) Channel() channel.Channel {
 // 表达；*Hooks 是树内实现。
 type HookRegistry interface {
 	extension.Registrar
-	Interceptors() []tools.Interceptor
+	Interceptors() []extension.Interceptor
 }
 
 // correlation reads run/step identity from the explicit runCtx and the step
@@ -134,7 +133,7 @@ type HookRegistry interface {
 // correlation 从显式 runCtx 读取运行/步身份，步骤序号取自 ctx 的步骤游标
 // （step 循环外为 -1）。agent 名是 run path 的末段（根运行的 path 等于其
 // agent 名）。
-func correlation(ctx context.Context, runCtx tools.Run) (invocationID, agentName string, stepIndex int) {
+func correlation(ctx context.Context, runCtx extension.Run) (invocationID, agentName string, stepIndex int) {
 	stepIndex = -1
 	if runCtx != nil {
 		invocationID = runCtx.Invocation()
@@ -148,7 +147,7 @@ func correlation(ctx context.Context, runCtx tools.Run) (invocationID, agentName
 
 // ── Registration (extension.Registrar) ───────────────────────────────────────
 
-func (h *Hooks) OnInterceptor(fn tools.Interceptor) func() {
+func (h *Hooks) OnInterceptor(fn extension.Interceptor) func() {
 	return h.interceptors.add(fn)
 }
 
@@ -156,7 +155,7 @@ func (h *Hooks) OnInterceptor(fn tools.Interceptor) func() {
 // first registered is outermost.
 //
 // Interceptors 返回当前拦截器快照，按洋葱顺序：先注册者居最外层。
-func (h *Hooks) Interceptors() []tools.Interceptor {
+func (h *Hooks) Interceptors() []extension.Interceptor {
 	if h == nil {
 		return nil
 	}
@@ -169,7 +168,7 @@ func (h *Hooks) Interceptors() []tools.Interceptor {
 //
 // StampCall 在拦截器链触发前把运行/步身份盖上 Call 信封，使拦截器读取身份而非
 // 重建。
-func StampCall(ctx context.Context, runCtx tools.Run, call *tools.Call) {
+func StampCall(ctx context.Context, runCtx extension.Run, call *extension.Call) {
 	if call == nil {
 		return
 	}

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 )
 
 // DispatchCall composes interceptors around a terminal in onion order: the
@@ -15,8 +15,8 @@ import (
 // DispatchCall 按洋葱顺序把拦截器组合到终点的周围：第一个拦截器居最外层，
 // 最先看到 Call、最后看到结果。nil 拦截器跳过。panic 的拦截器被拦截并作为错误
 // 上抛，绝不使宿主崩溃（C3）。
-func DispatchCall(runCtx tools.Run, interceptors []tools.Interceptor, terminal tools.Next) tools.Next {
-	return func(ctx context.Context, call *tools.Call) (*tools.CallResult, error) {
+func DispatchCall(runCtx extension.Run, interceptors []extension.Interceptor, terminal extension.Next) extension.Next {
+	return func(ctx context.Context, call *extension.Call) (*extension.CallResult, error) {
 		next := terminal
 		for i := len(interceptors) - 1; i >= 0; i-- {
 			it := interceptors[i]
@@ -24,7 +24,7 @@ func DispatchCall(runCtx tools.Run, interceptors []tools.Interceptor, terminal t
 				continue
 			}
 			inner := next
-			next = func(ctx context.Context, c *tools.Call) (res *tools.CallResult, err error) {
+			next = func(ctx context.Context, c *extension.Call) (res *extension.CallResult, err error) {
 				defer func() {
 					if r := recover(); r != nil {
 						res, err = nil, fmt.Errorf("interceptor panicked: %v", r)

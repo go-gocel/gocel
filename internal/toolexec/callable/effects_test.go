@@ -3,15 +3,15 @@ package callable_test
 import (
 	"context"
 	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/toolexec"
-	"github.com/go-gocel/gocel/tools"
 	"reflect"
 	"testing"
 
 	"github.com/go-gocel/gocel/internal/toolexec/callable"
 )
 
-func noopToolFn(ctx context.Context, env tools.Run) string { return "" }
+func noopToolFn(ctx context.Context, env extension.Run) string { return "" }
 
 // TestWithToolEffects_Declared reports declarations verbatim — read-only
 // tools must be able to declare their (lack of) mutating classes.

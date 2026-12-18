@@ -9,9 +9,9 @@ package exec
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/tools"
 	"sync"
 	"time"
 )
@@ -35,7 +35,7 @@ type toolExecOption func(*toolExecConfig)
 type toolExecConfig struct {
 	maxConcurrency int
 	callTimeout    func(toolName string) time.Duration
-	interceptors   []tools.Interceptor
+	interceptors   []extension.Interceptor
 }
 
 // withToolConcurrency limits concurrent tool executions.
@@ -71,7 +71,7 @@ func withCallTimeout(resolver func(toolName string) time.Duration) toolExecOptio
 // call after the tool has been resolved.
 //
 // withInterceptors 提供拦截器链；工具解析完成后包裹每一次调用。
-func withInterceptors(ints []tools.Interceptor) toolExecOption {
+func withInterceptors(ints []extension.Interceptor) toolExecOption {
 	return func(c *toolExecConfig) {
 		c.interceptors = ints
 	}
@@ -84,7 +84,7 @@ func withInterceptors(ints []tools.Interceptor) toolExecOption {
 //
 // execToolsConcurrentResults 并发执行工具调用，并返回每条调用的错误明细，
 // 供调用方区分"执行失败"与"工具返回错误内容"。
-func execToolsConcurrentResults(ctx context.Context, runCtx runctx.RunContext, tools []*model.Call, registry tools.Registry, opts ...toolExecOption) []toolExecResult {
+func execToolsConcurrentResults(ctx context.Context, runCtx runctx.RunContext, tools []*model.Call, registry extension.Registry, opts ...toolExecOption) []toolExecResult {
 	if len(tools) == 0 {
 		return nil
 	}

@@ -9,8 +9,8 @@ import (
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/tools"
 	"net"
 	"os"
 	"os/exec"
@@ -381,7 +381,7 @@ func TestCompilerExpandsCatalog(t *testing.T) {
 	if art.Callables[0].Ext.Schema["type"] != "object" {
 		t.Fatalf("Tools[0].Schema = %v, want the remote input schema", art.Callables[0].Ext.Schema)
 	}
-	if art.Callables[0].Ext.Source != tools.HostMCP {
+	if art.Callables[0].Ext.Source != extension.HostMCP {
 		t.Fatalf("Tools[0].Source = %q, want mcp", art.Callables[0].Ext.Source)
 	}
 	if art.Callables[1].Ext.Name != "weird_name" {
@@ -858,7 +858,7 @@ func TestSamplingServedByRunModel(t *testing.T) {
 
 	m := &fakeSamplingModel{reply: "sampled text"}
 	// A Sampler is a model-call capability; the test model answers through it.
-	sampler := samplerFunc(func(ctx context.Context, _ tools.Run, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
+	sampler := samplerFunc(func(ctx context.Context, _ extension.Run, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 		return m.Generate(ctx, msgs, opts...)
 	})
 	env := newRunContext(nil, nil, sampler)
@@ -1423,10 +1423,10 @@ func processAlive(pid int) bool {
 }
 
 // samplerFunc adapts a plain function to tools.Sampler.
-type samplerFunc func(context.Context, tools.Run, []*model.Message, ...model.GenOption) (*model.Message, *model.TokenUsage, error)
+type samplerFunc func(context.Context, extension.Run, []*model.Message, ...model.GenOption) (*model.Message, *model.TokenUsage, error)
 
 func (samplerFunc) Name() string { return "test" }
 
-func (f samplerFunc) CallModel(ctx context.Context, runCtx tools.Run, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
+func (f samplerFunc) CallModel(ctx context.Context, runCtx extension.Run, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	return f(ctx, runCtx, msgs, opts...)
 }

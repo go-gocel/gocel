@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/hitl"
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/loop/state"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/result"
-	"github.com/go-gocel/gocel/tools"
 	"testing"
 
 	"github.com/go-gocel/gocel/channel"
@@ -54,7 +54,7 @@ func (p *suspendPorts) CountTokens(context.Context, []*model.Message, ...model.G
 	return 0, nil
 }
 
-func (p *suspendPorts) ListTools(context.Context) []tools.Callable { return nil }
+func (p *suspendPorts) ListTools(context.Context) []extension.Callable { return nil }
 
 func (p *suspendPorts) State() state.StateManager { return nil }
 

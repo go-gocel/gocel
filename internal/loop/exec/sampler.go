@@ -2,10 +2,10 @@ package exec
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/toolexec"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/tools"
 )
 
 // sampler is the tools.Sampler an in-run collaborator (an external host answering
@@ -24,7 +24,7 @@ type sampler struct {
 	hooks hooks.HookRegistry
 }
 
-var _ tools.Sampler = (*sampler)(nil)
+var _ extension.Sampler = (*sampler)(nil)
 
 // NewSampler builds the tools.Sampler over the agent's model and hook collection.
 // The collection is taken by its own type so a registrar that cannot supply the
@@ -32,7 +32,7 @@ var _ tools.Sampler = (*sampler)(nil)
 //
 // NewSampler 在 agent 的模型与钩子集合之上构建 tools.Sampler。集合以其自身类型接收，
 // 故无法提供拦截器链的 registrar 无法被传入。
-func NewSampler(model model.ChatModel, h hooks.HookRegistry) tools.Sampler {
+func NewSampler(model model.ChatModel, h hooks.HookRegistry) extension.Sampler {
 	return &sampler{model: model, hooks: h}
 }
 
@@ -51,18 +51,18 @@ func (s *sampler) Name() string {
 // CallModel performs one synchronous completion through the interceptors.
 //
 // CallModel 经拦截器链执行一次同步补全。
-func (s *sampler) CallModel(ctx context.Context, runCtx tools.Run, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
+func (s *sampler) CallModel(ctx context.Context, runCtx extension.Run, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	if s == nil || s.model == nil {
 		return nil, nil, ErrNilModel
 	}
-	call := &tools.Call{Kind: tools.CallKindModel, Messages: msgs, Opts: opts}
+	call := &extension.Call{Kind: extension.CallKindModel, Messages: msgs, Opts: opts}
 	hooks.StampCall(ctx, runCtx, call)
-	terminal := func(ctx context.Context, c *tools.Call) (*tools.CallResult, error) {
+	terminal := func(ctx context.Context, c *extension.Call) (*extension.CallResult, error) {
 		resp, usage, err := s.model.Generate(ctx, c.Messages, c.Opts...)
 		if err != nil {
 			return nil, err
 		}
-		return &tools.CallResult{Message: resp, Usage: usage}, nil
+		return &extension.CallResult{Message: resp, Usage: usage}, nil
 	}
 	res, err := toolexec.DispatchCall(runCtx, s.hooks.Interceptors(), terminal)(ctx, call)
 	if err != nil {

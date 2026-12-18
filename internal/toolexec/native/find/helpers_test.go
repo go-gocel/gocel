@@ -4,7 +4,7 @@ import (
 	"context"
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/workspace"
 )
 
@@ -33,10 +33,10 @@ func (r fakeRun) Emit(_ context.Context, ev *event.Frame) bool {
 	}
 	return r.ch.Publish(&channel.Event{Droppable: ev.Kind == event.FrameOutput, Payload: ev})
 }
-func (r fakeRun) Channel() channel.Channel { return r.ch }
-func (r fakeRun) Sampler() tools.Sampler   { return nil }
+func (r fakeRun) Channel() channel.Channel   { return r.ch }
+func (r fakeRun) Sampler() extension.Sampler { return nil }
 
 // newRunContext builds the run environment for a test.
-func newRunContext(ws workspace.Workspace, ch channel.Channel) tools.Run {
+func newRunContext(ws workspace.Workspace, ch channel.Channel) extension.Run {
 	return fakeRun{ws: ws, ch: ch}
 }

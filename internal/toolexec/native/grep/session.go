@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 	"os"
 	"path/filepath"
 	"sort"
@@ -45,7 +45,7 @@ type grepSession struct {
 	//
 	// env 是用于发布建议性进度帧的显式运行上下文；裸调用时为 nil，此时搜索
 	// 静默收集，返回值仍是权威。
-	env tools.Run
+	env extension.Run
 
 	// progress throttle: progress frames are advisory UI deltas only, so they
 	// are rate-limited to avoid flooding the channel on huge trees.
@@ -314,7 +314,7 @@ func trimFileMatches(fm fileMatches, limit int) (fileMatches, int, bool) {
 // grepDirectory walks a directory tree with worker-goroutine fan-out.
 //
 // grepDirectory 以工作协程扇出遍历目录树。
-func (t *grepTool) grepDirectory(ctx context.Context, env tools.Run, o *grepOptions, root string) (string, error) {
+func (t *grepTool) grepDirectory(ctx context.Context, env extension.Run, o *grepOptions, root string) (string, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	workers := utils.IOWorkers()

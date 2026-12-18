@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/registry"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/tools"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -37,10 +37,10 @@ type flakyTool struct {
 func (t *flakyTool) Name() string           { return t.name }
 func (t *flakyTool) Description() string    { return "flaky test tool" }
 func (t *flakyTool) Schema() map[string]any { return map[string]any{"type": "object"} }
-func (t *flakyTool) Meta() tools.ToolMeta {
-	return tools.ToolMeta{Kind: tools.ToolKindFunction}
+func (t *flakyTool) Meta() extension.ToolMeta {
+	return extension.ToolMeta{Kind: extension.ToolKindFunction}
 }
-func (t *flakyTool) Run(ctx context.Context, env tools.Run, argsJSON string) (string, error) {
+func (t *flakyTool) Run(ctx context.Context, env extension.Run, argsJSON string) (string, error) {
 	n := t.calls.Add(1)
 	if n <= t.fails {
 		return "", fmt.Errorf("boom attempt %d", n)
@@ -52,8 +52,8 @@ func (t *flakyTool) Run(ctx context.Context, env tools.Run, argsJSON string) (st
 // interceptor chain: the kernel performs exactly one attempt; retry lives in
 // an interceptor.
 func TestExecTools_Interceptor(t *testing.T) {
-	newRT := func(tl tools.Callable, ints ...tools.Interceptor) *Executor {
-		reg := registry.NewRegistry([]tools.Callable{tl})
+	newRT := func(tl extension.Callable, ints ...extension.Interceptor) *Executor {
+		reg := registry.NewRegistry([]extension.Callable{tl})
 		rt := NewExecutor(&mockModel{}, reg)
 		for _, fn := range ints {
 			rt.OnInterceptor(fn)
@@ -70,7 +70,7 @@ func TestExecTools_Interceptor(t *testing.T) {
 		return msgs[0]
 	}
 
-	retryOnce := func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+	retryOnce := func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
 		res, err := next(ctx, call)
 		if err != nil {
 			return next(ctx, call)
@@ -80,13 +80,13 @@ func TestExecTools_Interceptor(t *testing.T) {
 
 	t.Run("interceptor sees the stamped call envelope", func(t *testing.T) {
 		tl := &flakyTool{name: "flaky", fails: 0}
-		var got *tools.Call
-		capture := func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+		var got *extension.Call
+		capture := func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
 			got = call
 			return next(ctx, call)
 		}
 		_ = exec(newRT(tl, capture))
-		if got == nil || got.Kind != tools.CallKindTool || got.Name != "flaky" || got.ID != "c1" {
+		if got == nil || got.Kind != extension.CallKindTool || got.Name != "flaky" || got.ID != "c1" {
 			t.Fatalf("call envelope = %+v", got)
 		}
 		if got.InvocationID != "inv" || got.AgentName != "agent" {
@@ -118,8 +118,8 @@ func TestExecTools_Interceptor(t *testing.T) {
 
 	t.Run("interceptor can short-circuit", func(t *testing.T) {
 		tl := &flakyTool{name: "flaky", fails: 0}
-		deny := func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
-			return &tools.CallResult{Content: "denied"}, nil
+		deny := func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
+			return &extension.CallResult{Content: "denied"}, nil
 		}
 		msg := exec(newRT(tl, deny))
 		if tl.calls.Load() != 0 {
@@ -199,8 +199,8 @@ func TestRunStep_InjectsStepCursor(t *testing.T) {
 	rt := NewExecutor(&mockModel{}, nil)
 	env, _ := stepTestCtx(t)
 	seen := -99
-	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
-		if call.Kind == tools.CallKindModel {
+	rt.OnInterceptor(func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
+		if call.Kind == extension.CallKindModel {
 			seen = call.StepIndex
 		}
 		return next(ctx, call)
@@ -262,8 +262,8 @@ func TestRunStep_EmitsEndOnBodyPanic(t *testing.T) {
 // the stamped Call envelope and can rewrite the result the caller observes.
 func TestCallModel_InterceptorSeesAndRewrites(t *testing.T) {
 	rt := NewExecutor(&mockModel{}, nil)
-	var got *tools.Call
-	rewrite := func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+	var got *extension.Call
+	rewrite := func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
 		got = call
 		res, err := next(ctx, call)
 		if err != nil {
@@ -278,7 +278,7 @@ func TestCallModel_InterceptorSeesAndRewrites(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CallModel: %v", err)
 	}
-	if got == nil || got.Kind != tools.CallKindModel || len(got.Messages) != 1 {
+	if got == nil || got.Kind != extension.CallKindModel || len(got.Messages) != 1 {
 		t.Fatalf("call envelope = %+v", got)
 	}
 	if resp == nil || resp.Content != "rewritten" {
@@ -292,7 +292,7 @@ func TestCallModel_InterceptorSeesAndRewrites(t *testing.T) {
 func TestCallModelStream_InterceptorSeesStreamingFlag(t *testing.T) {
 	rt := NewExecutor(&mockModel{}, nil)
 	var sawStreaming bool
-	passthrough := func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+	passthrough := func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
 		sawStreaming = call.Streaming
 		return next(ctx, call)
 	}
@@ -322,9 +322,9 @@ func (denyAllPolicy) Decide(admission.Request) admission.Decision {
 // including one the Policy will deny — yet cannot bypass admission, because
 // the terminal always asks the Policy first.
 func TestExecTools_InterceptorSeesCallBeforeAdmission(t *testing.T) {
-	reg := registry.NewRegistry([]tools.Callable{&flakyTool{name: "flaky"}})
-	var saw *tools.Call
-	observe := func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+	reg := registry.NewRegistry([]extension.Callable{&flakyTool{name: "flaky"}})
+	var saw *extension.Call
+	observe := func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
 		saw = call
 		return next(ctx, call)
 	}
@@ -336,7 +336,7 @@ func TestExecTools_InterceptorSeesCallBeforeAdmission(t *testing.T) {
 	msgs, _ := rt.ExecTools(context.Background(), restricted, []*model.Call{
 		{ID: "c1", Type: "function", Function: model.ToolCallFunction{Name: "flaky", Arguments: "{}"}},
 	})
-	if saw == nil || saw.Kind != tools.CallKindTool || saw.Name != "flaky" {
+	if saw == nil || saw.Kind != extension.CallKindTool || saw.Name != "flaky" {
 		t.Fatalf("interceptor did not see the call pre-admission: %+v", saw)
 	}
 	if len(msgs) != 1 || !strings.Contains(msgs[0].Content, "not authorized") {

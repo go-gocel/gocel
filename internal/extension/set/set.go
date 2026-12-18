@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/go-gocel/gocel/extension"
-	tools "github.com/go-gocel/gocel/tools"
 	"sync"
 )
 
@@ -26,7 +25,7 @@ import (
 // 那些属于组装它的一方。
 type Set struct {
 	mu     sync.Mutex
-	reg    tools.Registry
+	reg    extension.Registry
 	hooks  extension.Registrar
 	byName map[string]*entry
 	order  []string
@@ -53,7 +52,7 @@ type entry struct {
 //
 // NewSet 在给定原语之上构建空集合。两者皆必需：无 registry 的集合无法使可调用
 // 可见，无 registrar 的集合无法挂载拦截器。
-func NewSet(reg tools.Registry, hooks extension.Registrar) (*Set, error) {
+func NewSet(reg extension.Registry, hooks extension.Registrar) (*Set, error) {
 	if reg == nil {
 		return nil, errors.New("ext: NewSet: nil Registry")
 	}
@@ -228,7 +227,7 @@ func (s *Set) Uninstall(ctx context.Context, name string) error {
 //
 // ReplaceExtensionCallables 原子替换已装扩展的可调用成员。它是消费者侧的 reload 汇点：宿主推送刷新
 // 后的目录，集合丢弃扩展不再暴露的工具并更新其权威描述。仍暴露的工具原地重插入。
-func (s *Set) ReplaceExtensionCallables(ctx context.Context, name string, callables []tools.Callable) error {
+func (s *Set) ReplaceExtensionCallables(ctx context.Context, name string, callables []extension.Callable) error {
 	s.mu.Lock()
 	e := s.byName[name]
 	if e == nil {
@@ -342,8 +341,8 @@ func (s *Set) delete(name string) {
 // collectCallables filters nil callables and returns them alongside their
 // names.
 // collectCallables 过滤 nil 可调用并连同名字返回。
-func collectCallables(in []tools.Callable) ([]tools.Callable, []string) {
-	tools := make([]tools.Callable, 0, len(in))
+func collectCallables(in []extension.Callable) ([]extension.Callable, []string) {
+	tools := make([]extension.Callable, 0, len(in))
 	names := make([]string, 0, len(in))
 	for _, t := range in {
 		if t == nil {
@@ -357,7 +356,7 @@ func collectCallables(in []tools.Callable) ([]tools.Callable, []string) {
 
 // namesOf returns the names of the given callables, ignoring nils.
 // namesOf 返回给定可调用的名字，忽略 nil。
-func namesOf(in []tools.Callable) []string {
+func namesOf(in []extension.Callable) []string {
 	names := make([]string, 0, len(in))
 	for _, t := range in {
 		if t != nil {

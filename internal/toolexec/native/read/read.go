@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/tools"
 
 	"github.com/go-gocel/gocel/internal/toolexec/callable"
 	"github.com/go-gocel/gocel/workspace/pathspec"
@@ -14,12 +14,12 @@ import (
 
 // Tools returns the read tool.
 // Tools 返回 read 工具。
-func Tools() []tools.Callable {
-	return []tools.Callable{readCallable{Callable: callable.MustFromFunc((&readFileTool{}).call,
+func Tools() []extension.Callable {
+	return []extension.Callable{readCallable{Callable: callable.MustFromFunc((&readFileTool{}).call,
 		callable.WithName("read"),
 		callable.WithDescription("Read file contents. Set raw=true to get the exact text (no line-number gutter) for edit's old_string. Use symbol to read a specific function/type/method body. Use offset/limit for line ranges. Large files default to a skeleton; display reads are capped at 2000 lines/50KB with a continuation offset. Images (jpg, png, gif, webp, bmp) are attached as image content parts."),
 		callable.WithEffects(admission.EffectRead),
-		callable.WithSource(tools.HostGo),
+		callable.WithSource(extension.HostGo),
 	)}}
 }
 
@@ -46,7 +46,7 @@ type readFileTool struct{}
 // （core/tools/read.js）。gocel 经内核可选能力 tools.ResultCallable 暴露同一
 // 行为，而不改 Callable 契约。
 type readCallable struct {
-	tools.Callable
+	extension.Callable
 }
 
 // Run delegates to RunResult so a direct caller (not the executor's
@@ -55,7 +55,7 @@ type readCallable struct {
 //
 // Run 委托给 RunResult，使直接调用方（非执行器的 ResultCallable 路径）与模型
 // 得到同一答案：图片读取成功并附带附件说明，而不是按二进制文件失败。
-func (c readCallable) Run(ctx context.Context, env tools.Run, argsJSON string) (string, error) {
+func (c readCallable) Run(ctx context.Context, env extension.Run, argsJSON string) (string, error) {
 	out, _, err := c.RunResult(ctx, env, argsJSON)
 	return out, err
 }
@@ -66,7 +66,7 @@ func (c readCallable) Run(ctx context.Context, env tools.Run, argsJSON string) (
 //
 // RunResult 在路径为图片时返回文本结果与图片片段。图片分支在此只读一次文件；
 // 其他路径委托给标准 Run，保持文本实现唯一。
-func (c readCallable) RunResult(ctx context.Context, env tools.Run, argsJSON string) (string, []model.ContentPart, error) {
+func (c readCallable) RunResult(ctx context.Context, env extension.Run, argsJSON string) (string, []model.ContentPart, error) {
 	var args readArgs
 	if err := json.Unmarshal([]byte(argsJSON), &args); err == nil && args.Path != "" {
 		p, err := pathspec.Resolve(env, args.Path)
@@ -94,7 +94,7 @@ type readArgs struct {
 
 // call reads the file described by the given args and returns its contents.
 // call 根据给定的参数读取文件并返回其内容。
-func (t *readFileTool) call(ctx context.Context, env tools.Run, args readArgs) (string, error) {
+func (t *readFileTool) call(ctx context.Context, env extension.Run, args readArgs) (string, error) {
 	if args.Path == "" {
 		return "", fmt.Errorf("read: path is required")
 	}

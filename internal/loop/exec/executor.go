@@ -2,11 +2,11 @@ package exec
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/state"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/tools"
 )
 
 // Executor is the thin per-turn Ports implementation. It borrows the
@@ -18,7 +18,7 @@ import (
 // model/registry/hook 集合/state。构造成本极低；每个 turn（含嵌套）一个 Executor。
 type Executor struct {
 	model     model.ChatModel
-	tools     tools.Registry
+	tools     extension.Registry
 	state     state.StateManager
 	hooks     hooks.HookRegistry
 	agentName string
@@ -29,7 +29,7 @@ var _ ports.Ports = (*Executor)(nil)
 // New creates a new Executor. The model must be a model.ChatModel.
 //
 // New 创建 Executor。model 必须是 model.ChatModel。
-func NewExecutor(m model.ChatModel, tools tools.Registry, opts ...ExecutorOption) *Executor {
+func NewExecutor(m model.ChatModel, tools extension.Registry, opts ...ExecutorOption) *Executor {
 	rt := &Executor{
 		model: m,
 		tools: tools,
@@ -89,7 +89,7 @@ func (rt *Executor) CountTokens(ctx context.Context, msgs []*model.Message, opts
 }
 
 // ListTools returns the tools registered in this contract.
-func (rt *Executor) ListTools(ctx context.Context) []tools.Callable {
+func (rt *Executor) ListTools(ctx context.Context) []extension.Callable {
 	if rt == nil || rt.tools == nil {
 		return nil
 	}
@@ -98,6 +98,6 @@ func (rt *Executor) ListTools(ctx context.Context) []tools.Callable {
 
 // ── Registration (extcontract.Registrar) ──────────────────────────────────
 
-func (rt *Executor) OnInterceptor(fn tools.Interceptor) func() {
+func (rt *Executor) OnInterceptor(fn extension.Interceptor) func() {
 	return rt.hooks.OnInterceptor(fn)
 }

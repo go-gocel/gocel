@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/go-gocel/gocel/admission"
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -23,12 +23,12 @@ const defaultLimit = 100
 
 // Tools returns the find tool.
 // Tools 返回 find 工具。
-func Tools() []tools.Callable {
-	return []tools.Callable{callable.MustFromFunc((&findTool{}).call,
+func Tools() []extension.Callable {
+	return []extension.Callable{callable.MustFromFunc((&findTool{}).call,
 		callable.WithName("find"),
 		callable.WithDescription("Find files by glob pattern relative to a directory. Use \"**\" to recurse across directories (e.g. \"**/*.go\", \"src/**/*.ts\"). Results are newest-first by modification time; .gitignore is respected by default. Use limit to cap the result count."),
 		callable.WithEffects(admission.EffectRead),
-		callable.WithSource(tools.HostGo),
+		callable.WithSource(extension.HostGo),
 	)}
 }
 
@@ -52,7 +52,7 @@ type findArgs struct {
 // call normalizes the args, runs the search, and renders the result.
 //
 // call 归一化入参，执行搜索，并渲染结果。
-func (t *findTool) call(ctx context.Context, env tools.Run, args findArgs) (string, error) {
+func (t *findTool) call(ctx context.Context, env extension.Run, args findArgs) (string, error) {
 	opts, err := normalizeArgs(&args)
 	if err != nil {
 		return "", err

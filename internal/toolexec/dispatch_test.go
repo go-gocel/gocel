@@ -2,7 +2,7 @@ package toolexec
 
 import (
 	"context"
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 	"strings"
 	"testing"
 )
@@ -11,20 +11,20 @@ import (
 // outermost — it enters first and exits last.
 func TestDispatchCallOnionOrder(t *testing.T) {
 	var order []string
-	mk := func(name string) tools.Interceptor {
-		return func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+	mk := func(name string) extension.Interceptor {
+		return func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
 			order = append(order, name+":enter")
 			res, err := next(ctx, call)
 			order = append(order, name+":exit")
 			return res, err
 		}
 	}
-	terminal := func(ctx context.Context, call *tools.Call) (*tools.CallResult, error) {
+	terminal := func(ctx context.Context, call *extension.Call) (*extension.CallResult, error) {
 		order = append(order, "terminal")
-		return &tools.CallResult{Content: "ok"}, nil
+		return &extension.CallResult{Content: "ok"}, nil
 	}
 
-	res, err := DispatchCall(nil, []tools.Interceptor{mk("a"), mk("b")}, terminal)(context.Background(), &tools.Call{Kind: tools.CallKindTool})
+	res, err := DispatchCall(nil, []extension.Interceptor{mk("a"), mk("b")}, terminal)(context.Background(), &extension.Call{Kind: extension.CallKindTool})
 	if err != nil || res == nil || res.Content != "ok" {
 		t.Fatalf("result = (%v, %v), want ok", res, err)
 	}
@@ -37,15 +37,15 @@ func TestDispatchCallOnionOrder(t *testing.T) {
 // by returning without calling next; the terminal never runs.
 func TestDispatchCallAbortWithoutNext(t *testing.T) {
 	terminalRan := false
-	terminal := func(ctx context.Context, call *tools.Call) (*tools.CallResult, error) {
+	terminal := func(ctx context.Context, call *extension.Call) (*extension.CallResult, error) {
 		terminalRan = true
-		return &tools.CallResult{Content: "reached"}, nil
+		return &extension.CallResult{Content: "reached"}, nil
 	}
-	deny := func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
-		return &tools.CallResult{Content: "denied"}, nil
+	deny := func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
+		return &extension.CallResult{Content: "denied"}, nil
 	}
 
-	res, err := DispatchCall(nil, []tools.Interceptor{deny}, terminal)(context.Background(), &tools.Call{Kind: tools.CallKindTool})
+	res, err := DispatchCall(nil, []extension.Interceptor{deny}, terminal)(context.Background(), &extension.Call{Kind: extension.CallKindTool})
 	if err != nil || res.Content != "denied" {
 		t.Fatalf("result = (%v, %v), want denied", res, err)
 	}
@@ -57,11 +57,11 @@ func TestDispatchCallAbortWithoutNext(t *testing.T) {
 // TestDispatchCallSkipsNil verifies nil interceptors are transparent.
 func TestDispatchCallSkipsNil(t *testing.T) {
 	called := false
-	terminal := func(ctx context.Context, call *tools.Call) (*tools.CallResult, error) {
+	terminal := func(ctx context.Context, call *extension.Call) (*extension.CallResult, error) {
 		called = true
-		return &tools.CallResult{Content: "ok"}, nil
+		return &extension.CallResult{Content: "ok"}, nil
 	}
-	if _, err := DispatchCall(nil, []tools.Interceptor{nil, nil}, terminal)(context.Background(), &tools.Call{}); err != nil {
+	if _, err := DispatchCall(nil, []extension.Interceptor{nil, nil}, terminal)(context.Background(), &extension.Call{}); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 	if !called {

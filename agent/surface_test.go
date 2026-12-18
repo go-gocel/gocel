@@ -21,7 +21,7 @@ const moduleRoot = "github.com/go-gocel/gocel/"
 // lives under internal/.
 var publicPackages = []string{
 	"model", "channel", "admission", "workspace",
-	"event", "conversation", "result", "extension", "hitl", "tools",
+	"event", "conversation", "result", "extension", "hitl",
 	"agent",
 }
 

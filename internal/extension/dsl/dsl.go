@@ -3,7 +3,6 @@ package dsl
 import (
 	"context"
 	"github.com/go-gocel/gocel/extension"
-	tools "github.com/go-gocel/gocel/tools"
 
 	extcallable "github.com/go-gocel/gocel/internal/toolexec/callable"
 )
@@ -14,7 +13,7 @@ import (
 type ExtOption func(*extConfig)
 
 type extConfig struct {
-	callables []tools.Callable
+	callables []extension.Callable
 	hooks     []func(extension.Registrar) func()
 }
 
@@ -68,7 +67,7 @@ func Define(name string, fn any, opts ...DefineOption) ExtOption {
 //
 // Use 将已有的 tools.Callable 包装为 ExtOption。用于并非经 Define 创建的
 // 预置工具（如 read.Tool）。
-func Use(c tools.Callable) ExtOption {
+func Use(c extension.Callable) ExtOption {
 	return func(cfg *extConfig) { cfg.callables = append(cfg.callables, c) }
 }
 
@@ -79,8 +78,8 @@ func Use(c tools.Callable) ExtOption {
 func Hook(fn HookFunc) ExtOption {
 	return func(cfg *extConfig) {
 		cfg.hooks = append(cfg.hooks, func(rt extension.Registrar) func() {
-			return rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
-				if call.Kind != tools.CallKindModel {
+			return rt.OnInterceptor(func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
+				if call.Kind != extension.CallKindModel {
 					return next(ctx, call)
 				}
 				if err := fn(ctx, &CallView{

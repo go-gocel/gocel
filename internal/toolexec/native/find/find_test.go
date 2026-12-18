@@ -3,7 +3,7 @@ package find
 import (
 	"context"
 	"encoding/json"
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,7 +12,7 @@ import (
 	"github.com/go-gocel/gocel/internal/toolexec/utils"
 )
 
-func newFindTool(t *testing.T) tools.Callable {
+func newFindTool(t *testing.T) extension.Callable {
 	t.Helper()
 	return Tools()[0]
 }

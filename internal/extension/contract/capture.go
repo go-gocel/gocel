@@ -2,7 +2,6 @@ package contract
 
 import (
 	"github.com/go-gocel/gocel/extension"
-	"github.com/go-gocel/gocel/tools"
 )
 
 // Capture wraps inner and records the detach closure every registration
@@ -42,6 +41,6 @@ func (c *capture) detach() {
 	}
 }
 
-func (c *capture) OnInterceptor(fn tools.Interceptor) func() {
+func (c *capture) OnInterceptor(fn extension.Interceptor) func() {
 	return c.track(c.inner.OnInterceptor(fn))
 }

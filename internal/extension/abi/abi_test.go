@@ -3,13 +3,13 @@ package abi
 import (
 	"context"
 	"github.com/go-gocel/gocel/admission"
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 	"testing"
 )
 
 type invokerFunc func(context.Context, string) (string, error)
 
-func (f invokerFunc) Invoke(ctx context.Context, _ tools.Run, argsJSON string) (string, error) {
+func (f invokerFunc) Invoke(ctx context.Context, _ extension.Run, argsJSON string) (string, error) {
 	return f(ctx, argsJSON)
 }
 

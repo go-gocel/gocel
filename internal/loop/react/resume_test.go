@@ -2,12 +2,12 @@ package react
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/extension"
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/loop/state"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/result"
-	"github.com/go-gocel/gocel/tools"
 	"testing"
 )
 
@@ -41,7 +41,7 @@ func (p *resumePorts) CountTokens(context.Context, []*model.Message, ...model.Ge
 	return 0, nil
 }
 
-func (p *resumePorts) ListTools(context.Context) []tools.Callable { return nil }
+func (p *resumePorts) ListTools(context.Context) []extension.Callable { return nil }
 
 func (p *resumePorts) State() state.StateManager { return nil }
 

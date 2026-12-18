@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/tools"
 	"io"
 	"strings"
 	"testing"
@@ -45,20 +45,20 @@ func (m *countModel) Stream(context.Context, []*model.Message, ...model.GenOptio
 	return nil, nil
 }
 
-type fakeToolReg struct{ t tools.Callable }
+type fakeToolReg struct{ t extension.Callable }
 
-func (f *fakeToolReg) List(context.Context) []tools.Callable {
+func (f *fakeToolReg) List(context.Context) []extension.Callable {
 	if f.t != nil {
-		return []tools.Callable{f.t}
+		return []extension.Callable{f.t}
 	}
 	return nil
 }
-func (f *fakeToolReg) Get(context.Context, string) tools.Callable    { return f.t }
-func (f *fakeToolReg) SchemaTokens() int                             { return 0 }
-func (f *fakeToolReg) Add(context.Context, tools.Callable) error     { return nil }
-func (f *fakeToolReg) Replace(context.Context, tools.Callable) error { return nil }
-func (f *fakeToolReg) Remove(context.Context, string) error          { return nil }
-func (f *fakeToolReg) Apply(context.Context, []tools.Callable, []string) error {
+func (f *fakeToolReg) Get(context.Context, string) extension.Callable    { return f.t }
+func (f *fakeToolReg) SchemaTokens() int                                 { return 0 }
+func (f *fakeToolReg) Add(context.Context, extension.Callable) error     { return nil }
+func (f *fakeToolReg) Replace(context.Context, extension.Callable) error { return nil }
+func (f *fakeToolReg) Remove(context.Context, string) error              { return nil }
+func (f *fakeToolReg) Apply(context.Context, []extension.Callable, []string) error {
 	return nil
 }
 
@@ -102,7 +102,7 @@ func TestEOFCloseReader_EarlyCloseClosesUnderlying(t *testing.T) {
 // fed back to the provider (C6).
 func TestExecTools_BlockedMessageValidJSON(t *testing.T) {
 	rt := NewExecutor(nil, &fakeToolReg{t: &noOpTool{}})
-	rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
+	rt.OnInterceptor(func(ctx context.Context, runCtx extension.Run, call *extension.Call, next extension.Next) (*extension.CallResult, error) {
 		return nil, errors.New(`blocked "quoted" and
 newline`)
 	})
@@ -142,8 +142,8 @@ func TestCallModel_ErrorPropagates(t *testing.T) {
 // noOpTool 是什么都不做的 callable：测试只需要有一个工具存在时用它占位。
 type noOpTool struct{}
 
-func (noOpTool) Name() string                                           { return "noop" }
-func (noOpTool) Description() string                                    { return "does nothing" }
-func (noOpTool) Schema() map[string]any                                 { return map[string]any{"type": "object"} }
-func (noOpTool) Meta() tools.ToolMeta                                   { return tools.ToolMeta{} }
-func (noOpTool) Run(context.Context, tools.Run, string) (string, error) { return "ok", nil }
+func (noOpTool) Name() string                                               { return "noop" }
+func (noOpTool) Description() string                                        { return "does nothing" }
+func (noOpTool) Schema() map[string]any                                     { return map[string]any{"type": "object"} }
+func (noOpTool) Meta() extension.ToolMeta                                   { return extension.ToolMeta{} }
+func (noOpTool) Run(context.Context, extension.Run, string) (string, error) { return "ok", nil }

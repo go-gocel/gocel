@@ -3,10 +3,10 @@ package exec
 import (
 	"context"
 	"errors"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/registry"
 	"github.com/go-gocel/gocel/internal/toolexec"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/tools"
 	"testing"
 )
 
@@ -19,8 +19,8 @@ import (
 // StopError 时，它作为 ExecTools 的控制错误浮出且不提交任何工具消息，使引擎能有
 // 序停止运行，而非把信号折成工具失败。
 func TestExecTools_StopInterceptor(t *testing.T) {
-	reg := registry.NewRegistry([]tools.Callable{&flakyTool{name: "danger"}})
-	stop := func(context.Context, tools.Run, *tools.Call, tools.Next) (*tools.CallResult, error) {
+	reg := registry.NewRegistry([]extension.Callable{&flakyTool{name: "danger"}})
+	stop := func(context.Context, extension.Run, *extension.Call, extension.Next) (*extension.CallResult, error) {
 		return nil, toolexec.StopRun("guard: budget")
 	}
 	rt := NewExecutor(&mockModel{}, reg)

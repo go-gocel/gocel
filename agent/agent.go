@@ -15,7 +15,6 @@ import (
 	"github.com/go-gocel/gocel/internal/loop/registry"
 	"github.com/go-gocel/gocel/internal/loop/state"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/tools"
 	"github.com/go-gocel/gocel/workspace"
 )
 
@@ -34,7 +33,7 @@ type Agent struct {
 	model model.ChatModel
 
 	kernel   react.Kernel
-	registry tools.Registry
+	registry extension.Registry
 	hooks    *hooks.Hooks
 	state    state.StateManager
 	channel  channel.Channel

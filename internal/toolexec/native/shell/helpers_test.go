@@ -4,7 +4,7 @@ import (
 	"context"
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/workspace"
 )
 
@@ -25,10 +25,10 @@ func (c *capRunContext) Invocation() string                           { return "
 func (c *capRunContext) RunPath() string                              { return "agent" }
 func (c *capRunContext) Workspace() workspace.Workspace               { return c.ws }
 func (c *capRunContext) Channel() channel.Channel                     { return nil }
-func (c *capRunContext) Sampler() tools.Sampler                       { return nil }
+func (c *capRunContext) Sampler() extension.Sampler                   { return nil }
 func (c *capRunContext) Emit(_ context.Context, ev *event.Frame) bool { return true }
 
-var _ tools.Run = (*capRunContext)(nil)
+var _ extension.Run = (*capRunContext)(nil)
 
 // fakeRun is a tools.Run bound to a workspace and a channel: everything a
 // search or shell tool asks of its run.
@@ -48,10 +48,10 @@ func (r fakeRun) Emit(_ context.Context, ev *event.Frame) bool {
 	}
 	return r.ch.Publish(&channel.Event{Droppable: ev.Kind == event.FrameOutput, Payload: ev})
 }
-func (r fakeRun) Channel() channel.Channel { return r.ch }
-func (r fakeRun) Sampler() tools.Sampler   { return nil }
+func (r fakeRun) Channel() channel.Channel   { return r.ch }
+func (r fakeRun) Sampler() extension.Sampler { return nil }
 
 // newRunContext builds the run environment for a test.
-func newRunContext(ws workspace.Workspace, ch channel.Channel) tools.Run {
+func newRunContext(ws workspace.Workspace, ch channel.Channel) extension.Run {
 	return fakeRun{ws: ws, ch: ch}
 }
