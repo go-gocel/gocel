@@ -15,82 +15,117 @@ Go 编写的 agent 内核——一个小而完整的 ReAct 循环、它驱动的
 import (
     "context"
 
-    agent "github.com/go-gocel/gocel/agent"
-    extcontract "github.com/go-gocel/gocel/internal/extension/contract"
-    "github.com/go-gocel/gocel/internal/model/openai"
-    "github.com/go-gocel/gocel/internal/tools/native/read"
+    "github.com/go-gocel/gocel/admission"
+    "github.com/go-gocel/gocel/agent"
+    "github.com/go-gocel/gocel/workspace"
 )
 
-// Pick your provider by import — the kernel knows only the ChatModel contract.
-// 选方言靠 import——内核只认识 ChatModel 契约。
-m, err := openai.New(openai.Config{BaseURL: "https://api.openai.com/v1", Model: "gpt-4o", APIKey: key})
+// Pick a dialect by naming it. The factory returns model.ChatModel — the one
+// contract the kernel knows — so a provider's concrete type never reaches you.
+// 选方言靠命名。工厂返回 model.ChatModel——内核唯一认识的契约——提供方的具体类型
+// 永远到不了你手里。
+m, err := agent.OpenAI(agent.OpenAIConfig{BaseURL: "https://api.openai.com/v1", Model: "gpt-4o", APIKey: key})
 
-// Fold the tools you imported into a named extension.
-// 把你 import 的工具折成一个命名的扩展。
-ext := extcontract.NewExtension("fs", read.Tools(), nil)
+ws, err := workspace.Open("/path/to/project")
 
+// Every With* takes a public interface. Use the bundled implementation or
+// pass your own — a model, a policy, a workspace, an extension are all
+// replaceable as a whole.
+// 每个 With* 都收一个公开接口。用内置实现，或传你自己的——模型、策略、沙箱、
+// 扩展都可整体替换。
 a, err := agent.New(
-    agent.WithModel(m),            // the only required option / 唯一必填项
-    agent.WithExtension(ext),      // what runs is what you named / 装什么由你决定
+    agent.WithModel(m),                         // the only required option / 唯一必填项
+    agent.WithWorkspace(ws),
+    agent.WithExtension(agent.FileSystem()),    // what runs is what you named / 装什么由你决定
+    agent.WithPolicy(admission.ReadOnly{}),     // or any admission.Policy / 或任何 admission.Policy
 )
+if err != nil { return err }
 defer a.Close()
 
 res, err := a.RunTurn(ctx, a.NewConversation(), a.TurnInput("hello"))
-fmt.Println(res.Content)
+fmt.Println(res.Content, res.Reason)
 ```
+
+A consumer imports `agent` plus the contract packages it names types from.
+Nothing under `internal/` is reachable, and a test enforces that no public
+signature names an internal type — the compiler and `go test` hold the
+boundary, not a document.
+
+消费者 import `agent`，以及它用到类型的契约包。`internal/` 下的一切都够不到，
+并且有一个测试保证公开签名中不出现 internal 类型——守住边界的是编译器和
+`go test`，不是文档。
+
+## Replace any part
+
+Each `With*` takes an interface defined where its consumers can reach it. To
+replace a part, implement that interface and pass it; the bundled
+implementations are only defaults.
+
+每个 `With*` 收一个定义在其消费者可达之处的接口。要替换某一部分，实现该接口并传
+入；内置实现只是默认值。
+
+| Replace | Implement | Bundled default |
+|---|---|---|
+| the model | `model.ChatModel` | `agent.OpenAI` / `Anthropic` / `Gemini` |
+| tools & hooks | `extension.Extension` (via `extension.NewExtension` or your own type) | `agent.FileSystem()` / `agent.Shell()` |
+| the policy | `admission.Policy` | `admission.ReadOnly{}` / `AllowAll{}` / `DenyAll{}` / `Rules` |
+| the sandbox | `workspace.Workspace` | `workspace.Open(root)` |
+| human-in-the-loop | `hitl.InputResolver` | `hitl.InProcessInputResolver()` (installed by default) |
+| the conversation | `conversation.Conversation` | `a.NewConversation()` (a context-window policy); pass your own to `RunTurn` |
 
 ## What the framework gives you by default
 
-- **Window conversation** — the default conversation is a context-window
-  policy: round/token budgeting, elision, model-backed summary checkpoints.
-  Manual compaction is a contract method: `conv.Compact(ctx)`.
+- **Window conversation** — `a.NewConversation()` returns the default
+  conversation: round/token budgeting, elision, model-backed summary
+  checkpoints. Manual compaction is a contract method: `conv.Compact(ctx)`.
 - **Runtime tool mutation** — `a.Registry().Apply(ctx, upsert, remove)` replaces
   membership atomically; the next model call sees the new set.
 - **Event stream** — `a.Events(ctx)` yields frames; a pending human request is
-  an interrupt frame, the reply rides the same channel back.
+  an interrupt frame, the reply rides `a.Channel()` back.
 - **Effect admission** — `agent.WithPolicy` judges every tool call
-  (Allow / Ask / Deny); `Ask` parks the run on your `InputResolver`.
+  (Allow / Ask / Deny); `Ask` parks the run on the `hitl.InputResolver`.
+- **Changes at run time** — `a.Apply(opts...)` installs further extensions or
+  changes the policy, prompt, step budget, environment or resolver; the next
+  turn sees them. Model, name and workspace are construction facts and are
+  refused.
 
 默认给你：window 会话策略（预算裁剪 + 模型摘要压缩，手动压缩是契约方法）、
-运行时原子增删工具、事件帧流（人工介入走同一通道）、逐调用副作用准入。
+运行时原子增删工具、事件帧流（人工介入走同一通道）、逐调用副作用准入、
+运行中追加变更（下一轮生效）。
 
 ## Layout
 
-Everything but `agent` lives under `internal/`; the tree below is rooted there.
-除 `agent` 外都在 `internal/` 下，下图以 `internal/` 为根。
+Three layers, each depending only downward. Nothing imports upward and
+nothing under `internal/` is importable from outside the module.
+
+三层，各自只向下依赖。没有向上的 import，`internal/` 下的东西模块外够不到。
 
 ```
-loop/        the kernel: react (the loop) · exec (model & tool dispatch) ·
-             runctx (per-run environment & HITL strategy) · hooks ·
-             registry · state · conversation (contract)
-model/       message vocabulary · transport · openai / anthropic / gemini
-tools/       runtime positions: Callable · Interceptor · Run/Sampler views
-extension/   management: Extension bundles · set · hosts (mcp/wasm/lua/...) ·
-             dsl
-window/      context-window policy (the default conversation)
-admission/   effect policies          channel/  event + input transport
-session/     durable records          event/    frame & human-input vocabulary
+vocabulary      zero dependence — every other package speaks these
+  model/          messages, tokens, generation options, ChatModel
+  channel/        the transport envelopes (Channel, Event, Inbound)
+  admission/      Effect, Resource, Scope, Request, Decision, Policy
+  workspace/      Workspace, Containment
+
+contracts       depend on vocabulary only
+  event/          Frame, Inbound, PendingInput, DecisionInfo
+  conversation/   the Conversation port
+  result/         Result, TerminateReason
+  tools/          Callable, Run, Sampler, Interceptor, ToolMeta
+  extension/      Extension, Home, Registrar, CallableSink
+  hitl/           InputResolver, Run, the in-process resolver
+
+assembly
+  agent/          New / Apply / With* / RunTurn; factories for the bundled
+                  models and tools
+
+implementation   internal/ — the kernel (loop/), providers (model/…), tool
+                  execution (toolexec/), extension hosts, window, session, …
 ```
 
-## v0.5.0 migration notes (from v0.4.0)
-
-| v0.4.0 | v0.5.0 |
-|---|---|
-| `bundle.DefaultTools()` | import `tools/native/*`, fold into `extcontract.NewExtension`, pass via `agent.WithExtension` |
-| `bundle.NewModel(ModelSpec{...})` | import the dialect: `openai.New(openai.Config{...})` etc. |
-| `agent.With(exts...)` | renamed `agent.WithExtension(exts...)` |
-| `turn.Run(...)` | `agent.RunTurn` + `agent.Events`/`Seq` directly |
-| `input.*` (PendingInput/Inbound) | `event.*`; the wait strategy is `runctx.InputResolver` |
-| `window` opt-in | the default conversation (`agent.NewConversation()`) |
-| `loop.Assemble` | the agent wires mechanisms directly |
-| `transport.ScanSSE` | `transport.NewSSEScanner` |
-
-The framework no longer installs a default toolset: an agent without
-`WithExtension` is a valid, tool-less chat agent. Choice belongs to the caller.
-
-框架不再自带默认工具集：不带 `WithExtension` 的 agent 是合法的无工具对话 agent。
-选择权归调用方。
-
+| Vocabulary 词汇 | 契约 Contracts | 组装 Assembly | 实现 Implementation |
+|---|---|---|---|
+| `model` `channel` `admission` `workspace` | `event` `conversation` `result` `tools` `extension` `hitl` | `agent` | `internal/*` |
 ## v0.5.1 release notes (from v0.5.0)
 
 One fix: the human-approval "modified" verdict is now lossless.
@@ -210,8 +245,70 @@ no longer pinned by a test.
 扁平布局的边界测试随迁移移除：模块边界已由编译器保证，但它编码的模块内分层规则
 不再有测试固定。
 
+## v0.8.0 migration notes (from v0.7.0)
+
+v0.7.0 made `agent` the only public package, but `agent`'s own signatures
+still named types from eighteen `internal/` packages — a consumer could not
+call `WithModel` or `WithExtension` without importing something the compiler
+refuses. v0.8.0 fixes that at the root: every type a consumer must name
+lives in a public package, and a test keeps it that way.
+
+v0.7.0 让 `agent` 成为唯一公开包，但 `agent` 自己的签名里仍点名了十八个
+`internal/` 包的类型——消费者调用 `WithModel` 或 `WithExtension` 就必须 import
+编译器拒绝的东西。v0.8.0 从根上修复：消费者必须点名的每个类型都在公开包里，
+并由一个测试保持如此。
+
+**One assembly path.** `agent.New(With...)` with every `With*` taking a public
+interface; bundled implementations are reached through factories in `agent`
+and go through the same `With*`. There is no second way to install anything.
+
+**唯一组装路径。** `agent.New(With...)`，每个 `With*` 收一个公开接口；内置实现经
+`agent` 里的工厂取用，走同样的 `With*`。安装任何东西都没有第二条路。
+
+| v0.7.0 | v0.8.0 |
+|---|---|
+| `internal/model` | `model` (vocabulary and `ChatModel`); the dialects stay in `internal/model/*`, reachable via `agent.OpenAI` / `Anthropic` / `Gemini` |
+| `internal/channel` | `channel` |
+| `internal/event` | `event`; `admission.DecisionInfo` moved here as `event.DecisionInfo` |
+| `internal/admission` | `admission` |
+| `internal/workspace` | `workspace` |
+| `internal/tools` (split) | `tools` holds the vocabulary (`Callable`, `Run`, `Interceptor`, …); dispatch and the implementations live in `internal/toolexec` |
+| `internal/loop/conversation` | `conversation` |
+| `internal/loop/runctx` (`InputResolver`, `Run`) | `hitl`; `runctx.InProcessResolver` → `hitl.InProcessInputResolver` |
+| `internal/extension/contract` (`Extension`, `Home`, `Registrar`) | `extension` |
+| `internal/session` (`Result`, `TerminateReason`) | `result` |
+| `react.AgentInput` | `agent.Input` |
+| `agent.Agent.Seq()` | removed — `a.Channel().Seq()` |
+| `agent.Agent.Registrar()` | removed — register interceptors through `Extension.Attach` |
+| `extension.InstalledSet` (`Install` / `Uninstall` / `List`) | removed — no production caller; `Home.Set` → `Home.Sink` (`CallableSink`) |
+| internal tools via `tools/native/*` | `agent.FileSystem()`, `agent.Shell(opts...)` |
+
+The kernel no longer installs a default human-in-the-loop strategy: a run
+context without an `InputResolver` fails closed with `hitl.ErrInputUnavailable`.
+`agent.New` supplies the in-process resolver, so agents assembled through
+`agent` behave as before.
+
+内核不再安装默认的人工介入策略：没有 `InputResolver` 的运行上下文以
+`hitl.ErrInputUnavailable` fail-closed。`agent.New` 会提供进程内解析器，故经
+`agent` 组装的 agent 行为不变。
+
+The boundary is now enforced by tests, not by convention:
+`TestPublicSignaturesNameNoInternalType` type-checks every public package and
+refuses an internal type anywhere in an exported symbol's type;
+`TestInternalNeverNamesAssemblySymbols` refuses any `internal/` file that
+names `agent.New`, `*agent.Agent`, `Option` or a `With*`.
+
+边界现在由测试而非约定保证：`TestPublicSignaturesNameNoInternalType` 对每个公开包
+做类型检查，拒绝导出符号类型中任何位置的 internal 类型；
+`TestInternalNeverNamesAssemblySymbols` 拒绝 `internal/` 下任何文件点名
+`agent.New`、`*agent.Agent`、`Option` 或任一 `With*`。
+
 ## Development
 
-- Tests: `go test ./...` — the `internal/` boundary is enforced by the compiler.
-- Architecture rules live in [AGENTS.md](AGENTS.md).
+- Tests: `go test ./...`. The public surface and the internal boundary are
+  enforced by tests in `agent/` (`surface_test.go`, `internal_boundary_test.go`)
+  in addition to the compiler's `internal/` rule.
+- Architecture rules live in [AGENTS.md](AGENTS.md). One refinement: a package
+  under `internal/` may import `agent` for a contract type but never names
+  `New`, `*Agent`, `Option` or a `With*` — the test above holds that line.
 - License: Apache-2.0
