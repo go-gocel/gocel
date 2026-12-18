@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/go-gocel/gocel/agent"
+	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/conversation"
 	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/model"
@@ -47,7 +49,7 @@ func TestSummarizerFailureSurfacesOnTheEventStream(t *testing.T) {
 	m := quotaModel{}
 	a, err := agent.New(
 		agent.WithModel(m),
-		agent.WithConversation(func() conversation.Conversation {
+		agent.WithConversation(func(m model.ChatModel) conversation.Conversation {
 			return window.NewWindow(window.Settings{Model: m, TokenBudget: 1000})
 		}),
 	)
@@ -56,16 +58,34 @@ func TestSummarizerFailureSurfacesOnTheEventStream(t *testing.T) {
 	}
 	defer a.Close()
 
+	// Frames are collected in the background, and the iterator is only
+	// trusted once it has proved it is subscribed: a marker frame is
+	// published and waited for. Events replays the ring to a subscriber that
+	// exists when the frame is published, and there is no other way to know
+	// the subscription is in place — so the marker coming back is the proof.
+	// Without it the turns can finish before the goroutine registers, and
+	// the notice the test is looking for is gone by the time it subscribes.
+	//
+	// 帧在后台收集，而迭代器只有证明它已订阅之后才被信任：发布一个标记帧并等待
+	// 它。Events 只向发布帧时已存在的订阅者回放环形缓冲，没有别的办法知道订阅已
+	// 就位——所以标记帧回来就是证明。缺了它，轮次可能在 goroutine 注册前就跑完，
+	// 测试要找的通知帧届时已经消失。
 	var notices []string
-	done := make(chan struct{})
+	seen := make(chan *event.Frame, 256)
 	go func() {
-		defer close(done)
+		defer close(seen)
 		for f := range a.Events(context.Background()) {
-			if f.Notice != nil && f.Notice.Kind == event.NoticeCompaction {
-				notices = append(notices, f.Notice.Err)
-			}
+			seen <- f
 		}
 	}()
+
+	marker := event.CompactionFailedFrame(errors.New("subscriber-ready"))
+	a.Channel().Publish(&channel.Event{Payload: marker})
+	for f := range seen {
+		if f.Notice != nil && f.Notice.Err == "subscriber-ready" {
+			break
+		}
+	}
 
 	conv := a.NewConversation()
 	for i := 0; i < 3; i++ {
@@ -74,7 +94,11 @@ func TestSummarizerFailureSurfacesOnTheEventStream(t *testing.T) {
 		}
 	}
 	a.Channel().Close()
-	<-done
+	for f := range seen {
+		if f.Notice != nil && f.Notice.Kind == event.NoticeCompaction {
+			notices = append(notices, f.Notice.Err)
+		}
+	}
 
 	if len(notices) == 0 {
 		t.Fatal("no compaction notice: the summarizer's failure was swallowed")

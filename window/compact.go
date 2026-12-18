@@ -182,3 +182,29 @@ func (w *Window) noteText() string {
 //
 // Elision 报告策略从发给模型的内容中略去了多少个更早的轮次，以及连最新一轮是否都
 // 放不下。
+
+// CompactNow compacts regardless of the budget: the oldest rounds that leave
+// the newest round intact are summarized and dropped now. Compact applies the
+// policy — it cuts only when the budget is exceeded, which is what the loop
+// wants before every model call — so within budget it does nothing; CompactNow
+// is for the user who decides the context is long enough before the budget
+// does. Returns the same error as Compact when the summary fails.
+//
+// CompactNow 不论预算立即压缩：在保留最新一轮的前提下，把最旧的轮次摘要并丢弃。
+// Compact 是应用策略——只在超预算时裁剪，这是循环在每次模型调用前想要的行为——
+// 故预算内它什么都不做；CompactNow 给的是在预算之前就认定上下文已经够长的用户。
+// 摘要失败时返回与 Compact 相同的错误。
+func (w *Window) CompactNow() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	// Keep at least the newest round; cut everything older.
+	cut := w.roundStart(1)
+	if cut <= w.kept || cut >= len(w.all) {
+		return nil
+	}
+	err := w.summarizeLocked(cut)
+	w.elided += w.countRounds(w.kept, cut)
+	w.kept = cut
+	return err
+}

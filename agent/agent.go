@@ -76,7 +76,7 @@ type agentConfig struct {
 	maxSteps      int
 	environment   func() map[string]any
 	inputResolver hitl.InputResolver
-	conversation  func() conversation.Conversation
+	conversation  func(model.ChatModel) conversation.Conversation
 }
 
 func New(opts ...Option) (*Agent, error) {

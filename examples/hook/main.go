@@ -25,9 +25,9 @@ import (
 // auditExtension 只占钩子位置：Callables 为空，Attach 注册一个拦截器。
 type auditExtension struct{}
 
-func (auditExtension) Name() string                  { return "audit" }
+func (auditExtension) Name() string                    { return "audit" }
 func (auditExtension) Callables() []extension.Callable { return nil }
-func (auditExtension) Release() error                { return nil }
+func (auditExtension) Release() error                  { return nil }
 
 // Attach 在安装时拿到家（Home），把拦截器注册到 Registrar，返回摘除函数。
 func (auditExtension) Attach(h extension.Home) func() {

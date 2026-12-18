@@ -321,6 +321,7 @@ names `agent.New`, `*agent.Agent`, `Option` or a `With*`.
 | `examples/mcp` | 真实的 MCP 服务器（`examples/mcp/server.py`，独立进程）经 `agent.MCP` 装入，模型调用其工具 |
 | `examples/wasm` | 手工按 guest ABI 汇编的 67 字节 WebAssembly 模块经 `agent.WASM` 装入 |
 | `examples/session` | 一个 agent 的完整生命周期：多轮记忆、事件流、上下文压缩、`Apply` 运行时装工具 |
+| `examples/compact` | 手动压缩：`Compact`（应用策略，预算内不裁）与 `CompactNow`（立即压缩并摘要），以及自定义 `conversation.Conversation` 时自己实现 `Compact` |
 
 ```bash
 go run ./examples/agent_fs
@@ -330,6 +331,7 @@ go run ./examples/hosts
 go run ./examples/mcp             # 需要 python3
 go run ./examples/wasm
 go run ./examples/session
+go run ./examples/compact
 ```
 
 环境变量（从 pi 的模型配置取）：

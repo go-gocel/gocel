@@ -6,7 +6,9 @@
 // invoke：把参数原样拷到结果区。
 //
 // gocel guest ABI：模块导出 memory 与
-//   invoke(argsPtr i32, argsLen i32, resultPtr i32, resultCap i32) -> resultLen i32
+//
+//	invoke(argsPtr i32, argsLen i32, resultPtr i32, resultCap i32) -> resultLen i32
+//
 // 宿主把参数 JSON 写到 argsPtr，调用后从 resultPtr 读 resultLen 字节作为结果。
 // 导出 on_event(e i32, len i32, ptr i32, cap i32) -> len i32 则同时占据钩子位置。
 //

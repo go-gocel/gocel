@@ -85,16 +85,15 @@ func WithInputResolver(r hitl.InputResolver) Option {
 }
 
 // WithConversation sets the conversation policy the agent hands out from
-// NewConversation. The policy is a whole replaceable object: the bundled
-// one is window.NewWindow, whose zero Settings take the budget from the
-// model's ContextWindow and the summarizer from the model itself. Build it
-// with window.Settings to pin a budget or a summarizer, or supply any
-// conversation.Conversation of your own.
+// NewConversation. The agent passes its own model to the factory, because
+// the policy takes what it needs from the model — the budget from its
+// ContextWindow, the summarizer from the model itself — and the caller
+// should never have to reach into the agent for it. A policy that needs
+// nothing from the model ignores the argument.
 //
-// WithConversation 设置 agent 从 NewConversation 给出的会话策略。策略是一个可整体
-// 替换的对象：内置的是 window.NewWindow，其零值 Settings 从模型的 ContextWindow 取
-// 预算、从模型自身取摘要器。用 window.Settings 可钉住预算或摘要器，也可提供自己的
-// conversation.Conversation。
-func WithConversation(new func() conversation.Conversation) Option {
+// WithConversation 设置 agent 从 NewConversation 给出的会话策略。agent 把自己的模型
+// 交给工厂，因为策略从模型取它需要的东西——预算取自 ContextWindow，摘要器取自模型
+// 自身——调用方永远不必伸手进 agent 去拿它。不需要模型任何东西的策略忽略该参数。
+func WithConversation(new func(model.ChatModel) conversation.Conversation) Option {
 	return func(c *agentConfig) { c.conversation = new }
 }

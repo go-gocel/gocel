@@ -137,25 +137,8 @@ func main() {
 
 	a, err := agent.New(
 		agent.WithModel(obs),
-		agent.WithConversation(func() conversation.Conversation {
-			sum := window.SummarizeWith(obs)
-			return window.NewWindow(window.Settings{
-				Model:       obs,
-				TokenBudget: 1200,
-				Summarize: func(dropped []*model.Message, previous string) (string, error) {
-					fmt.Printf("  [summarize] 被调用：丢 %d 条消息，previous=%q\n", len(dropped), previous)
-					for i, m := range dropped {
-						c := m.Content
-						if len(c) > 60 {
-							c = c[:60] + "…"
-						}
-						fmt.Printf("      [%d] %s: %q\n", i, m.Role, c)
-					}
-					out, err := sum(dropped, previous)
-					fmt.Printf("  [summarize] 返回 %q err=%v\n", out, err)
-					return out, err
-				},
-			})
+		agent.WithConversation(func(m model.ChatModel) conversation.Conversation {
+			return window.NewWindow(window.Settings{Model: m, TokenBudget: 1200})
 		}),
 		agent.WithName("session-demo"),
 		agent.WithSystemPrompt("你是一个简洁的助手。回答尽量短。"),

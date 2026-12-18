@@ -16,7 +16,7 @@ import (
 // 模型本身。没有内存替代实现：窗口策略是最基础 agent 的一部分。
 func (a *Agent) newConversation() conversation.Conversation {
 	if a.cfg.conversation != nil {
-		return a.cfg.conversation()
+		return a.cfg.conversation(a.model)
 	}
 	return window.NewWindow(window.Settings{
 		Model:         a.model,
