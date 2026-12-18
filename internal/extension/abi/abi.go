@@ -159,17 +159,17 @@ func CloseHooks(mod ExtHooks) {
 }
 
 // AdaptCallable folds an ExtCallable description and an ExtInvoker into a kernel
-// tools.Callable. This is the single point where an external extension becomes
+// extension.Callable. This is the single point where an external extension becomes
 // visible to the engine — every host routes through it.
 //
-// AdaptCallable 把 ExtCallable 描述与 ExtInvoker 折叠为内核 tools.Callable。这是外部
+// AdaptCallable 把 ExtCallable 描述与 ExtInvoker 折叠为内核 extension.Callable。这是外部
 // 扩展对引擎可见的唯一入口——所有宿主都经此路由。
 func AdaptCallable(ext ExtCallable, inv ExtInvoker) extension.Callable {
 	return &extCallableAdapter{ext: ext, inv: inv}
 }
 
-// extCallableAdapter implements tools.Callable from an ExtCallable + ExtInvoker.
-// extCallableAdapter 由 ExtCallable + ExtInvoker 实现 tools.Callable。
+// extCallableAdapter implements extension.Callable from an ExtCallable + ExtInvoker.
+// extCallableAdapter 由 ExtCallable + ExtInvoker 实现 extension.Callable。
 type extCallableAdapter struct {
 	ext ExtCallable
 	inv ExtInvoker
@@ -195,6 +195,6 @@ func (a *extCallableAdapter) Meta() extension.ToolMeta {
 	}
 }
 
-// compile-time assertion: extCallableAdapter satisfies tools.Callable.
-// 编译期断言：extCallableAdapter 满足 tools.Callable。
+// compile-time assertion: extCallableAdapter satisfies extension.Callable.
+// 编译期断言：extCallableAdapter 满足 extension.Callable。
 var _ extension.Callable = (*extCallableAdapter)(nil)

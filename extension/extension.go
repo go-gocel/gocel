@@ -39,11 +39,10 @@ const (
 
 // ExtensionKind classifies how an extension was produced — the single axis
 // that distinguishes a Go-authored extension from one compiled out of an
-// external host blob. It is orthogonal to extension.Host (where the code came
-// from).
+// external host blob. It is orthogonal to Host (where the code came from).
 //
 // ExtensionKind 按扩展如何被生产分类——区分 Go 编写的扩展与从外部宿主
-// 代码块编译出的扩展的唯一轴。它与 extension.Host（代码来自哪）正交。
+// 代码块编译出的扩展的唯一轴。它与本包的 Host（代码来自哪）正交。
 type ExtensionKind string
 
 const (

@@ -211,8 +211,8 @@ func TestCompilerRejectsRelativeRootWithoutWorkspace(t *testing.T) {
 	}
 }
 
-// fakeRun is a tools.Run bound to a workspace only.
-// fakeRun 是只绑定工作区的 tools.Run。
+// fakeRun is a extension.Run bound to a workspace only.
+// fakeRun 是只绑定工作区的 extension.Run。
 type fakeRun struct{ ws workspace.Workspace }
 
 func (r fakeRun) Invocation() string                      { return "inv" }

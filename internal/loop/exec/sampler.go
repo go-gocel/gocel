@@ -8,7 +8,7 @@ import (
 	"github.com/go-gocel/gocel/model"
 )
 
-// sampler is the tools.Sampler an in-run collaborator (an external host answering
+// sampler is the extension.Sampler an in-run collaborator (an external host answering
 // a server-initiated sampling request) uses to complete outside the kernel's
 // own loop. It is the agent's one model reached through the same interceptor
 // chain every other model call takes — retry, limiter and audit see it — but
@@ -16,7 +16,7 @@ import (
 // for a completion, not for the model to pick a tool.
 //
 // sampler 是运行内协作者（应答服务端发起的 sampling 请求的外部宿主）在内核循环之外
-// 用来补全的 tools.Sampler。它是 agent 的唯一模型，经与其他模型调用相同的拦截器链——重试、
+// 用来补全的 extension.Sampler。它是 agent 的唯一模型，经与其他模型调用相同的拦截器链——重试、
 // 限流、审计都看得见它——但不注入内核循环注入的工具 schema：sampling 请求要的是
 // 一次补全，不是让模型选工具。
 type sampler struct {
@@ -26,11 +26,11 @@ type sampler struct {
 
 var _ extension.Sampler = (*sampler)(nil)
 
-// NewSampler builds the tools.Sampler over the agent's model and hook collection.
+// NewSampler builds the extension.Sampler over the agent's model and hook collection.
 // The collection is taken by its own type so a registrar that cannot supply the
 // interceptor chain cannot be handed in.
 //
-// NewSampler 在 agent 的模型与钩子集合之上构建 tools.Sampler。集合以其自身类型接收，
+// NewSampler 在 agent 的模型与钩子集合之上构建 extension.Sampler。集合以其自身类型接收，
 // 故无法提供拦截器链的 registrar 无法被传入。
 func NewSampler(model model.ChatModel, h hooks.HookRegistry) extension.Sampler {
 	return &sampler{model: model, hooks: h}

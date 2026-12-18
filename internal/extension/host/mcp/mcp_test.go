@@ -1422,7 +1422,7 @@ func processAlive(pid int) bool {
 	return data[i+2] != 'Z'
 }
 
-// samplerFunc adapts a plain function to tools.Sampler.
+// samplerFunc adapts a plain function to extension.Sampler.
 type samplerFunc func(context.Context, extension.Run, []*model.Message, ...model.GenOption) (*model.Message, *model.TokenUsage, error)
 
 func (samplerFunc) Name() string { return "test" }

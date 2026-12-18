@@ -11,7 +11,7 @@ import (
 	"github.com/go-gocel/gocel/internal/toolexec/callable"
 )
 
-// testEnv is a minimal tools.Run implementation for tool tests.
+// testEnv is a minimal extension.Run implementation for tool tests.
 type testEnv struct{}
 
 func (testEnv) Invocation() string             { return "inv" }

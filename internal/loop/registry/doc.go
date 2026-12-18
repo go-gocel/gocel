@@ -17,11 +17,11 @@
 //
 // # 在项目中的位置
 //
-// loop 的叶子子包。只依赖 tools。被 exec 派发、agent 暴露、set 安装时改写。
+// loop 的叶子子包。只依赖 extension。被 exec 派发、agent 暴露、set 安装时改写。
 //
 // # 开放的 API
 //
-//	Registry / NewRegistry(callables)   集合；实现 tools.Registry
+//	Registry / NewRegistry(callables)   集合；实现 extension.Registry
 //	Add / Remove / Apply                增、删、原子批量替换
 //	Get / List                          查询
 //	SchemaTokens                        全部工具 schema 的 token 估算

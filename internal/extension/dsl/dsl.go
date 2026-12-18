@@ -51,21 +51,21 @@ func Ext(name string, opts ...ExtOption) extension.Extension {
 
 // ── ExtOption constructors ──────────────────────────────────────────────
 
-// Define creates a tools.Callable from a Go function and wraps it as an
+// Define creates a extension.Callable from a Go function and wraps it as an
 // ExtOption. The function's parameter and return types are reflected into a
 // JSON Schema the model sees.
 //
-// Define 从 Go 函数创建 tools.Callable 并包装为 ExtOption。函数的参数与返回类型
+// Define 从 Go 函数创建 extension.Callable 并包装为 ExtOption。函数的参数与返回类型
 // 被反射为模型可见的 JSON Schema。
 func Define(name string, fn any, opts ...DefineOption) ExtOption {
 	c := extcallable.MustNew(name, fn, opts...)
 	return func(cfg *extConfig) { cfg.callables = append(cfg.callables, c) }
 }
 
-// Use wraps an existing tools.Callable as an ExtOption. It is for
+// Use wraps an existing extension.Callable as an ExtOption. It is for
 // pre-built tools (e.g. read.Tool) that were not created through Define.
 //
-// Use 将已有的 tools.Callable 包装为 ExtOption。用于并非经 Define 创建的
+// Use 将已有的 extension.Callable 包装为 ExtOption。用于并非经 Define 创建的
 // 预置工具（如 read.Tool）。
 func Use(c extension.Callable) ExtOption {
 	return func(cfg *extConfig) { cfg.callables = append(cfg.callables, c) }
@@ -103,10 +103,10 @@ type HookFunc func(ctx context.Context, call *CallView) error
 
 // CallView is a read-only snapshot of a model call, exposed to hooks. It
 // deliberately hides the interceptor chain — hooks observe, they don't
-// control the call flow. For that, use tools.Interceptor directly.
+// control the call flow. For that, use extension.Interceptor directly.
 //
 // CallView 是模型调用的只读快照，暴露给钩子。它刻意隐藏拦截器链——钩子观察，
-// 不控制调用流。控制调用流请直接使用 tools.Interceptor。
+// 不控制调用流。控制调用流请直接使用 extension.Interceptor。
 type CallView struct {
 	AgentName string
 	StepIndex int

@@ -85,7 +85,7 @@ func TestAdaptHooksRegistersInterceptor(t *testing.T) {
 	}
 }
 
-// fakeChannel is a minimal tools.Run whose Events replays a fixed frame
+// fakeChannel is a minimal extension.Run whose Events replays a fixed frame
 // slice, so frame observation can be tested deterministically. All other
 // methods are unused (embedded nil interface).
 type fakeChannel struct {

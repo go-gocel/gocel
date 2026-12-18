@@ -12,7 +12,7 @@
 //
 // # 开放的 API
 //
-//	NewSet(reg tools.Registry, hooks contract.Registrar) (*Set, error)   在注册表与钩子集合上建集合
+//	NewSet(reg extension.Registry, hooks contract.Registrar) (*Set, error)   在注册表与钩子集合上建集合
 //	Set.Install(ctx, ext contract.Extension) error   安装一个扩展：登记工具、注册钩子
 //	Set.Release() error                               按安装的逆序释放全部扩展
 //	Set 实现 contract.CallableSink                   按扩展名替换其工具（供 Reload 热替换）

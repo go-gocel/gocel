@@ -8,11 +8,11 @@ import (
 	"github.com/go-gocel/gocel/workspace"
 )
 
-// Tests bind a workspace and a channel to a fake tools.Run; nothing here reaches
+// Tests bind a workspace and a channel to a fake extension.Run; nothing here reaches
 // into the kernel.
 
 //
-// 测试把工作区与通道绑到一个假的 tools.Run；没有任何测试伸入内核。
+// 测试把工作区与通道绑到一个假的 extension.Run；没有任何测试伸入内核。
 // 内部实现。
 
 // capRunContext is a minimal RunContext whose Workspace() returns the given
@@ -30,10 +30,10 @@ func (c *capRunContext) Emit(_ context.Context, ev *event.Frame) bool { return t
 
 var _ extension.Run = (*capRunContext)(nil)
 
-// fakeRun is a tools.Run bound to a workspace and a channel: everything a
+// fakeRun is a extension.Run bound to a workspace and a channel: everything a
 // search or shell tool asks of its run.
 //
-// fakeRun 是绑定到工作区与通道的 tools.Run：搜索或 shell 工具向运行索取的全部。
+// fakeRun 是绑定到工作区与通道的 extension.Run：搜索或 shell 工具向运行索取的全部。
 type fakeRun struct {
 	ws workspace.Workspace
 	ch channel.Channel

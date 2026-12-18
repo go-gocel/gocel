@@ -6,12 +6,12 @@
 //
 // # 在项目中的位置
 //
-// tools/native 的子包（一个工具一个包）。依赖 tools、tools/callable、workspace/pathspec、
-// tools/utils 等叶子。
+// toolexec/native 的子包（一个工具一个包）。依赖 extension、toolexec/callable、
+// workspace/pathspec、toolexec/utils 等叶子。
 //
 // # 开放的 API
 //
-// Tools() []tools.Callable   本包提供的工具
+// Tools() []extension.Callable   本包提供的工具
 //
 //	Option / WithShell / WithDefaultTimeout / WithMaxTimeout   选择 shell 与超时
 //	Terminal                                               运行命令的核心类型

@@ -4,7 +4,7 @@
 // # 它是什么
 //
 // 内核视角的运行环境契约（RunContext）及其实现。它是扩展、工具与宿主看到的运行的
-// 完整形态；能力只看见其中一部分（tools.Run、hitl.Run）。
+// 完整形态；能力只看见其中一部分（extension.Run、hitl.Run）。
 //
 // # 在项目中的位置
 //
@@ -25,7 +25,7 @@
 //	WithCall(runCtx, id, name) RunContext   一次工具调用范围内的副本（Emit 盖上调用身份）
 //	Phase / PhaseRunning / PhaseAwaitingInput
 //
-// 编译期保证：RunContext 满足 tools.Run 与 hitl.Run。
+// 编译期保证：RunContext 满足 extension.Run 与 hitl.Run。
 //
 // # 怎么用
 //

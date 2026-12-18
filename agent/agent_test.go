@@ -121,7 +121,7 @@ func (e *releaseRecordingExtension) releaseCount() int {
 	return e.released
 }
 
-// nameCallable is a minimal tools.Callable exposing only a fixed name. It
+// nameCallable is a minimal extension.Callable exposing only a fixed name. It
 // is used to build extensions whose callable names collide.
 type nameCallable struct{ name string }
 
@@ -254,13 +254,13 @@ func TestAgentDefaultPolicyAllowsAll(t *testing.T) {
 
 // TestAgentDerivesSamplerFromModel pins that an agent built with only
 // WithModel exposes a working Sampler on its run context. Before, the host
-// had to implement tools.Sampler itself and pass WithSampler — a second
+// had to implement extension.Sampler itself and pass WithSampler — a second
 // copy of the model it had already supplied — or the MCP sampling request
 // was refused. The one model the agent holds is the one in-run collaborators
 // call.
 //
 // TestAgentDerivesSamplerFromModel 固定：只以 WithModel 构建的 agent 在其运行上下文
-// 上暴露可用的 Sampler。此前宿主必须自己实现 tools.Sampler 并传 WithSampler——
+// 上暴露可用的 Sampler。此前宿主必须自己实现 extension.Sampler 并传 WithSampler——
 // 一份已经给出的模型的副本——否则 MCP sampling 请求被拒。agent 持有的唯一模型
 // 就是运行内协作者调用的那个。
 func TestAgentDerivesSamplerFromModel(t *testing.T) {

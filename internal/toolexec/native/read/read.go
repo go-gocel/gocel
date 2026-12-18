@@ -35,7 +35,7 @@ type readFileTool struct{}
 //
 // Reference: pi's built-in read returns image attachments for
 // jpg/png/gif/webp/bmp (core/tools/read.js). gocel exposes the same behaviour
-// through the kernel's optional tools.ResultCallable capability instead of
+// through the kernel's optional extension.ResultCallable capability instead of
 // changing the Callable contract.
 //
 // readCallable 为标准工具补上可选的多模态能力：图片路径作为
@@ -43,7 +43,7 @@ type readFileTool struct{}
 // 其余（名称、描述、schema、meta）委托给标准 Func。
 //
 // 参考：pi 的内置 read 对 jpg/png/gif/webp/bmp 返回图片附件
-// （core/tools/read.js）。gocel 经内核可选能力 tools.ResultCallable 暴露同一
+// （core/tools/read.js）。gocel 经内核可选能力 extension.ResultCallable 暴露同一
 // 行为，而不改 Callable 契约。
 type readCallable struct {
 	extension.Callable
