@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/conversation"
 	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/hitl"
 	"github.com/go-gocel/gocel/internal/extension/set"
@@ -75,6 +76,7 @@ type agentConfig struct {
 	maxSteps      int
 	environment   func() map[string]any
 	inputResolver hitl.InputResolver
+	conversation  func() conversation.Conversation
 }
 
 func New(opts ...Option) (*Agent, error) {

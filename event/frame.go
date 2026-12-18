@@ -155,6 +155,22 @@ func NoticeFrame(n *Notice) *Frame {
 	return &Frame{Kind: FrameMark, Mark: MarkNotice, Notice: n}
 }
 
+// CompactionFailedFrame marks a context-window compaction that could not
+// summarize what it dropped. The run continues on the bounded context; the
+// model has lost what those rounds said, and this frame is where a UI or
+// a log learns it.
+//
+// CompactionFailedFrame 标记一次未能摘要所丢弃内容的上下文压缩。运行在限定的上下文
+// 上继续；模型失去了那些轮次说过的话，此帧是 UI 或日志得知此事的地方。
+func CompactionFailedFrame(err error) *Frame {
+	return &Frame{
+		Kind:   FrameMark,
+		Mark:   MarkNotice,
+		Notice: &Notice{Kind: NoticeCompaction, Status: "failed", Err: err.Error()},
+		Error:  err,
+	}
+}
+
 // DecisionFrame creates a guard/approval verdict marker. It is the single
 // observation path for a decision: the event stream, not a callback.
 //

@@ -35,7 +35,7 @@ func newMemConversation() *memConversation { return &memConversation{} }
 // 不应用预算策略。
 func (*memConversation) SetSystemPrompt(string) {}
 
-func (c *memConversation) Compact(context.Context) {}
+func (c *memConversation) Compact(context.Context) error { return nil }
 
 func (c *memConversation) Context(context.Context) []*model.Message {
 	c.mu.Lock()

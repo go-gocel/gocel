@@ -54,6 +54,12 @@ type OpenAIConfig struct {
 	// Timeout bounds one HTTP request. Zero uses the provider's default.
 	// Timeout 限定单次 HTTP 请求。零值使用提供方默认。
 	Timeout time.Duration
+	// ContextWindow is the model's token window for this deployment, used to
+	// derive the conversation's compaction budget. Zero means unknown: the
+	// conversation then counts rounds instead of tokens.
+	// ContextWindow 是本部署模型的 token 窗口，供会话推导压缩预算。零值表示未知：
+	// 会话改为按轮数计数。
+	ContextWindow int
 }
 
 // OpenAI builds the bundled OpenAI provider.
@@ -70,6 +76,8 @@ func OpenAI(cfg OpenAIConfig) (model.ChatModel, error) {
 		Query:     cfg.Query,
 		Headers:   cfg.Headers,
 		Timeout:   cfg.Timeout,
+
+		ContextWindow: cfg.ContextWindow,
 	})
 }
 

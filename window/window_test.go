@@ -694,3 +694,52 @@ func TestOccupancyWithoutAReportStaysUnknown(t *testing.T) {
 		t.Fatalf("tokens = %d, want 0 when nothing reported", tokens)
 	}
 }
+
+// TestCompactReportsSummarizerFailure: a summarizer that fails must surface
+// as an error from Compact. The transcript is intact and the context falls
+// back to the elision note — the run is not wedged — but the loss is
+// reported, never swallowed.
+//
+// 摘要器失败必须作为 Compact 的错误返回。轨迹完整，上下文回退到省略说明——运行不
+// 卡住——但丢失被报告，绝不吞掉。
+func TestCompactReportsSummarizerFailure(t *testing.T) {
+	boom := errors.New("provider 429")
+	c := NewWindow(Settings{
+		RoundBudget: 1,
+		Summarize:   func([]*model.Message, string) (string, error) { return "", boom },
+	})
+	c.Append(user(t, "u1"), assistant(t, "a1"), user(t, "u2"), assistant(t, "a2"))
+
+	err := c.Compact(context.Background())
+	if !errors.Is(err, boom) {
+		t.Fatalf("Compact err = %v, want the summarizer's error", err)
+	}
+	got := c.Context(context.Background())
+	if len(got) == 0 || !strings.Contains(got[0].Content, "elided") {
+		t.Fatalf("context after a failed summary = %v, want the elision note", got)
+	}
+}
+
+// TestCompactReportsEmptySummary: a summarizer that returns nothing is the
+// same failure by another name.
+//
+// 摘要器返回空是同一种失败的另一种形态。
+func TestCompactReportsEmptySummary(t *testing.T) {
+	c := NewWindow(Settings{RoundBudget: 1, Summarize: func([]*model.Message, string) (string, error) { return "", nil }})
+	c.Append(user(t, "u1"), assistant(t, "a1"), user(t, "u2"), assistant(t, "a2"))
+	if err := c.Compact(context.Background()); err == nil {
+		t.Fatal("Compact with an empty summary = nil, want an error")
+	}
+}
+
+// TestCompactSucceedsWithoutSummarizer: no summarizer is a legitimate choice,
+// not a failure — the elision note is then the whole policy.
+//
+// 没有摘要器是合法选择而非失败——省略说明就是全部策略。
+func TestCompactSucceedsWithoutSummarizer(t *testing.T) {
+	c := NewWindow(Settings{RoundBudget: 1})
+	c.Append(user(t, "u1"), assistant(t, "a1"), user(t, "u2"), assistant(t, "a2"))
+	if err := c.Compact(context.Background()); err != nil {
+		t.Fatalf("Compact without a summarizer = %v, want nil", err)
+	}
+}

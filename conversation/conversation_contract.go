@@ -27,9 +27,19 @@ type Conversation interface {
 	// Implementations may summarize or drop old messages; the framework owns
 	// when this runs, the implementation owns what it does.
 	//
+	// An error means the policy could not do what it wanted — typically a
+	// summarizer that failed — and the context was bounded without it. The
+	// run continues on the bounded context; the caller decides how to surface
+	// the failure. A policy that drops messages silently and returns nil is
+	// hiding a loss the model will pay for; report it.
+	//
 	// Compact 在下次模型调用前应用上下文窗口策略。实现方可摘要或丢弃旧消息；
 	// 框架拥有调用时机，实现方拥有行为。
-	Compact(ctx context.Context)
+	//
+	// 错误表示策略未能如愿——通常是摘要器失败——上下文在没有它的情况下被限定了。
+	// 运行在限定的上下文上继续；调用方决定如何呈现该失败。静默丢弃消息并返回 nil
+	// 的策略是在隐藏一笔模型将要付出的代价；请报告它。
+	Compact(ctx context.Context) error
 
 	// Context returns the message list to send to the model, already bounded
 	// by the implementation's context-window policy. Callers treat the result

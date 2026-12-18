@@ -20,7 +20,7 @@ func (w *Window) effectiveBudget() int {
 //
 // Compact 在下次模型调用前应用策略：移动边界，使只有最近数轮被发送。它绝不删除
 // 轨迹消息，故反复调用（或每次模型调用都调用）是安全的。
-func (w *Window) Compact(context.Context) {
+func (w *Window) Compact(context.Context) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
@@ -31,7 +31,7 @@ func (w *Window) Compact(context.Context) {
 		// existing boundary avoids re-eliding a round that is already hidden.
 		//
 		// 已到达或超过该边界：没有新的要省略。保持既有边界，避免重复省略已隐藏的轮。
-		return
+		return nil
 	}
 	// Summarize before moving the boundary. The dropped rounds are still in hand
 	// here; once kept moves past them the only record left would be the
@@ -39,9 +39,10 @@ func (w *Window) Compact(context.Context) {
 	//
 	// 移动边界前先摘要。此处被丢弃的轮次还在手上；一旦 kept 越过它们，剩下的唯一记录
 	// 就只有模型永远看不到的轨迹了。
-	w.summarizeLocked(cut)
+	err := w.summarizeLocked(cut)
 	w.elided += w.countRounds(w.kept, cut)
 	w.kept = cut
+	return err
 }
 
 // summarizeLocked replaces the rounds a cut would drop with a checkpoint
@@ -53,27 +54,31 @@ func (w *Window) Compact(context.Context) {
 // summarizeLocked 用检查点摘要替代切点将丢弃的轮次，已有检查点时合并进去。失败时保留
 // 原检查点，并让调用方回退到朴素省略说明：两种情况下轨迹都完整，故提供方故障不得卡住
 // 对话。
-func (w *Window) summarizeLocked(cut int) {
+func (w *Window) summarizeLocked(cut int) error {
 	if w.budget.Summarize == nil {
-		return
+		return nil
 	}
 	dropped, firstKept := w.planCompaction(cut)
 	if len(dropped) == 0 {
-		return
+		return nil
 	}
 	previous := ""
 	if w.checkpoint != nil {
 		previous = w.checkpoint.Summary
 	}
 	summary, err := w.budget.Summarize(dropped, previous)
-	if err != nil || summary == "" {
-		return
+	if err != nil {
+		return fmt.Errorf("window: summarize %d dropped messages: %w", len(dropped), err)
+	}
+	if summary == "" {
+		return fmt.Errorf("window: summarize %d dropped messages: model returned no content", len(dropped))
 	}
 	w.checkpoint = &session.Compaction{
 		Summary:      summary,
 		FirstKept:    firstKept,
 		TokensBefore: w.lastPromptTokens(),
 	}
+	return nil
 }
 
 // when nothing has been summarized. It is the value persistence stores, so a

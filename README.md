@@ -71,7 +71,7 @@ implementations are only defaults.
 | the policy | `admission.Policy` | `admission.ReadOnly{}` / `AllowAll{}` / `DenyAll{}` / `Rules` |
 | the sandbox | `workspace.Workspace` | `workspace.Open(root)` |
 | human-in-the-loop | `hitl.InputResolver` | `hitl.InProcessInputResolver()` (installed by default) |
-| the conversation | `conversation.Conversation` | `a.NewConversation()` (a context-window policy); pass your own to `RunTurn` |
+| the conversation | `conversation.Conversation` | `window.NewWindow(window.Settings{...})` via `agent.WithConversation`; zero Settings take the budget from the model's `ContextWindow` and the summarizer from the model itself |
 
 ## What the framework gives you by default
 
@@ -115,18 +115,20 @@ contracts       depend on vocabulary only
                   Home, Registrar, CallableSink — tools and hooks are the
                   two positions one extension occupies
   hitl/           InputResolver, Run, the in-process resolver
+  window/         the default Conversation: budget from the model, model-backed
+                  summary, elision; Settings pins what the caller wants
 
 assembly
   agent/          New / Apply / With* / RunTurn; factories for the bundled
                   models and tools
 
 implementation   internal/ — the kernel (loop/), providers (model/…), tool
-                  execution (toolkit/), extension hosts, window, session, …
+                  execution (toolkit/), extension hosts, session, …
 ```
 
 | Vocabulary 词汇 | 契约 Contracts | 组装 Assembly | 实现 Implementation |
 |---|---|---|---|
-| `model` `channel` `admission` `workspace` | `event` `conversation` `result` `extension` `hitl` | `agent` | `internal/*` |
+| `model` `channel` `admission` `workspace` | `event` `conversation` `result` `extension` `hitl` `window` | `agent` | `internal/*` |
 ## v0.5.1 release notes (from v0.5.0)
 
 One fix: the human-approval "modified" verdict is now lossless.
@@ -278,6 +280,7 @@ and go through the same `With*`. There is no second way to install anything.
 | `internal/loop/runctx` (`InputResolver`, `Run`) | `hitl`; `runctx.InProcessResolver` → `hitl.InProcessInputResolver` |
 | `internal/extension/contract` (`Extension`, `Home`, `Registrar`) | `extension` |
 | `internal/session` (`Result`, `TerminateReason`) | `result` |
+| `internal/window` | `window`; `Settings.Model` added so the budget and summarizer derive from the model inside `window.NewWindow`, and `agent.WithConversation` installs a policy |
 | `react.AgentInput` | `agent.Input` |
 | `agent.Agent.Seq()` | removed — `a.Channel().Seq()` |
 | `agent.Agent.Registrar()` | removed — register interceptors through `Extension.Attach` |
@@ -317,6 +320,7 @@ names `agent.New`, `*agent.Agent`, `Option` or a `With*`.
 | `examples/hosts` | 三种非 Go 宿主各编译成一个扩展：Lua（工具+钩子）、JSON-RPC（子进程服务）、Skills（目录） |
 | `examples/mcp` | 真实的 MCP 服务器（`examples/mcp/server.py`，独立进程）经 `agent.MCP` 装入，模型调用其工具 |
 | `examples/wasm` | 手工按 guest ABI 汇编的 67 字节 WebAssembly 模块经 `agent.WASM` 装入 |
+| `examples/session` | 一个 agent 的完整生命周期：多轮记忆、事件流、上下文压缩、`Apply` 运行时装工具 |
 
 ```bash
 go run ./examples/agent_fs
@@ -325,6 +329,7 @@ go run ./examples/hook
 go run ./examples/hosts
 go run ./examples/mcp             # 需要 python3
 go run ./examples/wasm
+go run ./examples/session
 ```
 
 环境变量（从 pi 的模型配置取）：

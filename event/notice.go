@@ -10,6 +10,13 @@ import "time"
 // schema；基础 Notice 字段足以让消费方渲染，无需引入特性包。
 type NoticeKind string
 
+// NoticeCompaction is a notice about the context-window policy: a summary
+// that could not be produced, with the context bounded without it.
+//
+// NoticeCompaction 是关于上下文窗口策略的通知：摘要无法生成，上下文在没有它的
+// 情况下被限定。
+const NoticeCompaction NoticeKind = "compaction"
+
 // Notice is a structured asynchronous completion notification. It travels as
 // a FrameMark frame (MarkNotice) on the execution's Channel; strategies decide
 // whether and how to surface it to the model (by default it stays out of the

@@ -133,7 +133,15 @@ func (s *React) runOneStep(
 	// Apply the window policy, then build the bounded context. Context
 	// returns an isolated copy, so an interceptor rewriting the model call
 	// can never mutate the durable conversation.
-	conv.Compact(ctx)
+	if err := conv.Compact(ctx); err != nil {
+		// The context is bounded either way; what was lost is the summary.
+		// Surface it on the stream — a silent fall-back to the elision note
+		// would hide a loss the model is about to pay for.
+		//
+		// 上下文无论如何都被限定了；丢失的是摘要。把它放到流上——静默回退到省略
+		// 说明会隐藏一笔模型即将付出的代价。
+		runCtx.Emit(ctx, event.CompactionFailedFrame(err))
+	}
 	msgs := withEnvironment(conv.Context(ctx), renderEnvironment(runCtx, cur.usage, step, maxSteps))
 
 	// Resume position (P7): a trailing assistant message whose tool calls

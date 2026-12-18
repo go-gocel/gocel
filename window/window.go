@@ -102,6 +102,18 @@ type Settings struct {
 	//
 	// Summarize 为 nil 时保持旧行为：被丢弃的轮次被扣下，并留一条说明说有多少。那
 	// 用处明显更小，故能摘要的调用方应当提供它。
+	// Model is where the window takes what it does not get: the token budget
+	// (from ContextWindow) and the summarizer (the model itself). Nil means
+	// neither is available: the window then falls back to counting rounds
+	// and to dropping old messages without summarizing them.
+	//
+	// Model 是窗口缺什么就从哪里取的来源：token 预算（来自 ContextWindow）与
+	// 摘要器（模型自身）。为 nil 表示两者都不可得：窗口退回按轮数计数、且丢弃旧
+	// 消息而不摘要。
+	Model model.ChatModel
+
+	// Summarize turns dropped messages into a summary.
+
 	Summarize Summarizer
 }
 
@@ -182,7 +194,31 @@ const (
 //
 // NewWindow 以给定设置构建策略，未设字段取默认值，故调用方可以只覆盖一个值而
 // 不必重述其余。
+// NewWindow builds a window. Settings is what the caller wants to pin; what
+// it leaves zero is taken from Model (budget from ContextWindow, summarizer
+// from the model itself) and, failing that, from the package defaults. A
+// zero Settings therefore yields the same policy agent hands out by default.
+//
+// NewWindow 构建一个窗口。Settings 是调用方要钉住的部分；留零的从 Model 取（预算取自
+// ContextWindow，摘要器取自模型自身），取不到则取包内默认值。零值 Settings 因此得到
+// 与 agent 默认给出的一致的策略。
 func NewWindow(w Settings) *Window {
+	if w.TokenBudget <= 0 && w.Model != nil {
+		if cw, ok := w.Model.(model.ContextWindower); ok {
+			// Only a window that survives the reply reserve becomes a token
+			// budget; a smaller one would make every context look
+			// over-budget, so the policy falls back to counting rounds.
+			//
+			// 只有扣掉回复预留后仍有余量的窗口才成为 token 预算；更小的窗口会让每个
+			// 上下文都显得超预算，故策略回落为计轮数。
+			if cw2 := cw.ContextWindow(); cw2 > DefaultReserveTokens {
+				w.TokenBudget = cw2 - DefaultReserveTokens
+			}
+		}
+	}
+	if w.Summarize == nil && w.Model != nil {
+		w.Summarize = SummarizeWith(w.Model)
+	}
 	if w.RoundBudget <= 0 && w.TokenBudget <= 0 {
 		w.RoundBudget = DefaultRoundBudget
 	}
