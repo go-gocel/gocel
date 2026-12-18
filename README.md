@@ -305,6 +305,29 @@ names `agent.New`, `*agent.Agent`, `Option` or a `With*`.
 `TestInternalNeverNamesAssemblySymbols` 拒绝 `internal/` 下任何文件点名
 `agent.New`、`*agent.Agent`、`Option` 或任一 `With*`。
 
+## Examples
+
+可运行的最小路径，全部用真实模型（通过环境变量配置）。
+
+| 示例 | 演示什么 |
+|---|---|
+| `examples/agent_fs` | 最小完整 agent：真实模型 + 内置文件工具 + 沙箱 + 只读策略，零自定义实现 |
+| `examples/custom_policy` | 替换一个部分：自定义 `admission.Policy` + 自定义 `hitl.InputResolver`（stdin 审批） |
+
+```bash
+go run ./examples/agent_fs
+# 或
+go run ./examples/custom_policy
+```
+
+环境变量（从 pi 的模型配置取）：
+
+```bash
+export GOCEL_BASE_URL=http://10.0.0.3:21081/v1
+export GOCEL_MODEL=scnettokenplan/DeepSeek-V4.1-Flash
+export GOCEL_API_KEY=<token>
+```
+
 ## Development
 
 - Tests: `go test ./...`. The public surface and the internal boundary are
