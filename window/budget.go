@@ -174,7 +174,15 @@ func promptTokens(m *model.Message) int {
 	if !ok || u == nil {
 		return 0
 	}
-	return u.PromptTokens
+	// The Meta path must speak the same number as the Usage path above: the
+	// whole prompt, cached part included. A usage carried only in Meta still
+	// reports cache read/write, and the context the model sees is the full
+	// prompt, not the uncached remainder.
+	//
+	// Meta 路径必须说出与上面 Usage 路径相同的数字：完整提示、含缓存部分。只由
+	// Meta 携带的用量同样上报缓存读写，而模型看到的上下文是完整提示，不是未缓存的
+	// 余量。
+	return u.PromptTotal()
 }
 
 // roundStartFitting returns the index of the first message kept once enough

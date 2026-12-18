@@ -742,3 +742,45 @@ func TestCompactSucceedsWithoutSummarizer(t *testing.T) {
 		t.Fatalf("Compact without a summarizer = %v, want nil", err)
 	}
 }
+
+// TestCompactCountsCacheReadFromMeta: a usage carried only in Meta still
+// reports cache activity, and the window must size the context by the full
+// prompt — cached part included — exactly as it does for the Usage field.
+// The uncached remainder alone would let a heavily cached context sit over
+// budget without ever compacting.
+//
+// 只由 Meta 携带的用量同样上报缓存活动，window 必须按完整提示——含缓存部分——计算
+// 上下文大小，与 Usage 字段一致。只算未缓存余量会让重度缓存的上下文长期超预算却
+// 永不压缩。
+func TestCompactCountsCacheReadFromMeta(t *testing.T) {
+	c := NewWindow(Settings{TokenBudget: 100})
+	c.Append(user(t, "u1"), metaUsageMsg(10, 90, 0)) // 10 uncached + 90 read = 100, at budget
+	c.Compact(context.Background())
+	if got := withoutNote(c.Context(context.Background())); len(got) != 2 {
+		t.Fatalf("at budget: %v, want both messages kept", roles(got))
+	}
+
+	c.Append(user(t, "u2"), metaUsageMsg(60, 440, 0)) // 60 uncached + 440 read = 500, over
+	c.Compact(context.Background())
+	got := withoutNote(c.Context(context.Background()))
+	if len(got) != 2 || got[0].Content != "u2" {
+		t.Fatalf("after exceeding via cache: %v, want only the newest round", roles(got))
+	}
+}
+
+// metaUsageMsg builds a message whose usage lives only in Meta, the way a
+// streaming adapter reports it before the loop stamps the Usage field.
+//
+// metaUsageMsg 构造用量只在 Meta 里的消息——流式适配器在循环盖上 Usage 字段之前
+// 的上报方式。
+func metaUsageMsg(uncached, cacheRead, cacheWrite int) *model.Message {
+	m := &model.Message{Role: model.RoleAssistant, Content: "answer"}
+	m.Meta = map[string]any{model.MetaUsage: &model.TokenUsage{
+		PromptTokens:     uncached,
+		CompletionTokens: 10,
+		TotalTokens:      uncached + cacheRead + cacheWrite + 10,
+		CacheReadTokens:  cacheRead,
+		CacheWriteTokens: cacheWrite,
+	}}
+	return m
+}
