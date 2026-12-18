@@ -2,6 +2,7 @@ package session
 
 import (
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/window"
 	"testing"
 	"time"
 )
@@ -38,7 +39,7 @@ func TestSessionContentSatisfiesSessionRecord(t *testing.T) {
 	var rec SessionRecord = SessionContent{
 		ID:         "s1",
 		Messages:   []*model.Message{model.NewUserMessage("hi")},
-		Compaction: &Compaction{Summary: "earlier", FirstKept: 1},
+		Compaction: &window.Compaction{Summary: "earlier", FirstKept: 1},
 	}
 	if rec.SessionID() != "s1" {
 		t.Errorf("SessionID: want s1, got %q", rec.SessionID())

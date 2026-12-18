@@ -1,7 +1,6 @@
 package window
 
 import (
-	"github.com/go-gocel/gocel/internal/session"
 	"github.com/go-gocel/gocel/model"
 	"sync"
 
@@ -53,7 +52,7 @@ type Window struct {
 	//
 	// checkpoint 是代表 kept 之前那些轮次的摘要。它正使丢弃无损，而不只是有界：模型
 	// 会拿到一份关于它不再完整看到的内容的结构化记述。
-	checkpoint *session.Compaction
+	checkpoint *Compaction
 
 	budget Settings
 }

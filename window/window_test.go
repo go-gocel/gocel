@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/go-gocel/gocel/internal/session"
 	"github.com/go-gocel/gocel/model"
 	"strings"
 	"testing"
@@ -563,7 +562,7 @@ func TestCompactionSummaryReplacesTheDroppedRounds(t *testing.T) {
 func TestRestoredCheckpointSurvivesARestart(t *testing.T) {
 	c := NewWindow(Settings{TokenBudget: 1000})
 	c.Append(user(t, "old-1"), usageMsg(10), user(t, "old-2"), usageMsg(10), user(t, "newest"), usageMsg(10))
-	c.Restore(&session.Compaction{Summary: "## Goal\nrestored", FirstKept: 4})
+	c.Restore(&Compaction{Summary: "## Goal\nrestored", FirstKept: 4})
 
 	head := c.Context(context.Background())[0]
 	if !strings.Contains(head.Content, "restored") {
@@ -586,7 +585,7 @@ func TestRestoredCheckpointSurvivesARestart(t *testing.T) {
 func TestRestoreRefusesACheckpointPastTheTranscript(t *testing.T) {
 	c := NewWindow(Settings{TokenBudget: 1000})
 	c.Append(user(t, "only"), usageMsg(10))
-	c.Restore(&session.Compaction{Summary: "## Goal\nimpossible", FirstKept: 5})
+	c.Restore(&Compaction{Summary: "## Goal\nimpossible", FirstKept: 5})
 
 	for _, m := range c.Context(context.Background()) {
 		if strings.Contains(m.Content, "impossible") {

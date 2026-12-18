@@ -21,7 +21,7 @@ const moduleRoot = "github.com/go-gocel/gocel/"
 // lives under internal/.
 var publicPackages = []string{
 	"model", "channel", "admission", "workspace",
-	"event", "conversation", "result", "extension", "hitl",
+	"event", "conversation", "result", "extension", "hitl", "window",
 	"agent",
 }
 
@@ -49,6 +49,27 @@ func TestPublicSignaturesNameNoInternalType(t *testing.T) {
 			if leaked := findInternalType(typ, map[types.Type]bool{}); leaked != "" {
 				t.Errorf("%s.%s names an internal type:\n\t%s\n\t%s",
 					pkg.Path(), obj.Name(), types.TypeString(typ, qualifier), leaked)
+			}
+			// Methods are not in the package scope, but their signatures are
+			// part of the public surface this test guards. A *Window could
+			// otherwise return an internal type from an exported method and
+			// the check above would never see it.
+			//
+			// 方法不在包作用域中，但它们的签名也是本测试守护的公开面的一部分。
+			// 否则 *Window 可以从导出方法返回 internal 类型而上面的检查永不察觉。
+			named, ok := typ.(*types.Named)
+			if !ok {
+				continue
+			}
+			for i := 0; i < named.NumMethods(); i++ {
+				m := named.Method(i)
+				if !m.Exported() {
+					continue
+				}
+				if leaked := findInternalType(m.Type(), map[types.Type]bool{}); leaked != "" {
+					t.Errorf("%s.%s.%s names an internal type:\n\t%s\n\t%s",
+						pkg.Path(), obj.Name(), m.Name(), types.TypeString(m.Type(), qualifier), leaked)
+				}
 			}
 		}
 	}
