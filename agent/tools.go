@@ -45,20 +45,31 @@ func FileSystem() extension.Extension {
 // ShellOption 配置内置的 shell 工具。
 type ShellOption func(*shellConfig)
 
-type shellConfig struct{ opts []shell.Option }
+// shellConfig records the public options as plain values; Shell turns them
+// into the tool's own options at construction, so no internal type appears
+// in a public signature.
+//
+// shellConfig 以纯值记录公开选项；Shell 在构造时把它们转成工具自己的选项，使公开
+// 签名中不出现任何 internal 类型。
+type shellConfig struct {
+	defaultTimeout time.Duration
+	maxTimeout     time.Duration
+	shellName      string
+	shellArgs      []string
+}
 
 // ShellWithDefaultTimeout sets the timeout used when the model declares none.
 //
 // ShellWithDefaultTimeout 设置模型未声明超时时使用的超时。
 func ShellWithDefaultTimeout(d time.Duration) ShellOption {
-	return func(c *shellConfig) { c.opts = append(c.opts, shell.WithDefaultTimeout(d)) }
+	return func(c *shellConfig) { c.defaultTimeout = d }
 }
 
 // ShellWithMaxTimeout caps the timeout the model may declare.
 //
 // ShellWithMaxTimeout 限制模型可声明的最大超时。
 func ShellWithMaxTimeout(d time.Duration) ShellOption {
-	return func(c *shellConfig) { c.opts = append(c.opts, shell.WithMaxTimeout(d)) }
+	return func(c *shellConfig) { c.maxTimeout = d }
 }
 
 // ShellWithShell selects the shell binary and its fixed leading arguments.
@@ -66,7 +77,7 @@ func ShellWithMaxTimeout(d time.Duration) ShellOption {
 //
 // ShellWithShell 选择 shell 可执行文件及其固定的前置参数。为空时使用平台默认。
 func ShellWithShell(name string, args ...string) ShellOption {
-	return func(c *shellConfig) { c.opts = append(c.opts, shell.WithShell(name, args...)) }
+	return func(c *shellConfig) { c.shellName, c.shellArgs = name, args }
 }
 
 // Shell bundles the shell tool. It runs commands in the workspace's exec
@@ -79,5 +90,15 @@ func Shell(opts ...ShellOption) extension.Extension {
 	for _, o := range opts {
 		o(&cfg)
 	}
-	return extension.NewExtension("shell", shell.Tools(cfg.opts...), nil)
+	var toolOpts []shell.Option
+	if cfg.defaultTimeout > 0 {
+		toolOpts = append(toolOpts, shell.WithDefaultTimeout(cfg.defaultTimeout))
+	}
+	if cfg.maxTimeout > 0 {
+		toolOpts = append(toolOpts, shell.WithMaxTimeout(cfg.maxTimeout))
+	}
+	if cfg.shellName != "" {
+		toolOpts = append(toolOpts, shell.WithShell(cfg.shellName, cfg.shellArgs...))
+	}
+	return extension.NewExtension("shell", shell.Tools(toolOpts...), nil)
 }
