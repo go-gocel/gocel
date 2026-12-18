@@ -7,8 +7,9 @@ import (
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/loop/state"
 	"github.com/go-gocel/gocel/internal/session"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/internal/toolexec"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"testing"
 )
 
@@ -33,7 +34,7 @@ type endlessPorts struct {
 
 func (p *endlessPorts) CallModel(context.Context, runctx.RunContext, []*model.Message, ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	if p.stopAt > 0 && p.steps >= p.stopAt {
-		return nil, nil, tools.StopRun("test: enough steps")
+		return nil, nil, toolexec.StopRun("test: enough steps")
 	}
 	p.steps++
 	return &model.Message{

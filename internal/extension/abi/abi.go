@@ -3,8 +3,8 @@ package abi
 import (
 	"context"
 	"fmt"
-	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/tools"
 )
 
 // ExtCallable describes an external tool independently of its host. It is pure

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/tools"
 	"sync"
 
 	"github.com/go-gocel/gocel/internal/extension/abi"

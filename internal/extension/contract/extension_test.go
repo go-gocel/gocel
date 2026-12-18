@@ -2,7 +2,7 @@ package contract
 
 import (
 	"context"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/tools"
 	"testing"
 )
 

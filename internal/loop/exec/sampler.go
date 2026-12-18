@@ -3,8 +3,9 @@ package exec
 import (
 	"context"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/internal/toolexec"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 )
 
 // sampler is the tools.Sampler an in-run collaborator (an external host answering
@@ -63,7 +64,7 @@ func (s *sampler) CallModel(ctx context.Context, runCtx tools.Run, msgs []*model
 		}
 		return &tools.CallResult{Message: resp, Usage: usage}, nil
 	}
-	res, err := tools.DispatchCall(runCtx, s.hooks.Interceptors(), terminal)(ctx, call)
+	res, err := toolexec.DispatchCall(runCtx, s.hooks.Interceptors(), terminal)(ctx, call)
 	if err != nil {
 		return nil, nil, err
 	}

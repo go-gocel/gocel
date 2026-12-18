@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/tools"
 	"io"
 	"net/url"
 	"os"

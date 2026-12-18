@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/internal/session"
-	"github.com/go-gocel/gocel/internal/tools"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"strings"
 	"time"
 )

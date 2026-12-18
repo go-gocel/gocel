@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"github.com/go-gocel/gocel/internal/loop/registry"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/internal/toolexec"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"testing"
 )
 
@@ -20,7 +21,7 @@ import (
 func TestExecTools_StopInterceptor(t *testing.T) {
 	reg := registry.NewRegistry([]tools.Callable{&flakyTool{name: "danger"}})
 	stop := func(context.Context, tools.Run, *tools.Call, tools.Next) (*tools.CallResult, error) {
-		return nil, tools.StopRun("guard: budget")
+		return nil, toolexec.StopRun("guard: budget")
 	}
 	rt := NewExecutor(&mockModel{}, reg)
 	rt.OnInterceptor(stop)
@@ -31,11 +32,11 @@ func TestExecTools_StopInterceptor(t *testing.T) {
 	if len(msgs) != 0 {
 		t.Fatalf("a stopped batch must commit no message, got %d", len(msgs))
 	}
-	var se *tools.StopError
+	var se *toolexec.StopError
 	if !errors.As(err, &se) || se.Reason != "guard: budget" {
 		t.Fatalf("ExecTools err = %v, want a StopError carrying the reason", err)
 	}
-	if !errors.Is(err, tools.ErrStopRun) {
+	if !errors.Is(err, toolexec.ErrStopRun) {
 		t.Fatal("the stop error must match the ErrStopRun sentinel")
 	}
 }

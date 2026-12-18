@@ -5,7 +5,7 @@ import (
 	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/registry"
-	tools "github.com/go-gocel/gocel/internal/tools"
+	tools "github.com/go-gocel/gocel/tools"
 	"strings"
 	"testing"
 

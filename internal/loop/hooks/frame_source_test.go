@@ -7,7 +7,7 @@ import (
 	"github.com/go-gocel/gocel/internal/extension/abi"
 	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/tools"
 	"sync"
 	"testing"
 	"time"

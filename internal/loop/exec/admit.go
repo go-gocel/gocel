@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/internal/admission"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 )
 

@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/admission"
+	"github.com/go-gocel/gocel/tools"
 	"strings"
 	"sync"
 

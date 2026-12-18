@@ -3,17 +3,17 @@ package skill
 import (
 	"context"
 	"encoding/json"
+	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/tools"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/go-gocel/gocel/internal/extension/abi"
-	"github.com/go-gocel/gocel/internal/workspace"
+	"github.com/go-gocel/gocel/workspace"
 )
 
 func writeSkill(t *testing.T, root, dirName, name, desc, body string) {

@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/go-gocel/gocel/internal/admission"
+	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/internal/toolexec"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 )
 
 func runToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Call, registry tools.Registry, cfg *toolExecConfig) (res toolExecResult) {
@@ -55,7 +56,7 @@ func resolveToolCall(ctx context.Context, tc *model.Call, registry tools.Registr
 		r := failedResult("", "", "tool call is nil", errors.New("tool call is nil"))
 		return nil, &r
 	}
-	tools.NormalizeToolCall(tc)
+	toolexec.NormalizeToolCall(tc)
 	if registry == nil {
 		r := failedResult(tc.ID, tc.Function.Name, "no tool registry", errors.New("no tool registry"))
 		return nil, &r
@@ -84,8 +85,8 @@ func resolveToolCall(ctx context.Context, tc *model.Call, registry tools.Registr
 // 总是先问 Policy（唯一裁决点）。它单独报告 timedOut，使调用方能把结构化
 // TOOL_TIMEOUT 与真实失败区分开。
 func executeToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Call, selected tools.Callable, cfg *toolExecConfig) (*tools.CallResult, bool, error) {
-	required := admission.NewEffectSet(tools.EffectiveEffects(selected)...)
-	provided := tools.ProvidedEffects(selected)
+	required := admission.NewEffectSet(toolexec.EffectiveEffects(selected)...)
+	provided := toolexec.ProvidedEffects(selected)
 
 	// Scope the run context to the call before dispatch so the tool's emitted
 	// frames carry the call's identity (single source of output attribution
@@ -107,7 +108,7 @@ func executeToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Ca
 		Name:    tc.Function.Name,
 		Args:    tc.Function.Arguments,
 		ID:      tc.ID,
-		Effects: tools.EffectiveEffects(selected),
+		Effects: toolexec.EffectiveEffects(selected),
 	}
 	hooks.StampCall(callCtx, callRctx, call)
 	terminal := func(ctx context.Context, c *tools.Call) (*tools.CallResult, error) {

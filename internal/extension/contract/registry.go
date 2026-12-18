@@ -5,7 +5,7 @@ import (
 	"iter"
 
 	"github.com/go-gocel/gocel/channel"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/tools"
 )
 
 // ── Registration ─────────────────────────────────────────────────────────

@@ -1,8 +1,8 @@
 package mcp
 
 import (
-	"github.com/go-gocel/gocel/internal/tools"
-	"github.com/go-gocel/gocel/internal/workspace"
+	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/workspace"
 	"io/fs"
 	"testing"
 )

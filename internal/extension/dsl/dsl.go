@@ -3,9 +3,9 @@ package dsl
 import (
 	"context"
 	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
-	tools "github.com/go-gocel/gocel/internal/tools"
+	tools "github.com/go-gocel/gocel/tools"
 
-	extcallable "github.com/go-gocel/gocel/internal/tools/callable"
+	extcallable "github.com/go-gocel/gocel/internal/toolexec/callable"
 )
 
 // ── Extension construction ──────────────────────────────────────────────

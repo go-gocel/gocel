@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/internal/admission"
 	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/internal/toolexec"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"io"
 	"sort"
 	"sync/atomic"
@@ -535,7 +536,7 @@ func stopSignal(p map[string]any) error {
 	if !ok || reason == "" {
 		return nil
 	}
-	return tools.StopRun(reason)
+	return toolexec.StopRun(reason)
 }
 
 // ── write-back decoders ──────────────────────────────────────────────────

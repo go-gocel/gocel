@@ -2,7 +2,7 @@ package registry
 
 import (
 	"context"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/tools"
 	"strings"
 	"sync/atomic"
 	"testing"

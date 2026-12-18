@@ -3,9 +3,9 @@ package lifecycle
 import (
 	"context"
 	"errors"
-	admission "github.com/go-gocel/gocel/internal/admission"
+	admission "github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
-	tools "github.com/go-gocel/gocel/internal/tools"
+	tools "github.com/go-gocel/gocel/tools"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -59,8 +59,8 @@ func (s *fakeSink) ReplaceExtensionCallables(_ context.Context, _ string, callab
 	return nil
 }
 func (s *fakeSink) Install(context.Context, extcontract.Extension) error { return nil }
-func (s *fakeSink) Uninstall(context.Context, string) error             { return nil }
-func (s *fakeSink) List() []extcontract.ExtensionInfo                   { return nil }
+func (s *fakeSink) Uninstall(context.Context, string) error              { return nil }
+func (s *fakeSink) List() []extcontract.ExtensionInfo                    { return nil }
 
 func (s *fakeSink) installed() []tools.Callable {
 	s.mu.Lock()

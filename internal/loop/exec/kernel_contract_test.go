@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"github.com/go-gocel/gocel/internal/loop/registry"
-	"github.com/go-gocel/gocel/internal/tools"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"strings"
 	"testing"
 )

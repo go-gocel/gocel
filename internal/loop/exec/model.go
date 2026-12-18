@@ -5,8 +5,9 @@ import (
 	"errors"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/internal/toolexec"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"io"
 	"sync/atomic"
 )
@@ -23,7 +24,7 @@ func (rt *Executor) injectTools(ctx context.Context, opts []model.GenOption) []m
 	cfg.Apply(opts)
 	if cfg.Tools == nil && rt.tools != nil {
 		if listed := rt.tools.List(ctx); len(listed) > 0 {
-			opts = append([]model.GenOption{model.WithTools(tools.FromCallables(listed))}, opts...)
+			opts = append([]model.GenOption{model.WithTools(toolexec.FromCallables(listed))}, opts...)
 		}
 	}
 	return opts
@@ -51,7 +52,7 @@ func (rt *Executor) CallModel(ctx context.Context, runCtx runctx.RunContext, msg
 		}
 		return &tools.CallResult{Message: resp, Usage: usage}, nil
 	}
-	res, err := tools.DispatchCall(runCtx, rt.hooks.Interceptors(), terminal)(ctx, call)
+	res, err := toolexec.DispatchCall(runCtx, rt.hooks.Interceptors(), terminal)(ctx, call)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -82,7 +83,7 @@ func (rt *Executor) CallModelStream(ctx context.Context, runCtx runctx.RunContex
 		}
 		return &tools.CallResult{Reader: &eofCloseReader{raw: raw}}, nil
 	}
-	res, err := tools.DispatchCall(runCtx, rt.hooks.Interceptors(), terminal)(ctx, call)
+	res, err := toolexec.DispatchCall(runCtx, rt.hooks.Interceptors(), terminal)(ctx, call)
 	if err != nil {
 		return nil, err
 	}

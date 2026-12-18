@@ -1,6 +1,6 @@
 package contract
 
-import "github.com/go-gocel/gocel/internal/tools"
+import "github.com/go-gocel/gocel/tools"
 
 // Capture wraps inner and records the detach closure every registration
 // returns. It is the single mechanism that makes an arbitrary registrar's

@@ -4,8 +4,8 @@ import (
 	"context"
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/internal/tools"
-	"github.com/go-gocel/gocel/internal/workspace"
+	"github.com/go-gocel/gocel/tools"
+	"github.com/go-gocel/gocel/workspace"
 )
 
 // Tests build the same mechanisms a session does, through the public

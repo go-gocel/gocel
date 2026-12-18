@@ -10,7 +10,7 @@ import (
 	"github.com/go-gocel/gocel/model"
 	"strings"
 
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/tools"
 )
 
 // ── Agent as Extension ─────────────────────────────────────────────────────

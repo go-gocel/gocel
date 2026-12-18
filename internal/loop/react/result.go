@@ -3,12 +3,12 @@ package react
 import (
 	"errors"
 	"github.com/go-gocel/gocel/internal/session"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/internal/toolexec"
 	"github.com/go-gocel/gocel/model"
 )
 
 func stopResult(produced []*model.Message, usage *model.TokenUsage, err error) *session.Result {
-	var stop *tools.StopError
+	var stop *toolexec.StopError
 	if !errors.As(err, &stop) {
 		return nil
 	}

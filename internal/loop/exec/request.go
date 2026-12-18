@@ -2,9 +2,9 @@ package exec
 
 import (
 	"context"
-	"github.com/go-gocel/gocel/internal/admission"
+	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/tools"
 )
 
 func requestOf(ctx context.Context, runCtx runctx.RunContext, selected tools.Callable, tool string) RequestOf {

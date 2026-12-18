@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/internal/admission"
-	"github.com/go-gocel/gocel/internal/tools"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"net"
 	"os"
 	"os/exec"
@@ -22,7 +22,7 @@ import (
 
 	"github.com/go-gocel/gocel/internal/extension/abi"
 	"github.com/go-gocel/gocel/internal/extension/host"
-	"github.com/go-gocel/gocel/internal/workspace"
+	"github.com/go-gocel/gocel/workspace"
 )
 
 // fakeMCP speaks just enough MCP/JSON-RPC over an in-memory pipe to drive the

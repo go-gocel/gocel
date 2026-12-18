@@ -10,11 +10,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/internal/admission"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/tools"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -22,8 +22,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-gocel/gocel/internal/tools/callable"
-	"github.com/go-gocel/gocel/internal/workspace"
+	"github.com/go-gocel/gocel/internal/toolexec/callable"
+	"github.com/go-gocel/gocel/workspace"
 
 	"github.com/go-gocel/gocel/channel"
 )

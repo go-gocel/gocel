@@ -3,7 +3,7 @@ package contract
 import (
 	"context"
 
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/tools"
 )
 
 // Position names one orthogonal facet an Extension can occupy. A single

@@ -7,8 +7,9 @@ import (
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/loop/state"
 	"github.com/go-gocel/gocel/internal/session"
-	"github.com/go-gocel/gocel/internal/tools"
+	"github.com/go-gocel/gocel/internal/toolexec"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/tools"
 	"strings"
 	"testing"
 )
@@ -26,7 +27,7 @@ type stopPorts struct {
 
 func (p *stopPorts) CallModel(context.Context, runctx.RunContext, []*model.Message, ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	if p.fromModel {
-		return nil, nil, tools.StopRun("guard: budget")
+		return nil, nil, toolexec.StopRun("guard: budget")
 	}
 	return &model.Message{
 		Role:      model.RoleAssistant,
@@ -40,7 +41,7 @@ func (p *stopPorts) CallModelStream(context.Context, runctx.RunContext, []*model
 
 func (p *stopPorts) ExecTools(context.Context, runctx.RunContext, []*model.Call) ([]*model.Message, error) {
 	if p.fromTools {
-		return nil, tools.StopRun("guard: budget")
+		return nil, toolexec.StopRun("guard: budget")
 	}
 	return nil, nil
 }

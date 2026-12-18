@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
-	tools "github.com/go-gocel/gocel/internal/tools"
+	tools "github.com/go-gocel/gocel/tools"
 	"sync"
 )
 
