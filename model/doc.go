@@ -9,7 +9,7 @@
 // # 在项目中的位置
 //
 // 叶子模块：只依赖标准库。loop/exec 用 ChatModel 发起调用、用 StreamReader 收流；
-// tools 的结果要变成 Message；window 按消息算预算；session 存 Message。
+// extension 的结果要变成 Message；window 按消息算预算；session 存 Message。
 // 子包（transport、各家适配器）依赖本包，本包不依赖它们。
 //
 // # 提供的功能

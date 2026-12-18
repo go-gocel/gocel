@@ -1,5 +1,5 @@
 // Package funcspec 把 Go 类型变成 JSON Schema：结构体的字段即属性，tag 与类型决定
-// 约束。tools/callable 用它生成模型看到的参数 schema。
+// 约束。toolkit/callable 用它生成模型看到的参数 schema。
 //
 // # 它是什么
 //
@@ -7,7 +7,7 @@
 //
 // # 在项目中的位置
 //
-// tools 能力面的叶子子包。只依赖标准库。
+// toolkit 能力面的叶子子包。只依赖标准库。
 //
 // # 开放的 API
 //

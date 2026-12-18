@@ -8,7 +8,7 @@
 //
 // # 在项目中的位置
 //
-// tools 能力面的叶子子包。只依赖标准库。被 tools/native/* 使用。
+// toolkit 能力面的叶子子包。只依赖标准库。被 toolkit/native/* 使用。
 //
 // # 开放的 API
 //

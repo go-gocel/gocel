@@ -7,7 +7,7 @@
 //
 // # 在项目中的位置
 //
-// extension 能力面的子包。依赖 extension/contract 与 tools/callable。
+// extension 能力面的子包。依赖 extension/contract 与 toolkit/callable。
 //
 // # 开放的 API
 //
