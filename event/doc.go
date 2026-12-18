@@ -1,20 +1,21 @@
 // Package event 回答两个问题：运行的事件流上说什么话，人与运行双向交流时
 // 用什么词。
 //
-// 它是消息词汇的唯一拥有者。循环把每一次产出、每一个边界都变成 Frame 发到
-// channel；协议面、UI、模块桥从 channel 收到 Frame 后按本包的词汇解释。
-// 人工介入的两侧词汇也在这里：待决请求（PendingInput）与人的答复（Inbound）
-// ——请求渲染为中断帧发出，答复经通道送回；承载靠帧，传输靠通道，这里只
-// 定义词。channel 只负责传，消息是什么由这里定义。
+// 它是消息词汇的唯一拥有者，不依赖任何行为包。循环把每一次产出、每一个边界都
+// 变成 Frame 发到 channel；协议面、UI、模块桥从 channel 收到 Frame 后按本包的
+// 词汇解释。人工介入的两侧词汇也在这里：待决请求（PendingInput）与人的答复
+// （Inbound）——请求渲染为中断帧发出，答复经通道送回；承载靠帧，传输靠通道，
+// 这里只定义词。channel 只负责传，消息是什么由这里定义。
 //
 // # 在项目中的位置
 //
-// 叶子能力面：依赖 admission（裁决帧携带 DecisionInfo）、channel（Inbound 的
-// 信封）、model（多模态输入）。loop/react、loop/runctx、loop/exec 生产帧与
-// 请求；extension/abi 消费帧；宿主经 WrapInbound 注入应答。
+// 词汇层：只依赖 model（多模态输入）与 channel（Inbound 的信封）。admission 的
+// 裁决以本包的 DecisionInfo 作为载荷发出。loop/react、loop/runctx、loop/exec
+// 生产帧与请求；extension/abi 消费帧；宿主经 WrapInbound 注入应答。
 //
 // # 提供的功能
 //
+//	DecisionInfo   裁决帧的载荷：谁、在哪一步、对哪个工具、裁了什么、为什么
 //	Frame          事件流上的一个 item。Kind 分两类：
 //	                 - FrameOutput：可渲染的产出，Content 为内容，Style 为渲染提示
 //	                 - FrameMark：语义边界，Mark 说明是哪种边界，载荷放在对应字段
