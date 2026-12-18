@@ -1,12 +1,14 @@
-// examples/custom_policy/main.go —— 替换一个部分：自定义策略。
+// examples/custom_policy/main.go —— 替换两个部分：自定义策略与自定义人工介入。
 //
-// 这个例子回答一个问题：「我不想用内置的 ReadOnly，我想自己裁决每一次调用」。
-// 你不需要学框架的任何内部细节——只实现 admission.Policy 一个接口，把它传给
-// agent.WithPolicy 即可。其余部分与 examples/agent_fs 完全相同。
+// 这个例子回答一个问题：「我不想用内置的 ReadOnly 和默认的审批流程，我想自己
+// 裁决每一次调用、自己决定怎么问人」。你不需要学框架的任何内部细节——实现
+// admission.Policy 和 hitl.InputResolver 两个接口，传给 agent.WithPolicy 和
+// agent.WithInputResolver 即可。其余部分与 examples/agent_fs 相同。
 //
 // 运行方式：GOCEL_BASE_URL=... GOCEL_MODEL=... GOCEL_API_KEY=... go run ./examples/custom_policy
 //
-// 策略：放行读；写入、执行一律拒绝；shell 命令需要人工批准（Ask）。
+// 策略：读放行；写拒绝；执行命令 Ask——运行会停在 InputResolver 上，等人在
+// stdin 输入 approve / reject。
 package main
 
 import (
@@ -73,7 +75,7 @@ func main() {
 	a, err := agent.New(
 		agent.WithModel(m),
 		agent.WithWorkspace(ws),
-		agent.WithExtension(agent.FileSystem()),
+		agent.WithExtension(agent.FileSystem(), agent.Shell()),
 		agent.WithPolicy(auditPolicy{}),   // ← 你的策略，不是内置的
 		agent.WithInputResolver(resolver), // ← 你的人工介入，不是默认的
 		agent.WithMaxSteps(8),
