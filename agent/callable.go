@@ -5,8 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
-	react "github.com/go-gocel/gocel/internal/loop/react"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/model"
 	"strings"
 
@@ -22,11 +21,11 @@ const agentToolDocumentation = "Run this agent on a task and return its final an
 
 var errEmptyAgentMessage = errors.New("gocel: agent tool: empty message")
 
-// Extension returns the agent as a extcontract.Extension — a native extension
+// Extension returns the agent as a Extension — a native extension
 // whose one callable is this agent. It is the top-level export: a host
 // installs one Extension and the model gains the agent as a tool.
-func (a *Agent) Extension() extcontract.Extension {
-	return extcontract.NewExtension(a.name, a.Callables(), nil)
+func (a *Agent) Extension() extension.Extension {
+	return extension.NewExtension(a.name, a.Callables(), nil)
 }
 
 // Callables returns the agent's callable position: one callable that runs a
@@ -66,7 +65,7 @@ func (c *agentCallable) Run(ctx context.Context, _ tools.Run, argsJSON string) (
 	if err != nil {
 		return "", err
 	}
-	res, err := c.agent.RunTurn(ctx, c.agent.NewConversation(), react.AgentInput{
+	res, err := c.agent.RunTurn(ctx, c.agent.NewConversation(), Input{
 		Messages: []*model.Message{model.NewUserMessage(message)},
 	})
 	if err != nil {

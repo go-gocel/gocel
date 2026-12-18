@@ -2,13 +2,12 @@ package agent
 
 import (
 	"context"
+	"github.com/go-gocel/gocel/extension"
 	"iter"
 
 	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/conversation"
 	"github.com/go-gocel/gocel/event"
-	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
-	"github.com/go-gocel/gocel/internal/loop/conversation"
-	"github.com/go-gocel/gocel/internal/loop/react"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
 )
@@ -27,7 +26,7 @@ func (a *Agent) NewConversation() conversation.Conversation {
 func (a *Agent) Registry() tools.Registry { return a.registry }
 
 // Registrar returns the agent's hook collection.
-func (a *Agent) Registrar() extcontract.Registrar { return a.hooks }
+func (a *Agent) Registrar() extension.Registrar { return a.hooks }
 
 // Channel returns the session's channel: the event stream and the input
 // stream. Frames travel inside its envelopes; Events unwraps them.
@@ -52,6 +51,6 @@ func (a *Agent) Events(ctx context.Context) iter.Seq[*event.Frame] {
 func (a *Agent) Seq() uint64 { return a.channel.Seq() }
 
 // TurnInput builds one turn's input from a user message.
-func (a *Agent) TurnInput(text string) react.AgentInput {
-	return react.AgentInput{Messages: []*model.Message{model.NewUserMessage(text)}}
+func (a *Agent) TurnInput(text string) Input {
+	return Input{Messages: []*model.Message{model.NewUserMessage(text)}}
 }

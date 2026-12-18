@@ -3,12 +3,14 @@ package agent
 import (
 	"context"
 	"errors"
-	"github.com/go-gocel/gocel/internal/loop/conversation"
+	"github.com/go-gocel/gocel/conversation"
+	"github.com/go-gocel/gocel/hitl"
 	"github.com/go-gocel/gocel/internal/loop/exec"
 	"github.com/go-gocel/gocel/internal/loop/ports"
 	react "github.com/go-gocel/gocel/internal/loop/react"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/session"
+	"github.com/go-gocel/gocel/result"
 )
 
 // ── Turn execution ────────────────────────────────────────────────────────
@@ -22,7 +24,7 @@ import (
 // RunTurn 在 conv 上执行一轮。逐轮输入设了值的地方优先于 agent 配置；输入未设的
 // 由配置填补。一份配置快照服务整轮，即使 Apply 并发执行，每个逐轮对象也由同一份
 // 配置构建。
-func (a *Agent) RunTurn(ctx context.Context, conv conversation.Conversation, input react.AgentInput) (*session.Result, error) {
+func (a *Agent) RunTurn(ctx context.Context, conv conversation.Conversation, input Input) (*result.Result, error) {
 	if conv == nil {
 		return nil, errors.New("gocel: Agent.RunTurn: nil conversation")
 	}
@@ -42,7 +44,7 @@ func (a *Agent) RunTurn(ctx context.Context, conv conversation.Conversation, inp
 // from the one configuration snapshot cfg.
 //
 // run 用 agent 的逐轮对象在 conv 上驱动一轮，全部对象由同一份配置快照 cfg 构建。
-func (a *Agent) run(ctx context.Context, cfg agentConfig, conv conversation.Conversation, input react.AgentInput) *session.Result {
+func (a *Agent) run(ctx context.Context, cfg agentConfig, conv conversation.Conversation, input Input) *result.Result {
 	conv.SetSystemPrompt(input.SystemPrompt)
 
 	kernelInput := &react.KernelInput{
@@ -83,6 +85,19 @@ func (a *Agent) newRunContext(cfg agentConfig) runctx.RunContext {
 	},
 		runctx.WithSampler(exec.NewSampler(cfg.model, a.hooks)),
 		runctx.WithPolicy(cfg.policy),
-		runctx.WithInputResolver(cfg.inputResolver),
+		runctx.WithInputResolver(a.inputResolver(cfg.inputResolver)),
 	)
+}
+
+// inputResolver returns the configured HITL strategy, or the in-process one
+// when none was configured. The kernel installs no default; the assembly
+// does.
+//
+// inputResolver 返回配置的 HITL 策略；未配置时返回进程内策略。内核不安装默认值，
+// 组装方安装。
+func (a *Agent) inputResolver(configured hitl.InputResolver) hitl.InputResolver {
+	if configured != nil {
+		return configured
+	}
+	return hitl.InProcessInputResolver()
 }

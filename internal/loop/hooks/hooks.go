@@ -5,11 +5,11 @@ import (
 	"iter"
 	"sync"
 
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/extension"
 	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
 	"github.com/go-gocel/gocel/internal/session"
 	"github.com/go-gocel/gocel/tools"
-
-	"github.com/go-gocel/gocel/channel"
 )
 
 // ── Interceptor set storage ─────────────────────────────────────────────
@@ -61,11 +61,11 @@ func (s *hookSet[T]) snapshot() []T {
 }
 
 // Hooks is the concrete interceptor collection used by the Executor. It
-// implements extcontract.Registrar, so the mechanism lives entirely inside this
-// package and the rest of the tree sees it only as extcontract.Registrar.
+// implements extension.Registrar, so the mechanism lives entirely inside this
+// package and the rest of the tree sees it only as extension.Registrar.
 //
-// Hooks 是 Executor 使用的具体拦截器集合。它实现 extcontract.Registrar，使机制完全留在
-// 本包，树中其余部分只以 extcontract.Registrar 看见它。它也实现 extcontract.FrameSource：
+// Hooks 是 Executor 使用的具体拦截器集合。它实现 extension.Registrar，使机制完全留在
+// 本包，树中其余部分只以 extension.Registrar 看见它。它也实现 extcontract.FrameSource：
 // 构造时传入的会话通道，就是模块 on_event 观测生命周期帧所用的通道。
 type Hooks struct {
 	interceptors hookSet[tools.Interceptor]
@@ -73,7 +73,7 @@ type Hooks struct {
 }
 
 var (
-	_ extcontract.Registrar   = (*Hooks)(nil)
+	_ extension.Registrar     = (*Hooks)(nil)
 	_ extcontract.FrameSource = (*Hooks)(nil)
 )
 
@@ -123,7 +123,7 @@ func (h *Hooks) Channel() channel.Channel {
 // 模型/工具派发读取的有序快照。它声明在消费侧（executor）以非导出需求的形式
 // 表达；*Hooks 是树内实现。
 type HookRegistry interface {
-	extcontract.Registrar
+	extension.Registrar
 	Interceptors() []tools.Interceptor
 }
 
@@ -146,7 +146,7 @@ func correlation(ctx context.Context, runCtx tools.Run) (invocationID, agentName
 	return invocationID, agentName, stepIndex
 }
 
-// ── Registration (extcontract.Registrar) ───────────────────────────────────────
+// ── Registration (extension.Registrar) ───────────────────────────────────────
 
 func (h *Hooks) OnInterceptor(fn tools.Interceptor) func() {
 	return h.interceptors.add(fn)

@@ -6,9 +6,9 @@ import (
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/loop/state"
-	"github.com/go-gocel/gocel/internal/session"
 	"github.com/go-gocel/gocel/internal/toolexec"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/result"
 	"github.com/go-gocel/gocel/tools"
 	"strings"
 	"testing"
@@ -83,7 +83,7 @@ func TestReact_StopsOrderly(t *testing.T) {
 				Input:        []*model.Message{model.NewUserMessage("go")},
 			})
 
-			if res.Reason != session.TerminateAborted {
+			if res.Reason != result.TerminateAborted {
 				t.Fatalf("Reason = %v, want TerminateAborted (err=%v)", res.Reason, res.Err)
 			}
 			if res.Err == nil || !strings.Contains(res.Err.Error(), "guard: budget") {

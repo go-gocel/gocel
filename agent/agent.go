@@ -7,12 +7,12 @@ import (
 
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/channel"
-	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
+	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/hitl"
 	"github.com/go-gocel/gocel/internal/extension/set"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	react "github.com/go-gocel/gocel/internal/loop/react"
 	"github.com/go-gocel/gocel/internal/loop/registry"
-	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/loop/state"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
@@ -70,12 +70,12 @@ type agentConfig struct {
 	model     model.ChatModel
 	workspace workspace.Workspace
 
-	extensions    []extcontract.Extension
+	extensions    []extension.Extension
 	policy        admission.Policy
 	systemPrompt  string
 	maxSteps      int
 	environment   func() map[string]any
-	inputResolver runctx.InputResolver
+	inputResolver hitl.InputResolver
 }
 
 func New(opts ...Option) (*Agent, error) {

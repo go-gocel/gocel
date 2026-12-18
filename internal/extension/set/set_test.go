@@ -2,7 +2,7 @@ package set_test
 
 import (
 	"context"
-	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/registry"
 	tools "github.com/go-gocel/gocel/tools"
@@ -31,12 +31,12 @@ type setExtension struct {
 	detached   bool
 	released   int
 	releaseErr error
-	onRegister func(extcontract.Registrar) func()
+	onRegister func(extension.Registrar) func()
 }
 
 func (e *setExtension) Name() string                { return e.name }
 func (e *setExtension) Callables() []tools.Callable { return e.tools }
-func (e *setExtension) Attach(h extcontract.Home) func() {
+func (e *setExtension) Attach(h extension.Home) func() {
 	if e.onRegister != nil {
 		return e.onRegister(h.Registrar)
 	}
@@ -72,7 +72,7 @@ func newTestSet(t *testing.T) (*set.Set, tools.Registry) {
 func TestSetInstallRejectsForeignCallableName(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newTestSet(t)
-	mk := func(extName, callableName string) extcontract.Extension {
+	mk := func(extName, callableName string) extension.Extension {
 		return &setExtension{name: extName, tools: []tools.Callable{setCallable{name: callableName}}}
 	}
 
@@ -109,7 +109,7 @@ func TestSetInstallRejectsForeignCallableName(t *testing.T) {
 func TestSetReplaceExtensionCallablesRejectsForeignCallableName(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newTestSet(t)
-	mk := func(extName string, callables ...string) extcontract.Extension {
+	mk := func(extName string, callables ...string) extension.Extension {
 		tools := make([]tools.Callable, 0, len(callables))
 		for _, c := range callables {
 			tools = append(tools, setCallable{name: c})

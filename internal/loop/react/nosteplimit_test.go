@@ -6,9 +6,9 @@ import (
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/loop/state"
-	"github.com/go-gocel/gocel/internal/session"
 	"github.com/go-gocel/gocel/internal/toolexec"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/result"
 	"github.com/go-gocel/gocel/tools"
 	"testing"
 )
@@ -100,7 +100,7 @@ func TestReact_UnsetBudgetHasNoStepCeiling(t *testing.T) {
 	if ports.steps != want {
 		t.Fatalf("model was called %d times, want %d: an unset budget must not cap the run (got %v)", ports.steps, want, res.Reason)
 	}
-	if res.Reason != session.TerminateAborted {
+	if res.Reason != result.TerminateAborted {
 		t.Fatalf("Reason = %v, want TerminateAborted from the test's own stop", res.Reason)
 	}
 }
@@ -127,7 +127,7 @@ func TestReact_ExplicitBudgetStillBounds(t *testing.T) {
 	if ports.steps != budget {
 		t.Fatalf("model was called %d times, want exactly the %d-step budget", ports.steps, budget)
 	}
-	if res.Reason != session.TerminateMaxSteps {
+	if res.Reason != result.TerminateMaxSteps {
 		t.Fatalf("Reason = %v, want TerminateMaxSteps", res.Reason)
 	}
 }

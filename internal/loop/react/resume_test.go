@@ -5,8 +5,8 @@ import (
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/loop/state"
-	"github.com/go-gocel/gocel/internal/session"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/result"
 	"github.com/go-gocel/gocel/tools"
 	"testing"
 )
@@ -77,7 +77,7 @@ func TestReact_ResumesPendingToolCalls(t *testing.T) {
 	if res.Err != nil {
 		t.Fatalf("Run err = %v", res.Err)
 	}
-	if res.Reason != session.TerminateFinished {
+	if res.Reason != result.TerminateFinished {
 		t.Fatalf("Reason = %v, want TerminateFinished", res.Reason)
 	}
 	if len(ports.gotCalls) != 1 || ports.gotCalls[0] != "write" {

@@ -7,7 +7,8 @@
 //
 // # 在项目中的位置
 //
-// loop 的叶子子包。只依赖 model。被 loop/react 驱动；被 agent、window 使用。
+// 词汇层之上：只依赖 model。被 loop/react 驱动；被 agent、window 实现。两边都向下
+// 依赖这里，互不相识。
 //
 // # 开放的 API
 //

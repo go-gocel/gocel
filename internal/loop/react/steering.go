@@ -3,8 +3,8 @@ package react
 import (
 	"context"
 	"fmt"
+	"github.com/go-gocel/gocel/conversation"
 	"github.com/go-gocel/gocel/event"
-	"github.com/go-gocel/gocel/internal/loop/conversation"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/model"
 )

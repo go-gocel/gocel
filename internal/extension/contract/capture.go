@@ -1,6 +1,9 @@
 package contract
 
-import "github.com/go-gocel/gocel/tools"
+import (
+	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/tools"
+)
 
 // Capture wraps inner and records the detach closure every registration
 // returns. It is the single mechanism that makes an arbitrary registrar's
@@ -14,7 +17,7 @@ import "github.com/go-gocel/gocel/tools"
 // 摘除的唯一机制：扩展用它把一组钩子注册收敛为一个摘除闭包。
 //
 // 返回的摘除函数按 LIFO 运行全部闭包，且幂等（首次调用即清空列表）。
-func Capture(inner Registrar) (Registrar, func()) {
+func Capture(inner extension.Registrar) (extension.Registrar, func()) {
 	c := &capture{inner: inner}
 	return c, c.detach
 }
@@ -22,7 +25,7 @@ func Capture(inner Registrar) (Registrar, func()) {
 // capture is a recording Registrar.
 // capture 是记录型 Registrar。
 type capture struct {
-	inner    Registrar
+	inner    extension.Registrar
 	detaches []func()
 }
 

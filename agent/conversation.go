@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/go-gocel/gocel/internal/loop/conversation"
+	"github.com/go-gocel/gocel/conversation"
 	"github.com/go-gocel/gocel/internal/window"
 	"github.com/go-gocel/gocel/model"
 )

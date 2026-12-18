@@ -8,8 +8,8 @@ import (
 	"github.com/go-gocel/gocel/internal/loop/exec"
 	"github.com/go-gocel/gocel/internal/loop/registry"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
-	"github.com/go-gocel/gocel/internal/session"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/result"
 	"io"
 	"strings"
 	"sync"
@@ -269,7 +269,7 @@ func TestReact_CancellationDuringModelCallIsCanceledNotError(t *testing.T) {
 		Input:        []*model.Message{model.NewUserMessage("go")},
 	})
 
-	if res.Reason != session.TerminateCanceled {
+	if res.Reason != result.TerminateCanceled {
 		t.Fatalf("Reason = %v (err %v), want TerminateCanceled", res.Reason, res.Err)
 	}
 	if !errors.Is(res.Err, context.Canceled) {
@@ -296,7 +296,7 @@ func TestReact_DeadlineDuringModelCallIsCanceled(t *testing.T) {
 		Input:        []*model.Message{model.NewUserMessage("go")},
 	})
 
-	if res.Reason != session.TerminateCanceled {
+	if res.Reason != result.TerminateCanceled {
 		t.Fatalf("Reason = %v (err %v), want TerminateCanceled", res.Reason, res.Err)
 	}
 	if !errors.Is(res.Err, context.DeadlineExceeded) {
@@ -367,7 +367,7 @@ func TestReact_CancelDuringStreamEndsTheRun(t *testing.T) {
 		cancel()
 	}()
 
-	done := make(chan *session.Result, 1)
+	done := make(chan *result.Result, 1)
 	go func() {
 		done <- eng.Run(ctx, nil, rt, &KernelInput{
 			AgentName:    "t",
@@ -379,7 +379,7 @@ func TestReact_CancelDuringStreamEndsTheRun(t *testing.T) {
 
 	select {
 	case res := <-done:
-		if res.Reason != session.TerminateCanceled {
+		if res.Reason != result.TerminateCanceled {
 			t.Fatalf("Reason = %v (err %v), want TerminateCanceled", res.Reason, res.Err)
 		}
 		if !errors.Is(res.Err, context.Canceled) {
@@ -675,7 +675,7 @@ func TestReact_SteeringEnvelopeMustCarryInbound(t *testing.T) {
 		Conversation: newMemConversation(),
 		Input:        []*model.Message{model.NewUserMessage("go")},
 	})
-	if res.Reason != session.TerminateError || res.Err == nil {
+	if res.Reason != result.TerminateError || res.Err == nil {
 		t.Fatalf("want TerminateError with an error, got reason=%v err=%v", res.Reason, res.Err)
 	}
 	if !strings.Contains(res.Err.Error(), "string") || !strings.Contains(res.Err.Error(), "event.WrapInbound") {

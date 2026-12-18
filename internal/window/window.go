@@ -5,7 +5,7 @@ import (
 	"github.com/go-gocel/gocel/model"
 	"sync"
 
-	"github.com/go-gocel/gocel/internal/loop/conversation"
+	"github.com/go-gocel/gocel/conversation"
 )
 
 // Window is the context-window policy. It is the single owner of the live

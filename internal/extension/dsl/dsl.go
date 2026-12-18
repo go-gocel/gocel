@@ -2,7 +2,7 @@ package dsl
 
 import (
 	"context"
-	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
+	"github.com/go-gocel/gocel/extension"
 	tools "github.com/go-gocel/gocel/tools"
 
 	extcallable "github.com/go-gocel/gocel/internal/toolexec/callable"
@@ -15,7 +15,7 @@ type ExtOption func(*extConfig)
 
 type extConfig struct {
 	callables []tools.Callable
-	hooks     []func(extcontract.Registrar) func()
+	hooks     []func(extension.Registrar) func()
 }
 
 // Ext creates an Extension — the single constructor for every agent
@@ -27,12 +27,12 @@ type extConfig struct {
 //	    gocel.Use(read.Tool),
 //	    gocel.Hook(myHook),
 //	)
-func Ext(name string, opts ...ExtOption) extcontract.Extension {
+func Ext(name string, opts ...ExtOption) extension.Extension {
 	cfg := &extConfig{}
 	for _, o := range opts {
 		o(cfg)
 	}
-	return extcontract.NewExtension(name, cfg.callables, func(h extcontract.Home) func() {
+	return extension.NewExtension(name, cfg.callables, func(h extension.Home) func() {
 		var detach []func()
 		for _, hook := range cfg.hooks {
 			if d := hook(h.Registrar); d != nil {
@@ -78,7 +78,7 @@ func Use(c tools.Callable) ExtOption {
 // Hook 注册一个拦截器，在每次模型调用前运行 fn。返回非 nil 错误将中止调用。
 func Hook(fn HookFunc) ExtOption {
 	return func(cfg *extConfig) {
-		cfg.hooks = append(cfg.hooks, func(rt extcontract.Registrar) func() {
+		cfg.hooks = append(cfg.hooks, func(rt extension.Registrar) func() {
 			return rt.OnInterceptor(func(ctx context.Context, runCtx tools.Run, call *tools.Call, next tools.Next) (*tools.CallResult, error) {
 				if call.Kind != tools.CallKindModel {
 					return next(ctx, call)

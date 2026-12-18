@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/hitl"
 	"github.com/go-gocel/gocel/internal/loop/state"
 	"testing"
 
@@ -29,7 +30,8 @@ type observed struct {
 func TestRequestInputRecordsPendingAndFlipsPhase(t *testing.T) {
 	st := state.NewStateManager()
 	ch := channel.New()
-	env := NewRunContext(Params{SessionID: "s", Invocation: "inv", RunPath: "agent", State: st, Channel: ch})
+	env := NewRunContext(Params{SessionID: "s", Invocation: "inv", RunPath: "agent", State: st, Channel: ch},
+		WithInputResolver(hitl.InProcessInputResolver()))
 
 	if got := env.Phase(); got != PhaseRunning {
 		t.Fatalf("initial phase = %q, want running", got)
@@ -93,7 +95,8 @@ func TestRequestInputRecordsPendingAndFlipsPhase(t *testing.T) {
 func TestRequestInputExposesPendingOnContext(t *testing.T) {
 	st := state.NewStateManager()
 	ch := channel.New()
-	env := NewRunContext(Params{SessionID: "s", Invocation: "inv", RunPath: "agent", State: st, Channel: ch})
+	env := NewRunContext(Params{SessionID: "s", Invocation: "inv", RunPath: "agent", State: st, Channel: ch},
+		WithInputResolver(hitl.InProcessInputResolver()))
 
 	if _, ok := env.Pending(); ok {
 		t.Fatal("no pending request before RequestInput")
@@ -135,8 +138,8 @@ func TestRequestInputExposesPendingOnContext(t *testing.T) {
 func TestRequestInputWithoutChannelFailsClosed(t *testing.T) {
 	env := NewRunContext(Params{SessionID: "s", Invocation: "inv", RunPath: "agent"})
 	_, err := env.RequestInput(context.Background(), event.PendingInput{Kind: "approval"})
-	if !errors.Is(err, ErrInputUnavailable) {
-		t.Fatalf("err = %v, want ErrInputUnavailable", err)
+	if !errors.Is(err, hitl.ErrInputUnavailable) {
+		t.Fatalf("err = %v, want hitl.ErrInputUnavailable", err)
 	}
 }
 
@@ -148,7 +151,7 @@ type recordingResolver struct {
 	err error
 }
 
-func (r *recordingResolver) ResolveInput(_ context.Context, _ Run, req event.PendingInput) (event.Inbound, error) {
+func (r *recordingResolver) ResolveInput(_ context.Context, _ hitl.Run, req event.PendingInput) (event.Inbound, error) {
 	r.got = req
 	return r.in, r.err
 }
@@ -175,5 +178,23 @@ func TestRequestInputDelegatesToResolver(t *testing.T) {
 	}
 	if res.got.RequestID == "" {
 		t.Fatal("RequestInput must mint a request id before delegating")
+	}
+}
+
+// TestRequestInputFailsClosedWithoutResolver: the kernel installs no HITL
+// strategy. A run without one cannot answer a request and must refuse rather
+// than silently proceed.
+//
+// 无解析器时 RequestInput fail-closed：内核不安装默认策略，无策略的运行不能应答
+// 请求，必须拒绝而非静默放行。
+func TestRequestInputFailsClosedWithoutResolver(t *testing.T) {
+	env := NewRunContext(Params{SessionID: "s", Invocation: "inv", RunPath: "agent", Channel: channel.New()})
+
+	_, err := env.RequestInput(context.Background(), event.PendingInput{Kind: "approval", Prompt: "approve?"})
+	if !errors.Is(err, hitl.ErrInputUnavailable) {
+		t.Fatalf("RequestInput error = %v, want ErrInputUnavailable", err)
+	}
+	if env.Phase() != PhaseRunning {
+		t.Fatalf("phase after refused request = %v, want running", env.Phase())
 	}
 }

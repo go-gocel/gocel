@@ -18,7 +18,7 @@
 //	Option / With*                        配置：WithName、WithModel、WithExtension（扩展）、
 //	                                      WithWorkspace、WithPolicy、WithSystemPrompt、
 //	                                      WithMaxSteps、WithEnvironment、WithInputResolver
-//	Agent.RunTurn(ctx, conv, input)       跑一轮，返回 session.Result
+//	Agent.RunTurn(ctx, conv, input)       跑一轮，返回 result.Result
 //	Agent.NewConversation / Registry / Registrar / Channel   交给使用方的把手
 //	Agent.Events / Seq / TurnInput        帧流、水位、一轮输入
 //	Agent.Extension / Callables           把 agent 自身暴露为一个工具（供别的 agent 调用）

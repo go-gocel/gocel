@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/hitl"
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/loop/state"
-	"github.com/go-gocel/gocel/internal/session"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/result"
 	"github.com/go-gocel/gocel/tools"
 	"testing"
 
@@ -19,7 +20,7 @@ import (
 // records nothing itself and simply reports that the run must suspend.
 type suspendResolver struct{ calls int }
 
-func (r *suspendResolver) ResolveInput(context.Context, runctx.Run, event.PendingInput) (event.Inbound, error) {
+func (r *suspendResolver) ResolveInput(context.Context, hitl.Run, event.PendingInput) (event.Inbound, error) {
 	r.calls++
 	return event.Inbound{}, runctx.ErrInputSuspended
 }
@@ -80,7 +81,7 @@ func TestReact_SuspendsAwaitingInput(t *testing.T) {
 	if res.Err != nil {
 		t.Fatalf("suspension must not be an error, got %v", res.Err)
 	}
-	if res.Reason != session.TerminateAwaitingInput {
+	if res.Reason != result.TerminateAwaitingInput {
 		t.Fatalf("Reason = %v, want TerminateAwaitingInput", res.Reason)
 	}
 	if got := runCtx.Phase(); got != runctx.PhaseAwaitingInput {

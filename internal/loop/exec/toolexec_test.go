@@ -12,6 +12,7 @@ import (
 	"errors"
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/hitl"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
@@ -648,7 +649,7 @@ func TestExecTools_AskPausesForHuman(t *testing.T) {
 	ask := admission.Rules{List: []admission.Rule{{Effect: admission.EffectWrite, Decision: admission.Ask, Reason: "confirm"}}}
 
 	run := func(reply string) {
-		res := runctx.InputResolverFunc(func(ctx context.Context, runCtx runctx.Run, req event.PendingInput) (event.Inbound, error) {
+		res := hitl.InputResolverFunc(func(ctx context.Context, runCtx hitl.Run, req event.PendingInput) (event.Inbound, error) {
 			if req.Kind != ApprovalKind {
 				t.Fatalf("pending kind = %q, want approval", req.Kind)
 			}
@@ -681,7 +682,7 @@ func TestExecTools_AskSuspendsRun(t *testing.T) {
 	tool := callable.MustNew("w", func(ctx context.Context, e tools.Run) (string, error) { return "ok", nil },
 		callable.WithName("w"), callable.WithEffects(admission.EffectWrite))
 	ask := admission.Rules{List: []admission.Rule{{Effect: admission.EffectWrite, Decision: admission.Ask}}}
-	res := runctx.InputResolverFunc(func(context.Context, runctx.Run, event.PendingInput) (event.Inbound, error) {
+	res := hitl.InputResolverFunc(func(context.Context, hitl.Run, event.PendingInput) (event.Inbound, error) {
 		return event.Inbound{}, runctx.ErrInputSuspended
 	})
 	_, err := NewExecutor(nil, newExecRegistry(tool)).ExecTools(context.Background(),
@@ -731,7 +732,7 @@ func TestExecTools_RunsTheToolWithTheModifiedArguments(t *testing.T) {
 			return "ok", nil
 		}}
 	ask := admission.Rules{List: []admission.Rule{{Effect: admission.EffectWrite, Decision: admission.Ask}}}
-	res := runctx.InputResolverFunc(func(_ context.Context, _ runctx.Run, req event.PendingInput) (event.Inbound, error) {
+	res := hitl.InputResolverFunc(func(_ context.Context, _ hitl.Run, req event.PendingInput) (event.Inbound, error) {
 		if req.Kind != ApprovalKind {
 			t.Fatalf("pending kind = %q, want approval", req.Kind)
 		}

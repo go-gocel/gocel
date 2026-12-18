@@ -2,8 +2,8 @@ package agent
 
 import (
 	"github.com/go-gocel/gocel/admission"
-	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
-	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/hitl"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/workspace"
 )
@@ -40,7 +40,7 @@ func WithModel(m model.ChatModel) Option {
 // Agent.Apply(WithExtension(...)) 可再装——允许但不建议：安装改变工具集，使
 // 提供方前缀缓存自下一轮起失效。会话中琢磨出的能力更适合沉淀为文件（技能、
 // 脚本），由 agent 用既有工具读取执行，下次 New 时安装。
-func WithExtension(exts ...extcontract.Extension) Option {
+func WithExtension(exts ...extension.Extension) Option {
 	return func(c *agentConfig) { c.extensions = append(c.extensions, exts...) }
 }
 
@@ -79,6 +79,6 @@ func WithEnvironment(f func() map[string]any) Option {
 }
 
 // WithInputResolver supplies the human-in-the-loop strategy.
-func WithInputResolver(r runctx.InputResolver) Option {
+func WithInputResolver(r hitl.InputResolver) Option {
 	return func(c *agentConfig) { c.inputResolver = r }
 }

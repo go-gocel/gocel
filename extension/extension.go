@@ -1,4 +1,15 @@
-package contract
+// Package extension names the one capability concept: a named, releasable
+// bundle of callables and interceptors. Tools and hooks are not two things —
+// they are the two positions one Extension may occupy.
+//
+// 扩展是框架唯一的能力概念：命名的、可释放的可调用与拦截器的捆。工具与钩子不是
+// 两个东西——它们是同一个扩展可占据的两个位置。
+//
+// # 在项目中的位置
+//
+// 词汇层之上：只依赖 tools。agent 用它装配（WithExtension），内核的扩展集实现
+// 安装与释放。两边都向下依赖这里，互不相识。
+package extension
 
 import (
 	"context"
@@ -126,39 +137,23 @@ type Extension interface {
 
 // Home is the extension's runtime home, handed over once at install time.
 // It carries the two facets an extension may legitimately need from the set
-// it lives in — the registrar for its hooks, and the membership facet for
-// self-management (self-evolution) and catalog refresh (hot-swap). Nothing
+// it lives in — the registrar for its interceptors, and the sink through
+// which a host-compiled extension hot-swaps its callable catalog. Nothing
 // about the home is asked for at assembly time; WithExtension stays the
 // single assembly path.
 //
 // Home 是扩展的运行时的家，在安装时一次性移交。它携带扩展对其栖身集合可
-// 合理需要的两个面——挂钩子的注册器面，与用于自我管理（自进化）和目录刷新
-// （热替换）的成员面。家的任何部分都不在装配时索要；WithExtension 保持唯一
-// 装配路径。
+// 合理需要的两个面——注册拦截器的注册器面，与宿主编译的扩展借以热替换自身可
+// 调用目录的汇。家的任何部分都不在装配时索要；WithExtension 保持唯一装配路径。
 type Home struct {
 	// Registrar is the hooks facet: where interceptors are registered.
 	// Registrar 是钩子面：拦截器注册之处。
 	Registrar Registrar
 
-	// Set is the membership facet: the installed set the extension lives in.
-	// Set 是成员面：扩展所栖身的已装集合。
-	Set InstalledSet
-}
-
-// InstalledSet is the membership facet of an extension's home: what a
-// self-managing extension may do with the set it lives in — install and
-// uninstall siblings (self-evolution), list membership, and hot-swap its own
-// callable catalog (Reload). It embeds CallableSink so the reload mechanism
-// keeps its narrow port.
-//
-// InstalledSet 是扩展之家的成员面：自我管理型扩展对其栖身集合可做的事——
-// 装卸同级（自进化）、列举成员、热替换自身可调用目录（Reload）。内嵌
-// CallableSink 使 Reload 机制保持其窄端口。
-type InstalledSet interface {
-	CallableSink
-	Install(ctx context.Context, ext Extension) error
-	Uninstall(ctx context.Context, name string) error
-	List() []ExtensionInfo
+	// Sink is the membership facet: a host-compiled extension replaces its
+	// own callables through it when its source changes.
+	// Sink 是成员面：宿主编译的扩展在源变化时经它替换自身可调用。
+	Sink CallableSink
 }
 
 // Describe returns the authoritative ExtensionInfo for ext: the extension's
@@ -270,3 +265,38 @@ var (
 	_ Extension       = (*staticExtension)(nil)
 	_ ExtensionInfoer = (*staticExtension)(nil)
 )
+
+// CallableSink is the consumer-side port a compiled extension uses to hot-
+// refresh its callable catalog (e.g. MCP tools/list_changed). It is defined
+// here, in L1, next to the Extension/Registrar contracts, because the
+// mechanism layer must depend on the contract, not the other way around;
+// the installing party is the implementation.
+//
+// CallableSink 是编译后扩展用于热刷新可调用目录（如 MCP tools/list_changed）的
+// 消费者侧端口。它定义在此处（L1），与 Extension/Registrar 契约同层，因为机制层
+// 必须依赖契约而非反向；实现是安装方。
+type CallableSink interface {
+	// ReplaceExtensionCallables atomically replaces the callable membership of
+	// the named extension, dropping callables it no longer exposes.
+	//
+	// ReplaceExtensionCallables 原子替换具名扩展的可调用成员，丢弃它不再暴露的
+	// 可调用。
+	ReplaceExtensionCallables(ctx context.Context, name string, callables []tools.Callable) error
+}
+
+// ── Interceptor registration ──────────────────────────────────────────────
+
+// Registrar is how an extension registers the single callback mechanism —
+// the Interceptor. Lifecycle observation travels on the event stream instead;
+// there are no per-phase hook types. The returned function detaches the
+// registration.
+//
+// Registrar 是扩展注册唯一回调机制（Interceptor）的途径。生命周期观测改走事件流；
+// 不存在逐阶段的钩子类型。返回的函数摘除该注册。
+type Registrar interface {
+	// OnInterceptor registers an interceptor. The first registered
+	// interceptor is outermost.
+	//
+	// OnInterceptor 注册一个拦截器。先注册者居最外层。
+	OnInterceptor(fn tools.Interceptor) func()
+}

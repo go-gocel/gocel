@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/extension"
 	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
 	"github.com/go-gocel/gocel/internal/toolexec"
 	"github.com/go-gocel/gocel/model"
@@ -108,7 +109,7 @@ type ExtHooks interface {
 // 闭包。它是 lifecycle 折入扩展 RegisterHooks 的模块位置适配器（ext 保持无框架
 // 依赖）。
 type HooksAdapter interface {
-	RegisterHooks(rt extcontract.Registrar) func()
+	RegisterHooks(rt extension.Registrar) func()
 }
 
 // AdaptHooks folds an ExtHooks into a HooksAdapter, registering ONE
@@ -131,7 +132,7 @@ type extHooksAdapter struct {
 	m ExtHooks
 }
 
-func (b *extHooksAdapter) RegisterHooks(rt extcontract.Registrar) func() {
+func (b *extHooksAdapter) RegisterHooks(rt extension.Registrar) func() {
 	if b.m == nil {
 		return nil
 	}
@@ -155,7 +156,7 @@ func (b *extHooksAdapter) RegisterHooks(rt extcontract.Registrar) func() {
 // 模块在事件流上观测 agent/step 生命周期，而非经回调。非 extcontract.FrameSource 的
 // 注册器（隔离运行时、测试）得到空操作；模块仍有拦截器。订阅水位之前的回放被
 // 跳过，故模块从安装起观测。
-func (b *extHooksAdapter) observeFrames(rt extcontract.Registrar) func() {
+func (b *extHooksAdapter) observeFrames(rt extension.Registrar) func() {
 	src, ok := rt.(extcontract.FrameSource)
 	if !ok {
 		return func() {}

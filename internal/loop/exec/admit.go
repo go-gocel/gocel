@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/event"
+	"github.com/go-gocel/gocel/hitl"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 )
 
@@ -64,7 +65,7 @@ func Admit(ctx context.Context, runCtx runctx.RunContext, policy admission.Polic
 		case admission.Ask:
 			verdict, reply, hasArgs, err := askHuman(ctx, runCtx, r)
 			if err != nil {
-				if errors.Is(err, runctx.ErrInputUnavailable) {
+				if errors.Is(err, hitl.ErrInputUnavailable) {
 					// Nobody to ask is a refusal, same shape as "reject":
 					// the call is not authorized, not broken.
 					return "", false, &NotAuthorizedError{Tool: r.Tool, Reason: "ask: " + err.Error()}
@@ -134,7 +135,7 @@ const ApprovalKind = "approval"
 // "modified"（附修改后的参数并置 hasArgs——显式改为空串亦算）或其他任何值（视为拒绝）。
 func askHuman(ctx context.Context, runCtx runctx.RunContext, r admission.Request) (verdict string, args string, hasArgs bool, err error) {
 	if runCtx == nil {
-		return "", "", false, runctx.ErrInputUnavailable
+		return "", "", false, hitl.ErrInputUnavailable
 	}
 	pending := event.PendingInput{
 		Kind:   ApprovalKind,

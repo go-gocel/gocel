@@ -16,12 +16,11 @@
 // # 开放的 API
 //
 //	Kernel / KernelInput   一次运行的入口：会话、本轮输入、步数预算、流式开关
-//	AgentInput             一轮的用户输入（消息、系统提示、预算、流式）
 //	NewReact                构造循环；无预算为默认
 //
 // # 怎么用
 //
 // 装配者构造 NewReact()，每次运行传入 RunContext、Ports 与 KernelInput，得到
-// session.Result。循环拥有本次运行的会话：每条产出都追加进会话，再从会话读取
+// result.Result。循环拥有本次运行的会话：每条产出都追加进会话，再从会话读取
 // 有界上下文；它从不从自己的输出反推状态。
 package react

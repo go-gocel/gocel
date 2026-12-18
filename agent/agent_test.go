@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/event"
-	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
-	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/hitl"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/tools"
 	"github.com/go-gocel/gocel/workspace"
@@ -93,7 +93,7 @@ func TestAgentCallable_DoesNotClearSystemPrompt(t *testing.T) {
 	}
 }
 
-// releaseRecordingExtension is a minimal extcontract.Extension that records how
+// releaseRecordingExtension is a minimal extension.Extension that records how
 // many times its Release method is invoked. It is used to assert the Agent's
 // Close teardown releases installed extensions exactly once.
 type releaseRecordingExtension struct {
@@ -106,7 +106,7 @@ type releaseRecordingExtension struct {
 
 func (e *releaseRecordingExtension) Name() string                { return e.name }
 func (e *releaseRecordingExtension) Callables() []tools.Callable { return e.tools }
-func (e *releaseRecordingExtension) Attach(extcontract.Home) (detach func()) {
+func (e *releaseRecordingExtension) Attach(extension.Home) (detach func()) {
 	return nil
 }
 func (e *releaseRecordingExtension) Release() error {
@@ -155,8 +155,8 @@ func TestAgentCloseReleasesExtensions(t *testing.T) {
 // whose callable names collide makes New return an error. This is the pre-
 // existing behaviour preserved by delegating installation to ext.Set.
 func TestAgentNewRejectsCallableNameConflict(t *testing.T) {
-	mk := func(name string) extcontract.Extension {
-		return extcontract.NewExtension(name, []tools.Callable{nameCallable{name: "dup"}}, nil)
+	mk := func(name string) extension.Extension {
+		return extension.NewExtension(name, []tools.Callable{nameCallable{name: "dup"}}, nil)
 	}
 	_, err := New(WithModel(&recordingModel{}), WithExtension(mk("one"), mk("two")))
 	if err == nil {
@@ -184,7 +184,7 @@ func TestNewInstallsNoDefaultTools(t *testing.T) {
 // TestWithExtensionInstallsCallables 固定调用方的路径：import 工具，折成扩展，经
 // WithExtension 安装。
 func TestWithExtensionInstallsCallables(t *testing.T) {
-	ext := extcontract.NewExtension("mine", []tools.Callable{nameCallable{name: "mine-tool"}}, nil)
+	ext := extension.NewExtension("mine", []tools.Callable{nameCallable{name: "mine-tool"}}, nil)
 	a, err := New(WithModel(&recordingModel{}), WithExtension(ext))
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -297,7 +297,7 @@ func TestAgentDerivesSamplerFromModel(t *testing.T) {
 // resolver 保持进程内默认，已设置的原样抵达。
 func TestApplyInputResolverReachesNextRunContext(t *testing.T) {
 	a := mustAgent(t, &recordingModel{})
-	res := runctx.InputResolverFunc(func(context.Context, runctx.Run, event.PendingInput) (event.Inbound, error) {
+	res := hitl.InputResolverFunc(func(context.Context, hitl.Run, event.PendingInput) (event.Inbound, error) {
 		return event.Inbound{}, nil
 	})
 	if err := a.Apply(WithInputResolver(res)); err != nil {
@@ -323,7 +323,7 @@ func TestApplyInputResolverReachesNextRunContext(t *testing.T) {
 // 正是 Apply 此后接受的同一选项。工具对下一轮可见，无需任何其他 API。
 func TestApplyInstallsExtensionAtRuntime(t *testing.T) {
 	a := mustAgent(t, &recordingModel{})
-	later := extcontract.NewExtension("later", []tools.Callable{nameCallable{name: "later-tool"}}, nil)
+	later := extension.NewExtension("later", []tools.Callable{nameCallable{name: "later-tool"}}, nil)
 	if err := a.Apply(WithExtension(later)); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -401,7 +401,7 @@ func TestApplyConcurrentInstallsAll(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			name := fmt.Sprintf("racer-%d", i)
-			ext := extcontract.NewExtension(name, []tools.Callable{nameCallable{name: name + "-tool"}}, nil)
+			ext := extension.NewExtension(name, []tools.Callable{nameCallable{name: name + "-tool"}}, nil)
 			if err := a.Apply(WithExtension(ext)); err != nil {
 				t.Errorf("Apply(%s): %v", name, err)
 			}

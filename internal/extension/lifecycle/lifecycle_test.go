@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/extension/abi"
-	extcontract "github.com/go-gocel/gocel/internal/extension/contract"
 	"github.com/go-gocel/gocel/internal/extension/host"
 )
 
@@ -58,9 +58,9 @@ func (s *fakeSink) ReplaceExtensionCallables(_ context.Context, _ string, callab
 	s.callables = append([]tools.Callable(nil), callables...)
 	return nil
 }
-func (s *fakeSink) Install(context.Context, extcontract.Extension) error { return nil }
-func (s *fakeSink) Uninstall(context.Context, string) error              { return nil }
-func (s *fakeSink) List() []extcontract.ExtensionInfo                    { return nil }
+func (s *fakeSink) Install(context.Context, extension.Extension) error { return nil }
+func (s *fakeSink) Uninstall(context.Context, string) error            { return nil }
+func (s *fakeSink) List() []extension.ExtensionInfo                    { return nil }
 
 func (s *fakeSink) installed() []tools.Callable {
 	s.mu.Lock()
@@ -197,7 +197,7 @@ func TestReleaseClosesInvokersAndModule(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
 	}
-	detach := ext.Attach(extcontract.Home{Registrar: hooks.NewHooks(nil)})
+	detach := ext.Attach(extension.Home{Registrar: hooks.NewHooks(nil)})
 	if detach == nil {
 		t.Fatal("interceptor position must register a detach closure")
 	}
@@ -233,7 +233,7 @@ func TestReloadHotSwapsThroughSink(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
 	}
-	ext.Attach(extcontract.Home{Set: sink})
+	ext.Attach(extension.Home{Sink: sink})
 	select {
 	case <-reloaded:
 	case <-time.After(2 * time.Second):
@@ -271,7 +271,7 @@ func TestReloadStopsOnRelease(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
 	}
-	ext.Attach(extcontract.Home{Set: sink})
+	ext.Attach(extension.Home{Sink: sink})
 	if err := ext.Release(); err != nil {
 		t.Fatalf("Release: %v", err)
 	}
@@ -298,7 +298,7 @@ func TestReloadClosesReplacedInvokers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompileExtension: %v", err)
 	}
-	ext.Attach(extcontract.Home{Set: sink})
+	ext.Attach(extension.Home{Sink: sink})
 	defer ext.Release()
 
 	deadline := time.Now().Add(2 * time.Second)
