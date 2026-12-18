@@ -391,6 +391,13 @@ func TestCompilerExpandsCatalog(t *testing.T) {
 	if len(A) != 2 {
 		t.Fatalf("Effects = %v, want the default exec+network", A)
 	}
+	// The declared effects are also the host floor: an MCP tool with an
+	// empty Provided would be refused before the policy is asked.
+	//
+	// 声明的作用同时是宿主底线：Provided 为空的 MCP 工具会在问到策略之前被拒绝。
+	if !art.Callables[0].Ext.Provided.Has(admission.EffectExec) || !art.Callables[0].Ext.Provided.Has(admission.EffectNetwork) {
+		t.Fatalf("Provided = %v, want the default exec+network", art.Callables[0].Ext.Provided)
+	}
 }
 
 func TestCompilerHonorsEffectOverride(t *testing.T) {
@@ -402,6 +409,9 @@ func TestCompilerHonorsEffectOverride(t *testing.T) {
 	}
 	if len(art.Callables[0].Ext.Effects) != 1 || art.Callables[0].Ext.Effects[0] != admission.EffectRead {
 		t.Fatalf("Effects = %v, want [read]", art.Callables[0].Ext.Effects)
+	}
+	if !art.Callables[0].Ext.Provided.Has(admission.EffectRead) || art.Callables[0].Ext.Provided.Has(admission.EffectExec) {
+		t.Fatalf("Provided = %v, want exactly [read]", art.Callables[0].Ext.Provided)
 	}
 }
 

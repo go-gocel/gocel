@@ -307,17 +307,24 @@ names `agent.New`, `*agent.Agent`, `Option` or a `With*`.
 
 ## Examples
 
-可运行的最小路径，全部用真实模型（通过环境变量配置）。
+可运行的最小路径，全部用真实模型验证过（模型经环境变量配置）。
 
 | 示例 | 演示什么 |
 |---|---|
 | `examples/agent_fs` | 最小完整 agent：真实模型 + 内置文件工具 + 沙箱 + 只读策略，零自定义实现 |
-| `examples/custom_policy` | 替换一个部分：自定义 `admission.Policy` + 自定义 `hitl.InputResolver`（stdin 审批） |
+| `examples/custom_policy` | 替换两个部分：自定义 `admission.Policy`（读放行/写拒绝/执行 Ask）+ 自定义 `hitl.InputResolver`（stdin 审批） |
+| `examples/hook` | 用 Go 写一个只占钩子位置的扩展：`Interceptor` 观察每次工具调用 |
+| `examples/hosts` | 三种非 Go 宿主各编译成一个扩展：Lua（工具+钩子）、JSON-RPC（子进程服务）、Skills（目录） |
+| `examples/mcp` | 真实的 MCP 服务器（`examples/mcp/server.py`，独立进程）经 `agent.MCP` 装入，模型调用其工具 |
+| `examples/wasm` | 手工按 guest ABI 汇编的 67 字节 WebAssembly 模块经 `agent.WASM` 装入 |
 
 ```bash
 go run ./examples/agent_fs
-# 或
-go run ./examples/custom_policy
+go run ./examples/custom_policy   # 会停下来等 stdin 输入 approve / reject
+go run ./examples/hook
+go run ./examples/hosts
+go run ./examples/mcp             # 需要 python3
+go run ./examples/wasm
 ```
 
 环境变量（从 pi 的模型配置取）：
@@ -327,6 +334,8 @@ export GOCEL_BASE_URL=http://10.0.0.3:21081/v1
 export GOCEL_MODEL=scnettokenplan/DeepSeek-V4.1-Flash
 export GOCEL_API_KEY=<token>
 ```
+
+非 Go 宿主的工厂都在 `agent` 里：`agent.MCP`、`agent.Skills`、`agent.JSONRPC`、`agent.WASM`、`agent.Lua`，每个返回 `extension.Extension`，走同一个 `WithExtension`。
 
 ## Development
 

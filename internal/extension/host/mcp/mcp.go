@@ -223,7 +223,14 @@ func (s *server) buildTools(remote []remoteCallable) (host.Artifact, error) {
 				Description: rt.Description,
 				Schema:      schema,
 				Effects:     s.effects,
-				Source:      extension.HostMCP,
+				// The operator launched this server and declared its effects;
+				// that declaration is also the host floor. Without it the
+				// kernel refuses every call before the policy is asked.
+				//
+				// 操作者启动了此服务器并声明了它的作用；该声明同时就是宿主底线。
+				// 缺了它，内核在问到策略之前即拒绝每次调用。
+				Provided: admission.NewEffectSet(s.effects...),
+				Source:   extension.HostMCP,
 			},
 			Inv: &toolInvoker{srv: s, remote: rt.Name},
 		})
