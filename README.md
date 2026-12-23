@@ -182,7 +182,7 @@ runs is still exactly what you import and name.
 | `admission.EffectEvolve` | removed — its only consumer was `evolve` |
 | `Extension.RegisterHooks(Registrar)` | `Extension.Attach(Home) (detach func())` — the home (`Registrar` + `InstalledSet`) is handed over once, at install |
 | `extcontract.NewExtension(name, callables, registerHooks)` | `NewExtension(name, callables, attach func(Home) func())` |
-| `runctx.NewRunContext(sessionID, invocation, runPath, ws, state, ch, opts)` | `runctx.NewRunContext(runctx.Params{...}, opts)` — every field is named |
+| `runctx.NewRunContext(sessionID, invocation, runPath, ws, state, ch, environment, opts)` | `runctx.NewRunContext(runctx.Params{...}, opts)` — every field is named |
 | `exec.WithHooks(r extcontract.Registrar)`, `exec.NewSampler(m, r Registrar)` | take `hooks.HookRegistry` — the `*hooks.Hooks` you already hold |
 
 `Agent.Apply(opts ...Option)` is new: an `Option` is now one change to a
