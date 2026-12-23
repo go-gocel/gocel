@@ -3,6 +3,7 @@ package read
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/go-gocel/gocel/extension"
 	"os"
 	"path/filepath"
@@ -316,5 +317,46 @@ func TestReadFile_ReportsRange(t *testing.T) {
 	}
 	if data["raw"] != false {
 		t.Fatalf("display read raw = %v, want false", data["raw"])
+	}
+}
+
+// TestReadFile_DefaultSkeletonBoundary pins the default read boundary at the
+// display line cap: files up to maxReadLines render their content, and only
+// files above it default to a skeleton.
+//
+// TestReadFile_DefaultSkeletonBoundary 固定默认读取边界等于展示行数上限：
+// maxReadLines 及以内的文件直接展示内容，只有超过上限才默认返回 skeleton。
+func TestReadFile_DefaultSkeletonBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		lines        int
+		wantSkeleton bool
+	}{
+		{"between old threshold and display cap", 1200, false},
+		{"at display line cap", maxReadLines, false},
+		{"above display line cap", maxReadLines + 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "lines.txt")
+			if err := os.WriteFile(path, []byte(strings.Repeat("x\n", tc.lines)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			result, err := newReadTool().Run(context.Background(), nil, makeArgs(map[string]any{"path": path}))
+			if err != nil {
+				t.Fatalf("read: %v", err)
+			}
+			data := readData(t, result)
+			if got := data["skeleton"]; got != tc.wantSkeleton {
+				t.Fatalf("skeleton = %v, want %v", got, tc.wantSkeleton)
+			}
+			content := data["content"].(string)
+			if tc.wantSkeleton {
+				if !strings.Contains(content, "showing skeleton") {
+					t.Fatalf("skeleton content missing marker: %q", content)
+				}
+			} else if !strings.Contains(content, fmt.Sprintf("%d→x", tc.lines)) {
+				t.Fatalf("full content missing last line: %q", content)
+			}
+		})
 	}
 }
