@@ -16,10 +16,10 @@
 // # 开放的 API
 //
 //	RunContext                 契约：Invocation、SessionID、RunPath、Workspace、State、
-//	                           Channel、Environment、Policy、Sampler、Emit、Phase、
+//	                           Channel、Policy、Sampler、Emit、Phase、
 //	                           SetPhase、Pending、RequestInput
 //	Params                     构建参数：SessionID、Invocation、RunPath、Workspace、State、
-//	                           Channel、Environment，各落在同名访问器上
+//	                           Channel，各落在同名访问器上
 //	NewRunContext(Params, opts) RunContext
 //	RunContextOption / WithPolicy / WithSampler / WithInputResolver
 //	WithCall(runCtx, id, name) RunContext   一次工具调用范围内的副本（Emit 盖上调用身份）

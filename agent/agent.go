@@ -57,13 +57,13 @@ type Agent struct {
 //     workspace, the event stream from the name — so changing them would
 //     invalidate a live conversation. Apply refuses.
 //   - runtime state (extensions, policy, systemPrompt, maxSteps,
-//     environment, inputResolver): each takes effect on the next turn.
+//     inputResolver): each takes effect on the next turn.
 //
 // agentConfig 是 Option 写入的对象。字段按能否在运行中的 agent 上变更划分：
 //
 //   - 构造事实（name、model、workspace）：它们绑定会话——窗口预算由 model 推导，
 //     沙箱由 workspace 决定，事件流以 name 标识——变更会使活会话失效。Apply 拒绝。
-//   - 运行时状态（extensions、policy、systemPrompt、maxSteps、environment、
+//   - 运行时状态（extensions、policy、systemPrompt、maxSteps、
 //     inputResolver）：下一轮生效。
 type agentConfig struct {
 	name      string
@@ -74,7 +74,6 @@ type agentConfig struct {
 	policy        admission.Policy
 	systemPrompt  string
 	maxSteps      int
-	environment   func() map[string]any
 	inputResolver hitl.InputResolver
 	conversation  func(model.ChatModel) conversation.Conversation
 }
@@ -121,7 +120,7 @@ func New(opts ...Option) (*Agent, error) {
 
 // Apply applies options to the running agent. Options whose fields are
 // runtime state (WithExtension, WithPolicy, WithSystemPrompt, WithMaxSteps,
-// WithEnvironment, WithInputResolver) take effect on the next turn; options
+// WithInputResolver) take effect on the next turn; options
 // that change a construction fact (WithModel, WithName, WithWorkspace) are
 // refused, because they would invalidate the live session. The check is per
 // field, not per option: Apply never names options, it reconciles the new
@@ -134,7 +133,7 @@ func New(opts ...Option) (*Agent, error) {
 // New install it.
 //
 // Apply 把选项应用到运行中的 agent。字段属运行时状态的选项（WithExtension、
-// WithPolicy、WithSystemPrompt、WithMaxSteps、WithEnvironment、WithInputResolver）
+// WithPolicy、WithSystemPrompt、WithMaxSteps、WithInputResolver）
 // 下一轮生效；改变构造事实的选项（WithModel、WithName、WithWorkspace）被拒绝，
 // 因为它们会使活会话失效。检查按字段而非按选项：Apply 不点名任何选项，只把
 // 新配置与当前配置对账。

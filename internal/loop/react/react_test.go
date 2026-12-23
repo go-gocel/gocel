@@ -3,7 +3,6 @@ package react
 import (
 	"context"
 	"errors"
-	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/internal/loop/exec"
 	"github.com/go-gocel/gocel/internal/loop/registry"
@@ -515,143 +514,48 @@ func (m *recordingStreamModel) Stream(ctx context.Context, msgs []*model.Message
 	return m.streamModel.Stream(ctx, msgs, opts...)
 }
 
-// TestReact_EnvironmentReachesTheModelOncePerCall pins that the environment
-// block the model reads is built from the three things it reasons from — the
-// policy in force, the host's environment, the run's own usage — placed right
-// after the charter, refreshed on every call, and never committed to the
-// durable conversation. Before, a host had to describe the framework's own
-// state through WithRuntimeFacts, and nothing the host could not know (the
-// session id, the real permission) was ever right.
+// TestReact_ContextIsExactlyTheConversation pins that the loop no longer
+// injects a per-call environment block: the model receives the conversation
+// context verbatim, so repeated calls share the same history prefix.
 //
-// TestReact_EnvironmentReachesTheModelOncePerCall 固定：模型读取的环境块由它据以
-// 推理的三项内容构建——生效的策略、宿主的环境、运行自身的用量——紧跟章程之后、
-// 每次调用刷新、绝不提交到持久会话。此前宿主须经 WithRuntimeFacts 描述框架自身
-// 的状态，而宿主不可能知道的东西（会话 id、真实权限）从未正确过。
-func TestReact_EnvironmentReachesTheModelOncePerCall(t *testing.T) {
+// TestReact_ContextIsExactlyTheConversation 固定循环不再注入逐调用环境块：模型
+// 收到的就是会话上下文本身，连续调用的历史前缀一致。
+func TestReact_ContextIsExactlyTheConversation(t *testing.T) {
 	m := &recordingStreamModel{}
 	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
 	runCtx := runctx.NewRunContext(runctx.Params{
 		SessionID: "sess", Invocation: "inv-1", RunPath: "agent", Channel: channel.New(),
-		Environment: func() map[string]any { return map[string]any{"cwd": "/work", "deployment": "demo"} },
-	},
-		runctx.WithPolicy(admission.ReadOnly{}))
+	})
 	conv := newMemConversation()
 	eng := NewReact()
 
-	res := eng.Run(context.Background(), runCtx, rt, &KernelInput{
-		AgentName:    "t",
-		Conversation: conv,
-		Input:        []*model.Message{model.NewSystemMessage("charter"), model.NewUserMessage("go")},
-		StreamMode:   true,
-		MaxSteps:     5,
-	})
-	if res.Err != nil {
-		t.Fatalf("Run err = %v", res.Err)
-	}
-
-	if len(m.calls) == 0 {
-		t.Fatal("model was never called")
-	}
-	msgs := m.calls[0]
-	if len(msgs) < 3 || msgs[0].Role != model.RoleSystem || msgs[0].Content != "charter" {
-		t.Fatalf("charter not first: %+v", msgs)
-	}
-	if msgs[1].Role != model.RoleSystem || !strings.HasPrefix(msgs[1].Content, environmentHeader) {
-		t.Fatalf("environment block not a system message at position 1: %+v", msgs[1])
-	}
-	block := msgs[1].Content
-	// From the policy that enforces it, not from anything the host said.
-	for _, want := range []string{"read-only", `"/work"`, `"demo"`, `"step":1`, `"max_steps":5`} {
-		if !strings.Contains(block, want) {
-			t.Errorf("environment block missing %q: %q", want, block)
+	for _, input := range []string{"go", "again"} {
+		res := eng.Run(context.Background(), runCtx, rt, &KernelInput{
+			AgentName:    "t",
+			Conversation: conv,
+			Input:        []*model.Message{model.NewUserMessage(input)},
+			StreamMode:   true,
+			MaxSteps:     5,
+		})
+		if res.Err != nil {
+			t.Fatalf("Run(%q) err = %v", input, res.Err)
 		}
 	}
-	// Exactly one block per call.
-	for i, call := range m.calls {
-		n := 0
-		for _, m := range call {
-			if strings.HasPrefix(m.Content, environmentHeader) {
-				n++
-			}
+	if len(m.calls) != 2 {
+		t.Fatalf("model calls = %d, want 2", len(m.calls))
+	}
+	first := m.calls[0]
+	if len(first) != 1 || first[0].Role != model.RoleUser || first[0].Content != "go" {
+		t.Fatalf("first model context = %+v, want only the user message", first)
+	}
+	second := m.calls[1]
+	if len(second) < 2 || second[0].Role != model.RoleUser || second[0].Content != "go" {
+		t.Fatalf("second model context lost the earlier message: %+v", second)
+	}
+	for _, msg := range append(append([]*model.Message(nil), first...), second...) {
+		if msg.Role == model.RoleSystem {
+			t.Fatalf("unexpected injected system message: %+v", msg)
 		}
-		if n != 1 {
-			t.Fatalf("call %d carries %d environment blocks, want 1", i, n)
-		}
-	}
-	// Never durable history.
-	conv.mu.Lock()
-	durable := len(conv.msgs)
-	var leaked bool
-	for _, m := range conv.msgs {
-		if strings.HasPrefix(m.Content, environmentHeader) {
-			leaked = true
-		}
-	}
-	conv.mu.Unlock()
-	if leaked {
-		t.Fatal("environment block leaked into the durable conversation")
-	}
-	if durable == 0 {
-		t.Fatal("durable conversation lost its messages")
-	}
-}
-
-// TestReact_EnvironmentOmitsWhatIsUnknown pins that an unset fact is left out
-// rather than rendered as zero: a run with no policy explanation, no
-// environment and no usage carries no block at all, and a step budget that is
-// not set is not reported as 0.
-//
-// TestReact_EnvironmentOmitsWhatIsUnknown 固定未设置的事实被省略而非渲染为零：没有
-// 策略说明、没有环境、没有用量的运行完全不携带块；未设置的步数预算不被报告为 0。
-func TestReact_EnvironmentOmitsWhatIsUnknown(t *testing.T) {
-	m := &recordingStreamModel{}
-	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
-	runCtx := runctx.NewRunContext(runctx.Params{SessionID: "sess", Invocation: "inv-1", RunPath: "agent", Channel: channel.New()})
-	_ = NewReact().Run(context.Background(), runCtx, rt, &KernelInput{
-		AgentName: "t", Conversation: newMemConversation(), StreamMode: true,
-		Input: []*model.Message{model.NewUserMessage("go")},
-	})
-	for _, msg := range m.calls[0] {
-		if strings.HasPrefix(msg.Content, environmentHeader) {
-			if strings.Contains(msg.Content, "step") || strings.Contains(msg.Content, "tokens_used") {
-				t.Fatalf("unset values rendered: %q", msg.Content)
-			}
-		}
-	}
-}
-
-// explainingPolicy is a Policy with an Explain, for tests of the environment
-// block.
-//
-// explainingPolicy 是带 Explain 的 Policy，供环境块测试使用。
-type explainingPolicy struct{ s string }
-
-func (e explainingPolicy) Decide(admission.Request) admission.Decision {
-	return admission.Decision{Kind: admission.Allow}
-}
-func (e explainingPolicy) Explain() string { return e.s }
-
-// TestEnvironment_HostCannotForgeFrameworkValues pins the write order in
-// renderEnvironment: the host's environment goes in first and the framework's
-// own values are written over it. A host key named "permission" must be
-// replaced by what the policy actually enforces — otherwise the block would
-// carry an unenforced declaration, the very thing the access model removed.
-//
-// TestEnvironment_HostCannotForgeFrameworkValues 固定 renderEnvironment 的写入顺序：
-// 宿主的环境先放入，框架自身的值随后覆盖。名为 "permission" 的宿主键必须被策略实际
-// 执行的值替换——否则该块会携带一份未被执行的声明，正是访问模型要消灭的东西。
-func TestEnvironment_HostCannotForgeFrameworkValues(t *testing.T) {
-	rc := runctx.NewRunContext(runctx.Params{
-		SessionID: "s", Invocation: "i", RunPath: "a",
-		Environment: func() map[string]any { return map[string]any{"permission": "everything allowed"} },
-	},
-		runctx.WithPolicy(explainingPolicy{"only reads"}))
-	got := renderEnvironment(rc, nil, 0, 0)
-	if strings.Contains(got, "everything allowed") {
-		t.Fatalf("host forged permission: %q", got)
-	}
-	if !strings.Contains(got, "only reads") {
-		t.Fatalf("real permission missing: %q", got)
 	}
 }
 
