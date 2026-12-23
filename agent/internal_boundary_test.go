@@ -21,8 +21,8 @@ var assemblySymbols = map[string]bool{
 	"New": true, "Agent": true, "Option": true,
 	"WithName": true, "WithModel": true, "WithExtension": true, "WithWorkspace": true,
 	"WithPolicy": true, "WithSystemPrompt": true, "WithMaxSteps": true,
-	"WithEnvironment": true, "WithInputResolver": true,
-	"OpenAI": true, "Anthropic": true, "Gemini": true, "FileSystem": true, "Shell": true,
+	"WithInputResolver": true,
+	"OpenAI":            true, "Anthropic": true, "Gemini": true, "FileSystem": true, "Shell": true,
 }
 
 // TestInternalNeverNamesAssemblySymbols: a file under internal/ may import

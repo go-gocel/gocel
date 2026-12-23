@@ -142,7 +142,7 @@ func (s *React) runOneStep(
 		// 说明会隐藏一笔模型即将付出的代价。
 		runCtx.Emit(ctx, event.CompactionFailedFrame(err))
 	}
-	msgs := withEnvironment(conv.Context(ctx), renderEnvironment(runCtx, cur.usage, step, maxSteps))
+	msgs := conv.Context(ctx)
 
 	// Resume position (P7): a trailing assistant message whose tool calls
 	// have no results yet means a previous run suspended mid-tool-phase.

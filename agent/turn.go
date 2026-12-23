@@ -75,13 +75,12 @@ func (a *Agent) newPorts() ports.Ports {
 // 拦截器链的视图，无条件接入：没有它运行就无法应答 sampling 请求。
 func (a *Agent) newRunContext(cfg agentConfig) runctx.RunContext {
 	return runctx.NewRunContext(runctx.Params{
-		SessionID:   session.SessionID(),
-		Invocation:  session.SessionID(),
-		RunPath:     cfg.name,
-		Workspace:   cfg.workspace,
-		State:       a.state,
-		Channel:     a.channel,
-		Environment: cfg.environment,
+		SessionID:  session.SessionID(),
+		Invocation: session.SessionID(),
+		RunPath:    cfg.name,
+		Workspace:  cfg.workspace,
+		State:      a.state,
+		Channel:    a.channel,
 	},
 		runctx.WithSampler(exec.NewSampler(cfg.model, a.hooks)),
 		runctx.WithPolicy(cfg.policy),

@@ -85,9 +85,8 @@ implementations are only defaults.
 - **Effect admission** — `agent.WithPolicy` judges every tool call
   (Allow / Ask / Deny); `Ask` parks the run on the `hitl.InputResolver`.
 - **Changes at run time** — `a.Apply(opts...)` installs further extensions or
-  changes the policy, prompt, step budget, environment or resolver; the next
-  turn sees them. Model, name and workspace are construction facts and are
-  refused.
+  changes the policy, prompt, step budget or resolver; the next turn sees
+  them. Model, name and workspace are construction facts and are refused.
 
 默认给你：window 会话策略（预算裁剪 + 模型摘要压缩，手动压缩是契约方法）、
 运行时原子增删工具、事件帧流（人工介入走同一通道）、逐调用副作用准入、
@@ -183,7 +182,7 @@ runs is still exactly what you import and name.
 | `admission.EffectEvolve` | removed — its only consumer was `evolve` |
 | `Extension.RegisterHooks(Registrar)` | `Extension.Attach(Home) (detach func())` — the home (`Registrar` + `InstalledSet`) is handed over once, at install |
 | `extcontract.NewExtension(name, callables, registerHooks)` | `NewExtension(name, callables, attach func(Home) func())` |
-| `runctx.NewRunContext(sessionID, invocation, runPath, ws, state, ch, environment, opts)` | `runctx.NewRunContext(runctx.Params{...}, opts)` — every field is named |
+| `runctx.NewRunContext(sessionID, invocation, runPath, ws, state, ch, opts)` | `runctx.NewRunContext(runctx.Params{...}, opts)` — every field is named |
 | `exec.WithHooks(r extcontract.Registrar)`, `exec.NewSampler(m, r Registrar)` | take `hooks.HookRegistry` — the `*hooks.Hooks` you already hold |
 
 `Agent.Apply(opts ...Option)` is new: an `Option` is now one change to a
