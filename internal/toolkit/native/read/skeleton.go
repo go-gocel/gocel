@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const skeletonThreshold = 500 // show skeleton for files with >500 lines
+const skeletonThreshold = maxReadLines // show skeleton above the default display line cap
 const maxSkeletonLines = 100  // max lines in skeleton representation
 
 // generateSkeleton creates a structural overview of the file
