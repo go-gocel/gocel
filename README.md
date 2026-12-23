@@ -307,6 +307,32 @@ names `agent.New`, `*agent.Agent`, `Option` or a `With*`.
 `TestInternalNeverNamesAssemblySymbols` 拒绝 `internal/` 下任何文件点名
 `agent.New`、`*agent.Agent`、`Option` 或任一 `With*`。
 
+## v0.9.0 release notes (from v0.8.0)
+
+One breaking removal and one fix.
+
+**Removed: per-call environment block.** `agent.WithEnvironment` and
+`RunContext.Environment` are gone. The engine no longer injects
+`permission` / `workspace_root` / `tokens_used` / `step` / `max_steps` into
+model calls. Put fixed context in `WithSystemPrompt`; inject per-call context
+through hook/interceptor rewriting of `Call.Messages`.
+
+**Fixed: read default skeleton threshold.** The default skeleton boundary now
+equals the 2000-line display cap instead of 500 lines: files up to 2000 lines
+return their content (still capped at 50KB with a continuation offset); only
+files above 2000 lines default to a skeleton.
+
+一处破坏性移除与一处修复。
+
+**移除逐调用环境块。** `agent.WithEnvironment` 与 `RunContext.Environment`
+已删除；引擎不再向模型调用注入 `permission` / `workspace_root` /
+`tokens_used` / `step` / `max_steps`。固定信息写入 `WithSystemPrompt`，逐调用
+信息经 hook/interceptor 改写 `Call.Messages` 注入。
+
+**修复 read 默认骨架阈值。** 默认 skeleton 边界与 2000 行展示上限对齐，不再是
+500 行：2000 行及以内的文件返回内容（仍按 50KB 截断并给续读 offset），只有超过
+2000 行才默认返回 skeleton。
+
 ## Examples
 
 可运行的最小路径，全部用真实模型验证过（模型经环境变量配置）。
