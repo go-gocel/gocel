@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"github.com/go-gocel/gocel/internal/obs"
 	"strings"
 	"testing"
 
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/event"
+	"log/slog"
 )
 
 // denies everything (the permissive default is the assembly root's explicit
@@ -87,6 +89,11 @@ func (*suspendingRunCtx) RequestInput(context.Context, event.PendingInput) (even
 	return event.Inbound{}, runctx.ErrInputSuspended
 }
 
+func (*suspendingRunCtx) Logger() *slog.Logger { return obs.Or(nil) }
+func (*suspendingRunCtx) SessionID() string    { return "" }
+func (*suspendingRunCtx) Invocation() string   { return "" }
+func (*suspendingRunCtx) RunPath() string      { return "" }
+
 type rc struct {
 	runctx.RunContext
 	reply event.Inbound
@@ -98,6 +105,11 @@ func (r *rc) RequestInput(_ context.Context, req event.PendingInput) (event.Inbo
 	r.tool = req.Tool
 	return r.reply, r.err
 }
+
+func (*rc) Logger() *slog.Logger { return obs.Or(nil) }
+func (*rc) SessionID() string    { return "" }
+func (*rc) Invocation() string   { return "" }
+func (*rc) RunPath() string      { return "" }
 
 // TestAdmitMatrix pins Admit over the full input space: every policy shape,
 // provided, resource kind, and human reply, including the fail-closed cells
@@ -247,6 +259,11 @@ func (s *seqRunCtx) RequestInput(_ context.Context, req event.PendingInput) (eve
 	s.replies = s.replies[1:]
 	return r, nil
 }
+
+func (*seqRunCtx) Logger() *slog.Logger { return obs.Or(nil) }
+func (*seqRunCtx) SessionID() string    { return "" }
+func (*seqRunCtx) Invocation() string   { return "" }
+func (*seqRunCtx) RunPath() string      { return "" }
 
 // TestAdmitModifiedContinuesRemainingEffects pins that a "modified" verdict does
 // not end adjudication: the remaining effects are still asked, with requests

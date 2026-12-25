@@ -1,10 +1,13 @@
 package glua
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/internal/obs"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -199,5 +202,21 @@ func TestCompileArtifactRejectsHooksOnly(t *testing.T) {
 	_, err := CompileArtifact(context.Background(), []byte(`function on_event(e) return e end`))
 	if err != nil {
 		t.Fatalf("CompileArtifact should expose a hooks-only script: %v", err)
+	}
+}
+
+func TestLuaInvokeLogsThroughContext(t *testing.T) {
+	art, err := CompileArtifact(context.Background(), []byte(`function invoke(args) return "ok" end`))
+	if err != nil {
+		t.Fatalf("CompileArtifact: %v", err)
+	}
+	defer art.Callables[0].Inv.(abi.CloseableInvoker).Close()
+	var buf bytes.Buffer
+	ctx := obs.ContextWithLogger(context.Background(), slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	if _, err := art.Callables[0].Inv.Invoke(ctx, nil, `{}`); err != nil {
+		t.Fatalf("Invoke: %v", err)
+	}
+	if !strings.Contains(buf.String(), "lua invoke finished") {
+		t.Fatalf("lua invoke diagnostics missing: %q", buf.String())
 	}
 }

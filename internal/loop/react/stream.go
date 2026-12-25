@@ -6,24 +6,49 @@ import (
 	"github.com/go-gocel/gocel/event"
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"github.com/go-gocel/gocel/internal/obs"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/result"
 	"io"
+	"log/slog"
+	"strings"
+	"time"
 )
 
 func callModel(ctx context.Context, runCtx runctx.RunContext, ports loopports.Ports, msgs []*model.Message, genOpts []model.GenOption, stream bool, send func(*event.Frame)) (*model.Message, *model.TokenUsage, error) {
+	start := time.Now()
+	logRun(runCtx, ctx, slog.LevelDebug, "kernel model call dispatch",
+		slog.Any(obs.KeyMessageCount, len(msgs)),
+		slog.Any("stream", stream))
 	if !stream {
 		resp, usage, err := ports.CallModel(ctx, runCtx, msgs, genOpts...)
+		if err != nil {
+			logRunErr(runCtx, ctx, slog.LevelError, "kernel model call returned error", err, obs.Duration(start))
+			return nil, nil, err
+		}
+		logRun(runCtx, ctx, slog.LevelDebug, "kernel model call returned", append([]slog.Attr{obs.Duration(start)}, resultAttrs(&result.Result{Content: msgContent(resp), TokenUsage: usage})...)...)
 		return stampUsage(resp, usage), usage, err
 	}
 	reader, err := ports.CallModelStream(ctx, runCtx, msgs, genOpts...)
 	if err != nil {
+		logRunErr(runCtx, ctx, slog.LevelError, "kernel stream model call failed to open", err, obs.Duration(start))
 		return nil, nil, err
 	}
-	resp, usage, err := collectStream(ctx, reader, send)
+	resp, usage, err := collectStream(ctx, runCtx, reader, send)
 	if err != nil {
+		logRunErr(runCtx, ctx, slog.LevelError, "kernel stream model call failed", err, obs.Duration(start))
 		return nil, nil, err
 	}
+	logRun(runCtx, ctx, slog.LevelDebug, "kernel stream model call returned",
+		append([]slog.Attr{obs.Duration(start)}, resultAttrs(&result.Result{Content: msgContent(resp), TokenUsage: usage})...)...)
 	return stampUsage(resp, usage), usage, nil
+}
+
+func msgContent(m *model.Message) string {
+	if m == nil {
+		return ""
+	}
+	return m.Content
 }
 
 // stampUsage attaches usage to resp, where a conversation.Conversation implementation can
@@ -67,7 +92,8 @@ func stampUsage(resp *model.Message, usage *model.TokenUsage) *model.Message {
 // 它在 chunk 之间尊重 ctx：流不会因调用方失去兴趣而结束，故没有这项检查时，被取消
 // 的运行会持续拉取 token 直至提供方生成完毕。在此结束才报告调用方真正要求的取消，
 // 而延迟的 Close 释放传输。
-func collectStream(ctx context.Context, reader model.StreamReader, send func(*event.Frame)) (*model.Message, *model.TokenUsage, error) {
+func collectStream(ctx context.Context, runCtx runctx.RunContext, reader model.StreamReader, send func(*event.Frame)) (*model.Message, *model.TokenUsage, error) {
+	start := time.Now()
 	defer reader.Close()
 	resp := &model.Message{Role: model.RoleAssistant}
 	var (
@@ -75,9 +101,11 @@ func collectStream(ctx context.Context, reader model.StreamReader, send func(*ev
 		reasoning string
 		index     map[int]int
 		usage     *model.TokenUsage
+		chunks    int
 	)
 	for {
 		if err := ctx.Err(); err != nil {
+			logRun(runCtx, ctx, slog.LevelInfo, "stream collection canceled", obs.Err(err)...)
 			return nil, nil, err
 		}
 		chunk, err := reader.Recv()
@@ -85,11 +113,28 @@ func collectStream(ctx context.Context, reader model.StreamReader, send func(*ev
 			break
 		}
 		if err != nil {
+			logRun(runCtx, ctx, slog.LevelError, "stream receive failed", obs.Err(err)...)
 			return nil, nil, err
 		}
 		if chunk == nil {
 			continue
 		}
+		chunks++
+		chunkAttrs := []slog.Attr{
+			slog.Any("chunk_index", chunks-1),
+			slog.Any(obs.KeyContentBytes, len(chunk.Content)),
+			slog.Any("content", chunk.Content),
+			slog.Any("reasoning_bytes", len(chunk.ReasoningContent)),
+			slog.Any("reasoning", chunk.ReasoningContent),
+			slog.Any("tool_deltas", len(chunk.ToolCalls)),
+			slog.Any("tool_calls", toolDeltaNames(chunk.ToolCalls)),
+		}
+		if chunk.Meta != nil {
+			if u, ok := chunk.Meta[model.MetaUsage].(*model.TokenUsage); ok && u != nil {
+				chunkAttrs = append(chunkAttrs, slog.Any(obs.KeyTokens, u.TotalTokens))
+			}
+		}
+		logRun(runCtx, ctx, slog.LevelDebug, "stream chunk received", chunkAttrs...)
 		if chunk.Meta != nil {
 			if u, ok := chunk.Meta[model.MetaUsage].(*model.TokenUsage); ok && u != nil {
 				usage = accumulateUsage(usage, u)
@@ -109,7 +154,29 @@ func collectStream(ctx context.Context, reader model.StreamReader, send func(*ev
 	}
 	resp.Content = content
 	resp.ReasoningContent = reasoning
+	attrs := []slog.Attr{
+		slog.Any("chunks", chunks),
+		slog.Any(obs.KeyContentBytes, len(content)),
+		slog.Any("reasoning_bytes", len(reasoning)),
+		slog.Any("tool_calls", len(resp.ToolCalls)),
+		obs.Duration(start),
+	}
+	if usage != nil {
+		attrs = append(attrs, slog.Any(obs.KeyTokens, usage.TotalTokens))
+	}
+	logRun(runCtx, ctx, slog.LevelInfo, "stream collection finished", attrs...)
 	return resp, usage, nil
+}
+
+func toolDeltaNames(calls []model.Call) string {
+	if len(calls) == 0 {
+		return ""
+	}
+	out := make([]string, 0, len(calls))
+	for _, c := range calls {
+		out = append(out, c.Function.Name+c.Function.Arguments)
+	}
+	return strings.Join(out, " | ")
 }
 
 // mergeStreamToolCall merges one tool-call delta into resp, keyed by the

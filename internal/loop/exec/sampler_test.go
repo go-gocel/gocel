@@ -1,11 +1,17 @@
 package exec
 
 import (
+	"bytes"
 	"context"
+	"github.com/go-gocel/gocel/channel"
+	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/registry"
 	"github.com/go-gocel/gocel/model"
+	"github.com/go-gocel/gocel/workspace"
+	"log/slog"
+	"strings"
 	"testing"
 )
 
@@ -53,4 +59,28 @@ func TestWiringTakesTheHookCollectionTyped(t *testing.T) {
 		t.Fatal("WithHooks did not install the collection it was given")
 	}
 	_ = NewSampler(&namelessModel{}, h)
+}
+
+type loggedRun struct {
+	logger *slog.Logger
+}
+
+func (r *loggedRun) Invocation() string                      { return "" }
+func (r *loggedRun) RunPath() string                         { return "" }
+func (r *loggedRun) Workspace() workspace.Workspace          { return nil }
+func (r *loggedRun) Emit(context.Context, *event.Frame) bool { return false }
+func (r *loggedRun) Channel() channel.Channel                { return nil }
+func (r *loggedRun) Sampler() extension.Sampler              { return nil }
+func (r *loggedRun) Logger() *slog.Logger                    { return r.logger }
+
+func TestSamplerUsesRunLoggerWhenContextCarriesNone(t *testing.T) {
+	var buf bytes.Buffer
+	run := &loggedRun{logger: slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+	s := NewSampler(&namelessModel{}, hooks.NewHooks(nil))
+	if _, _, err := s.CallModel(context.Background(), run, []*model.Message{model.NewUserMessage("hi")}); err != nil {
+		t.Fatalf("CallModel: %v", err)
+	}
+	if !strings.Contains(buf.String(), "sampler model call finished") {
+		t.Fatalf("sampler did not use the run logger when ctx carried none: %q", buf.String())
+	}
 }

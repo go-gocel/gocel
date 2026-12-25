@@ -6,11 +6,14 @@ import (
 	"fmt"
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/internal/obs"
 	"github.com/go-gocel/gocel/workspace"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -111,12 +114,29 @@ type invoker struct {
 // skill takes no arguments (its value is the instructions themselves).
 //
 // Invoke 返回技能指引与支撑文件清单。技能不接受参数（其价值即指引本身）。
-func (i *invoker) Invoke(_ context.Context, _ extension.Run, _ string) (string, error) {
+func (i *invoker) Invoke(ctx context.Context, _ extension.Run, _ string) (out string, err error) {
+	start := time.Now()
+	skillName := filepath.Base(i.dir)
+	obs.Log(obs.FromContext(ctx), ctx, slog.LevelDebug, "skill invoke started",
+		slog.Any("skill", skillName))
+	defer func() {
+		attrs := []slog.Attr{
+			slog.Any("skill", skillName),
+			slog.Int(obs.KeyResultBytes, len(out)),
+			obs.Duration(start),
+		}
+		attrs = append(attrs, obs.Err(err)...)
+		if err != nil {
+			obs.Log(obs.FromContext(ctx), ctx, slog.LevelWarn, "skill invoke failed", attrs...)
+		} else {
+			obs.Log(obs.FromContext(ctx), ctx, slog.LevelDebug, "skill invoke finished", attrs...)
+		}
+	}()
 	data, err := os.ReadFile(filepath.Join(i.dir, skillFileName))
 	if err != nil {
 		return "", fmt.Errorf("skill: read manifest: %w", err)
 	}
-	out := string(data)
+	out = string(data)
 	if extra := supportFiles(i.dir); len(extra) > 0 {
 		out += fmt.Sprintf("\n\n[supporting files: %s]", strings.Join(extra, ", "))
 	}

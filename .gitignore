@@ -15,6 +15,7 @@ go.work.sum
 
 # IDE
 .idea/
+.openidea/
 .vscode/
 *.swp
 *.swo

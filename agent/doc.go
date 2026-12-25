@@ -18,7 +18,7 @@
 //	New(opts ...Option) (*Agent, error)    装配；只有 WithModel 必填
 //	Option / With*                         配置：WithName、WithModel、WithExtension、
 //	                                       WithWorkspace、WithPolicy、WithSystemPrompt、
-//	                                       WithMaxSteps、WithInputResolver
+//	                                       WithMaxSteps、WithInputResolver、WithLogger
 //	Agent.Apply(opts ...Option) error      对运行中的 agent 追加变更；下一轮生效
 //	Agent.RunTurn(ctx, conv, input)        跑一轮，返回 result.Result
 //	Agent.NewConversation / TurnInput      一轮的会话与输入

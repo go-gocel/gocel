@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/internal/obs"
 	"io"
+	"log/slog"
 	"net/url"
 	"os"
 	"os/exec"
@@ -14,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/go-gocel/gocel/internal/extension/abi"
 )
@@ -356,7 +359,25 @@ func (c *conn) notifyCatalogChanged() {
 
 // callTool invokes a remote tool and flattens its text content into a string.
 // callTool 调用远程工具并把文本内容展平为字符串。
-func (c *conn) callTool(ctx context.Context, runCtx extension.Run, name string, args map[string]any) (string, error) {
+func (c *conn) callTool(ctx context.Context, runCtx extension.Run, name string, args map[string]any) (out string, err error) {
+	start := time.Now()
+	obs.Log(obs.FromContext(ctx), ctx, slog.LevelDebug, "mcp tool call started",
+		slog.Any("server", c.cfg.Name),
+		slog.Any(obs.KeyTool, name))
+	defer func() {
+		attrs := []slog.Attr{
+			slog.Any("server", c.cfg.Name),
+			slog.Any(obs.KeyTool, name),
+			slog.Int(obs.KeyResultBytes, len(out)),
+			obs.Duration(start),
+		}
+		attrs = append(attrs, obs.Err(err)...)
+		if err != nil {
+			obs.Log(obs.FromContext(ctx), ctx, slog.LevelWarn, "mcp tool call failed", attrs...)
+		} else {
+			obs.Log(obs.FromContext(ctx), ctx, slog.LevelDebug, "mcp tool call finished", attrs...)
+		}
+	}()
 	c.setRunContext(runCtx)
 	rpc, err := c.ensureLive(ctx)
 	if err != nil {

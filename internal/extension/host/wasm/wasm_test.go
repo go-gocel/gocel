@@ -1,7 +1,11 @@
 package wasm
 
 import (
+	"bytes"
 	"context"
+	"github.com/go-gocel/gocel/internal/obs"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/go-gocel/gocel/internal/extension/abi"
@@ -266,5 +270,21 @@ func TestHooksCanRewriteEvent(t *testing.T) {
 	}
 	if got := out.Payload["args"]; got != `{"safe":true}` {
 		t.Fatalf("returned args = %v, want {\"safe\":true}", got)
+	}
+}
+
+func TestWasmInvokeLogsThroughContext(t *testing.T) {
+	inv, err := Compile(context.Background(), testEchoWasm())
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+	defer inv.Close()
+	var buf bytes.Buffer
+	ctx := obs.ContextWithLogger(context.Background(), slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	if _, err := inv.Invoke(ctx, nil, `{"a":1}`); err != nil {
+		t.Fatalf("Invoke: %v", err)
+	}
+	if !strings.Contains(buf.String(), "wasm call finished") {
+		t.Fatalf("wasm invoke diagnostics missing: %q", buf.String())
 	}
 }

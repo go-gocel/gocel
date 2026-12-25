@@ -8,8 +8,10 @@ import (
 	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/hitl"
 	"github.com/go-gocel/gocel/internal/loop/state"
+	"github.com/go-gocel/gocel/internal/obs"
 	"github.com/go-gocel/gocel/internal/session"
 	"github.com/go-gocel/gocel/workspace"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -43,6 +45,7 @@ type runContext struct {
 	channel channel.Channel
 	policy  admission.Policy
 	sampler extension.Sampler
+	logger  *slog.Logger
 	// resolver is the human-in-the-loop execution strategy behind
 	// RequestInput; nil means the in-process strategy.
 	// resolver 是 RequestInput 背后的人工介入执行策略；nil 时 RequestInput 按 fail-closed 处理。
@@ -199,6 +202,7 @@ type Params struct {
 	Workspace  workspace.Workspace
 	State      state.StateManager
 	Channel    channel.Channel
+	Logger     *slog.Logger
 }
 
 // New builds a per-turn run context from p.
@@ -215,10 +219,18 @@ func NewRunContext(p Params, opts ...RunContextOption) RunContext {
 		policy:     admission.AllowAll{},
 		phase:      &phaseCell{p: PhaseRunning},
 		pending:    &pendingCell{},
+		logger:     obs.Or(p.Logger),
 	}
 	for _, opt := range opts {
 		opt(e)
 	}
+	e.logger = e.logger.With(
+		slog.String(obs.KeySessionID, e.sessionID),
+		slog.String(obs.KeyInvocation, e.invocation),
+		slog.String(obs.KeyRunPath, e.runPath),
+	)
+	obs.Log(e.logger, context.Background(), slog.LevelDebug, "run context created",
+		slog.Any("has_workspace", e.ws != nil))
 	return e
 }
 
@@ -273,6 +285,14 @@ func (e *runContext) Policy() admission.Policy {
 
 func (e *runContext) Sampler() extension.Sampler { return e.sampler }
 
+// Logger returns the run's diagnostic logger, or Discard for a nil context.
+func (e *runContext) Logger() *slog.Logger {
+	if e == nil {
+		return obs.Or(nil)
+	}
+	return obs.Or(e.logger)
+}
+
 // Phase returns the run's lifecycle state; a nil context reports running.
 // Phase 返回运行的生命周期状态；nil 上下文报告 running。
 func (e *runContext) Phase() Phase {
@@ -318,12 +338,22 @@ func (e *runContext) RequestInput(ctx context.Context, req event.PendingInput) (
 	if req.CreatedAt.IsZero() {
 		req.CreatedAt = time.Now()
 	}
+	start := time.Now()
+	obs.LogRun(e, ctx, slog.LevelInfo, "input requested",
+		slog.Any(obs.KeyRequestID, req.RequestID),
+		slog.Any(obs.KeyKind, string(req.Kind)),
+		slog.Any(obs.KeyTool, req.Tool),
+		slog.Any(obs.KeyArgs, req.Args),
+		slog.Any("prompt", req.Prompt),
+		slog.Any("timeout", req.Timeout.String()))
 	e.recordPending(req)
 	e.phase.set(PhaseAwaitingInput)
 	resolver := e.inputResolver()
 	if resolver == nil {
 		e.clearPending(req.RequestID)
 		e.phase.set(PhaseRunning)
+		obs.LogRun(e, ctx, slog.LevelWarn, "input unavailable: no resolver",
+			append([]slog.Attr{slog.Any(obs.KeyRequestID, req.RequestID), obs.Duration(start)}, obs.Err(hitl.ErrInputUnavailable)...)...)
 		return event.Inbound{}, hitl.ErrInputUnavailable
 	}
 	in, err := resolver.ResolveInput(ctx, e, req)
@@ -334,10 +364,25 @@ func (e *runContext) RequestInput(ctx context.Context, req event.PendingInput) (
 		//
 		// 挂起策略使运行保持停驻：待决记录保持权威、相位保持 awaiting-input，
 		// 使日后的恢复（可能在另一进程）能读到运行在等什么。
+		obs.LogRun(e, ctx, slog.LevelInfo, "input suspended",
+			slog.Any(obs.KeyRequestID, req.RequestID), obs.Duration(start))
 		return event.Inbound{}, err
 	}
 	e.clearPending(req.RequestID)
 	e.phase.set(PhaseRunning)
+	attrs := []slog.Attr{
+		slog.Any(obs.KeyRequestID, req.RequestID),
+		slog.Any(obs.KeyKind, string(in.Kind)),
+		slog.Any("reply_content", in.Content),
+		slog.Any("reply_length", len(in.Content)),
+		obs.Duration(start),
+	}
+	attrs = append(attrs, obs.Err(err)...)
+	if err != nil {
+		obs.LogRun(e, ctx, slog.LevelWarn, "input request failed", attrs...)
+	} else {
+		obs.LogRun(e, ctx, slog.LevelInfo, "input resolved", attrs...)
+	}
 	return in, err
 }
 
@@ -408,5 +453,15 @@ func (e *runContext) Emit(ctx context.Context, ev *event.Frame) bool {
 		// 之后再写会与扇出已唤醒的全部订阅者竞争。
 		Payload: ev,
 	}
-	return e.channel.Publish(env)
+	ok := e.channel.Publish(env)
+	obs.LogRun(e, ctx, slog.LevelDebug, "event published",
+		slog.Any("frame_kind", int(ev.Kind)),
+		slog.Any("frame_mark", string(ev.Mark)),
+		slog.Any("frame_style", string(ev.Style)),
+		slog.Any(obs.KeyContentBytes, len(ev.Content)),
+		slog.Any(obs.KeyTool, ev.ToolName),
+		slog.Any(obs.KeyToolCallID, ev.ToolCallID),
+		slog.Any("seq", ev.Seq),
+		slog.Any("published", ok))
+	return ok
 }

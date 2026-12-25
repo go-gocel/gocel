@@ -35,13 +35,22 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/go-gocel/gocel/internal/obs"
 	"github.com/go-gocel/gocel/model"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 )
+
+// maxLoggedBodyBytes bounds the request/response body preview carried on
+// diagnostic records, so a large payload cannot produce an unbounded log line.
+//
+// maxLoggedBodyBytes 限定诊断记录携带的请求/响应体预览长度，使大载荷不会产生
+// 无界日志行。
+const maxLoggedBodyBytes = 8192
 
 // defaultTimeout bounds one non-streaming request. Streaming requests are
 // bounded by the caller's ctx instead: a long generation is normal, a hung
@@ -199,21 +208,54 @@ func exponentialBackoff(attempt int) time.Duration {
 // 结束）最多额外尝试 MaxRetries 次；永久失败立即返回。非 2xx 状态变为
 // *model.ModelError。
 func (t *Transport) Do(ctx context.Context, method, path string, header http.Header, body []byte) ([]byte, int, error) {
+	start := time.Now()
+	logTransport(ctx, slog.LevelDebug, "http request started",
+		slog.Any(obs.KeyModel, t.cfg.Model),
+		slog.Any("method", method),
+		slog.Any("path", path),
+		slog.Any("request_bytes", len(body)),
+		slog.Any("request_body", preview(body, maxLoggedBodyBytes)))
 	var lastErr error
 	for attempt := 0; ; attempt++ {
 		if attempt > 0 {
-			if err := sleep(ctx, t.cfg.backoff(attempt)); err != nil {
+			delay := t.cfg.backoff(attempt)
+			logTransport(ctx, slog.LevelInfo, "http request retrying",
+				slog.Any(obs.KeyModel, t.cfg.Model),
+				slog.Any("attempt", attempt),
+				slog.Any("backoff", delay.String()))
+			if err := sleep(ctx, delay); err != nil {
+				logTransport(ctx, slog.LevelWarn, "http request retry sleep canceled",
+					slog.Any("attempt", attempt),
+					slog.Any(obs.KeyError, err.Error()))
 				return nil, 0, err
 			}
 		}
 		raw, status, err := t.once(ctx, method, path, header, body, false)
 		if err == nil {
+			logTransport(ctx, slog.LevelInfo, "http request finished",
+				slog.Any(obs.KeyModel, t.cfg.Model),
+				slog.Any("attempt", attempt),
+				slog.Any("status", status),
+				slog.Any("response_bytes", len(raw)),
+				slog.Any("response_body", preview(raw, maxLoggedBodyBytes)),
+				slog.Any(obs.KeyDuration, time.Since(start).String()))
 			return raw, status, nil
 		}
 		lastErr = err
 		if !retryable(err) || attempt >= t.cfg.MaxRetries || ctx.Err() != nil {
+			logTransport(ctx, slog.LevelWarn, "http request failed",
+				slog.Any(obs.KeyModel, t.cfg.Model),
+				slog.Any("attempt", attempt),
+				slog.Any("status", status),
+				slog.Any(obs.KeyError, err.Error()),
+				slog.Any(obs.KeyDuration, time.Since(start).String()))
 			return nil, status, lastErr
 		}
+		logTransport(ctx, slog.LevelWarn, "http request attempt failed, retryable",
+			slog.Any(obs.KeyModel, t.cfg.Model),
+			slog.Any("attempt", attempt),
+			slog.Any("status", status),
+			slog.Any(obs.KeyError, err.Error()))
 	}
 }
 
@@ -227,21 +269,48 @@ func (t *Transport) Do(ctx context.Context, method, path string, header http.Hea
 // 负责关闭。重试只作用于请求阶段：流一旦打开，中途失败直接上浮，而非重放一段
 // 已部分消费的生成。
 func (t *Transport) DoStream(ctx context.Context, path string, header http.Header, body []byte) (io.ReadCloser, error) {
+	start := time.Now()
+	logTransport(ctx, slog.LevelDebug, "http stream request started",
+		slog.Any(obs.KeyModel, t.cfg.Model),
+		slog.Any("path", path),
+		slog.Any("request_bytes", len(body)),
+		slog.Any("request_body", preview(body, maxLoggedBodyBytes)))
 	var lastErr error
 	for attempt := 0; ; attempt++ {
 		if attempt > 0 {
-			if err := sleep(ctx, t.cfg.backoff(attempt)); err != nil {
+			delay := t.cfg.backoff(attempt)
+			logTransport(ctx, slog.LevelInfo, "http stream request retrying",
+				slog.Any(obs.KeyModel, t.cfg.Model),
+				slog.Any("attempt", attempt),
+				slog.Any("backoff", delay.String()))
+			if err := sleep(ctx, delay); err != nil {
+				logTransport(ctx, slog.LevelWarn, "http stream retry sleep canceled",
+					slog.Any("attempt", attempt),
+					slog.Any(obs.KeyError, err.Error()))
 				return nil, err
 			}
 		}
 		rc, err := t.stream(ctx, path, header, body)
 		if err == nil {
+			logTransport(ctx, slog.LevelInfo, "http stream request opened",
+				slog.Any(obs.KeyModel, t.cfg.Model),
+				slog.Any("attempt", attempt),
+				slog.Any(obs.KeyDuration, time.Since(start).String()))
 			return rc, nil
 		}
 		lastErr = err
 		if !retryable(err) || attempt >= t.cfg.MaxRetries || ctx.Err() != nil {
+			logTransport(ctx, slog.LevelWarn, "http stream request failed",
+				slog.Any(obs.KeyModel, t.cfg.Model),
+				slog.Any("attempt", attempt),
+				slog.Any(obs.KeyError, err.Error()),
+				slog.Any(obs.KeyDuration, time.Since(start).String()))
 			return nil, lastErr
 		}
+		logTransport(ctx, slog.LevelWarn, "http stream attempt failed, retryable",
+			slog.Any(obs.KeyModel, t.cfg.Model),
+			slog.Any("attempt", attempt),
+			slog.Any(obs.KeyError, err.Error()))
 	}
 }
 
@@ -260,11 +329,18 @@ func (t *Transport) once(ctx context.Context, method, path string, header http.H
 	}
 	resp, err := t.client.Do(req)
 	if err != nil {
+		logTransport(ctx, slog.LevelWarn, "http transport error",
+			slog.Any(obs.KeyModel, t.cfg.Model),
+			slog.Any(obs.KeyError, err.Error()))
 		return nil, 0, t.networkError(err)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
+		logTransport(ctx, slog.LevelWarn, "http response read error",
+			slog.Any(obs.KeyModel, t.cfg.Model),
+			slog.Any("status", resp.StatusCode),
+			slog.Any(obs.KeyError, err.Error()))
 		return nil, resp.StatusCode, t.networkError(err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
@@ -286,11 +362,18 @@ func (t *Transport) stream(ctx context.Context, path string, header http.Header,
 	}
 	resp, err := t.client.Do(req)
 	if err != nil {
+		logTransport(ctx, slog.LevelWarn, "http stream transport error",
+			slog.Any(obs.KeyModel, t.cfg.Model),
+			slog.Any(obs.KeyError, err.Error()))
 		return nil, t.networkError(err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		defer resp.Body.Close()
 		raw, _ := io.ReadAll(resp.Body)
+		logTransport(ctx, slog.LevelWarn, "http stream non-2xx status",
+			slog.Any(obs.KeyModel, t.cfg.Model),
+			slog.Any("status", resp.StatusCode),
+			slog.Any("response_body", preview(raw, maxLoggedBodyBytes)))
 		return nil, t.statusError(resp.StatusCode, raw)
 	}
 	return resp.Body, nil
@@ -568,4 +651,24 @@ func (s *SSEScanner) Next() (event, data string, err error) {
 		return ev, payload, nil
 	}
 	return "", "", io.EOF
+}
+
+// logTransport emits one diagnostic record on the logger carried by ctx. A
+// context without a logger (no WithLogger at the agent entry) is a no-op.
+//
+// logTransport 在 ctx 携带的 logger 上发出一条诊断记录。ctx 无 logger（agent
+// 入口未配置 WithLogger）时为空操作。
+func logTransport(ctx context.Context, level slog.Level, msg string, attrs ...slog.Attr) {
+	obs.Log(obs.FromContext(ctx), ctx, level, msg, attrs...)
+}
+
+// preview returns a bounded prefix of b for a diagnostic attribute, keeping
+// enough to diagnose a payload without emitting an unbounded log line.
+//
+// preview 返回 b 的有界前缀用于诊断属性，保留足够诊断内容而不产生无界日志行。
+func preview(b []byte, max int) string {
+	if len(b) <= max {
+		return string(b)
+	}
+	return string(b[:max]) + "…[truncated]"
 }

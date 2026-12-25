@@ -19,10 +19,13 @@ import (
 	"fmt"
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/internal/obs"
+	"log/slog"
 	"reflect"
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/go-gocel/gocel/internal/toolkit/funcspec"
 	"github.com/go-gocel/gocel/workspace/pathspec"
@@ -344,7 +347,26 @@ func (t *Func) Schema() map[string]any {
 // Run invokes the wrapped Go function with the JSON arguments and
 // returns the formatted result.
 // Run 使用 JSON 参数调用被包装的 Go 函数，并返回格式化后的结果。
-func (t *Func) Run(ctx context.Context, env extension.Run, argsJSON string) (string, error) {
+func (t *Func) Run(ctx context.Context, env extension.Run, argsJSON string) (out string, err error) {
+	start := time.Now()
+	l := obs.FromContext(ctx)
+	obs.Log(l, ctx, slog.LevelDebug, "tool func invoke started",
+		slog.Any(obs.KeyTool, t.name),
+		slog.Int("args_bytes", len(argsJSON)))
+	defer func() {
+		attrs := []slog.Attr{
+			slog.Any(obs.KeyTool, t.name),
+			slog.Int("args_bytes", len(argsJSON)),
+			slog.Int(obs.KeyResultBytes, len(out)),
+			obs.Duration(start),
+		}
+		attrs = append(attrs, obs.Err(err)...)
+		if err != nil {
+			obs.Log(l, ctx, slog.LevelWarn, "tool func invoke failed", attrs...)
+		} else {
+			obs.Log(l, ctx, slog.LevelDebug, "tool func invoke finished", attrs...)
+		}
+	}()
 	callArgs := make([]reflect.Value, 0, 2+len(t.argSpecs))
 	callArgs = append(callArgs, reflect.ValueOf(ctx), runContextValue(env))
 

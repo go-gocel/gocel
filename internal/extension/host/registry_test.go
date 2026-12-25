@@ -1,10 +1,14 @@
 package host
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/internal/obs"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -198,5 +202,20 @@ func TestRegistryCompileRejectsNilInvoker(t *testing.T) {
 	})
 	if _, err := r.Compile(context.Background(), nil, extension.Host("broken"), nil); err == nil {
 		t.Fatal("a tool with no invoker must be rejected")
+	}
+}
+
+func TestRegistryCompileLogsThroughContext(t *testing.T) {
+	r := NewRegistry()
+	r.Register(HostSpec{Tag: extension.Host("lua"), Provided: admission.AllEffects(), Blob: "test blob"}, func(context.Context, extension.Run, []byte) (Artifact, error) {
+		return Artifact{Callables: []CallableSpec{{Inv: &fakeInvoker{tag: "ok"}}}}, nil
+	})
+	var buf bytes.Buffer
+	ctx := obs.ContextWithLogger(context.Background(), slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	if _, err := r.Compile(ctx, nil, extension.Host("lua"), []byte("x")); err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+	if !strings.Contains(buf.String(), "host compile finished") {
+		t.Fatalf("host compile diagnostics missing from context logger output: %q", buf.String())
 	}
 }

@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,7 +11,9 @@ import (
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/internal/obs"
 	"github.com/go-gocel/gocel/model"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -1439,4 +1442,22 @@ func (samplerFunc) Name() string { return "test" }
 
 func (f samplerFunc) CallModel(ctx context.Context, runCtx extension.Run, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	return f(ctx, runCtx, msgs, opts...)
+}
+
+func TestMCPInvokeLogsThroughContext(t *testing.T) {
+	f := newFakeMCP([]remoteCallable{{Name: "echo", InputSchema: raw(`{}`)}})
+	useFake(t, f)
+	art, err := Compiler(context.Background(), nil, []byte(`{"command":"x"}`))
+	if err != nil {
+		t.Fatalf("Compiler: %v", err)
+	}
+	defer func() { _ = art.Callables[0].Inv.(*toolInvoker).Close() }()
+	var buf bytes.Buffer
+	ctx := obs.ContextWithLogger(context.Background(), slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	if _, err := art.Callables[0].Inv.Invoke(ctx, nil, `{}`); err != nil {
+		t.Fatalf("Invoke: %v", err)
+	}
+	if !strings.Contains(buf.String(), "mcp tool call finished") {
+		t.Fatalf("mcp diagnostics missing: %q", buf.String())
+	}
 }

@@ -6,7 +6,9 @@ import (
 	"github.com/go-gocel/gocel/conversation"
 	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"github.com/go-gocel/gocel/internal/obs"
 	"github.com/go-gocel/gocel/model"
+	"log/slog"
 )
 
 // applySteering consumes the steering inputs queued on the channel at the
@@ -22,12 +24,24 @@ func applySteering(ctx context.Context, runCtx runctx.RunContext, conv conversat
 	if runCtx == nil || runCtx.Channel() == nil {
 		return nil
 	}
-	for _, raw := range runCtx.Channel().Drain() {
+	drained := runCtx.Channel().Drain()
+	if len(drained) > 0 {
+		logRun(runCtx, ctx, slog.LevelInfo, "steering inputs drained",
+			slog.Any(obs.KeyCount, len(drained)))
+	}
+	for _, raw := range drained {
 		in, ok := event.UnwrapInbound(raw)
 		if !ok {
-			return fmt.Errorf("steering input %d: envelope carries %T, not event.Inbound (inject with event.WrapInbound)", raw.At.UnixNano(), raw.Payload)
+			err := fmt.Errorf("steering input %d: envelope carries %T, not event.Inbound (inject with event.WrapInbound)", raw.At.UnixNano(), raw.Payload)
+			logRunErr(runCtx, ctx, slog.LevelError, "steering input malformed", err)
+			return err
 		}
+		logRun(runCtx, ctx, slog.LevelInfo, "steering input applied",
+			slog.Any(obs.KeyKind, string(in.Kind)),
+			slog.Any(obs.KeyContentBytes, len(in.Content)),
+			slog.Any("content", in.Content))
 		msg := inboundMessage(in)
+		logConversationAppend(runCtx, ctx, "steering", conv, 1)
 		conv.Append(msg)
 		*produced = append(*produced, msg)
 	}

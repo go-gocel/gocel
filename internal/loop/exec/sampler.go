@@ -4,8 +4,11 @@ import (
 	"context"
 	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
+	"github.com/go-gocel/gocel/internal/obs"
 	"github.com/go-gocel/gocel/internal/toolkit"
 	"github.com/go-gocel/gocel/model"
+	"log/slog"
+	"time"
 )
 
 // sampler is the extension.Sampler an in-run collaborator (an external host answering
@@ -55,20 +58,47 @@ func (s *sampler) CallModel(ctx context.Context, runCtx extension.Run, msgs []*m
 	if s == nil || s.model == nil {
 		return nil, nil, ErrNilModel
 	}
+	// Server-initiated host callbacks (e.g. MCP sampling) invoke the run's
+	// sampler from a goroutine whose ctx has no run logger. The run context
+	// itself carries it, so re-attach it here before logging or calling the
+	// model; otherwise transport logs would vanish exactly on those paths.
+	if lp, ok := runCtx.(interface{ Logger() *slog.Logger }); ok {
+		ctx = obs.ContextWithLogger(ctx, lp.Logger())
+	}
+	start := time.Now()
+	obs.Log(obs.FromContext(ctx), ctx, slog.LevelInfo, "sampler model call started",
+		slog.Any(obs.KeyModel, modelName(s.model)),
+		slog.Any(obs.KeyMessageCount, len(msgs)))
 	call := &extension.Call{Kind: extension.CallKindModel, Messages: msgs, Opts: opts}
 	hooks.StampCall(ctx, runCtx, call)
 	terminal := func(ctx context.Context, c *extension.Call) (*extension.CallResult, error) {
+		t0 := time.Now()
 		resp, usage, err := s.model.Generate(ctx, c.Messages, c.Opts...)
+		attrs := []slog.Attr{
+			slog.Any(obs.KeyModel, modelName(s.model)),
+			slog.Any("call_kind", "sampler"),
+			elapsed(t0),
+		}
+		attrs = append(attrs, messageSummary(resp)...)
+		attrs = append(attrs, usageAttrs(usage)...)
+		attrs = append(attrs, obs.Err(err)...)
 		if err != nil {
+			obs.Log(obs.FromContext(ctx), ctx, slog.LevelError, "sampler model call failed", attrs...)
 			return nil, err
 		}
+		obs.Log(obs.FromContext(ctx), ctx, slog.LevelInfo, "sampler model call finished", attrs...)
 		return &extension.CallResult{Message: resp, Usage: usage}, nil
 	}
 	res, err := toolkit.DispatchCall(runCtx, s.hooks.Interceptors(), terminal)(ctx, call)
 	if err != nil {
+		obs.Log(obs.FromContext(ctx), ctx, slog.LevelError, "sampler dispatch failed", append([]slog.Attr{
+			slog.Any(obs.KeyModel, modelName(s.model)), elapsed(start),
+		}, obs.Err(err)...)...)
 		return nil, nil, err
 	}
 	if res == nil {
+		obs.Log(obs.FromContext(ctx), ctx, slog.LevelWarn, "sampler returned nil result",
+			slog.Any(obs.KeyModel, modelName(s.model)), elapsed(start))
 		return nil, nil, nil
 	}
 	return res.Message, res.Usage, nil

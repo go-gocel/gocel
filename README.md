@@ -72,6 +72,20 @@ implementations are only defaults.
 | the sandbox | `workspace.Workspace` | `workspace.Open(root)` |
 | human-in-the-loop | `hitl.InputResolver` | `hitl.InProcessInputResolver()` (installed by default) |
 | the conversation | `conversation.Conversation` | `window.NewWindow(window.Settings{...})` via `agent.WithConversation`; zero Settings take the budget from the model's `ContextWindow` and the summarizer from the model itself |
+| diagnostic logging | `*slog.Logger` | no output by default — the core writes nothing to files or stdout; pass a stdlib `*slog.Logger` and minimum level with `agent.WithLogger(logger, level)` |
+
+`agent.WithLogger` configures diagnostic logging for the core runtime and its
+bundled implementations (providers/transport, window, bundled tools, extension
+hosts). Custom `model.ChatModel` / `conversation.Conversation` implementations
+and host-owned persistence own their loggers: pass the same `*slog.Logger`
+instance to both if one sink is desired. Core still emits boundary records
+around custom implementations (model calls, tool calls, conversation
+compact/context/append).
+
+`agent.WithLogger` 只配置核心运行时及其内置实现的诊断日志（provider/transport、
+window、内置工具、扩展宿主）。自定义 `ChatModel` / `Conversation` 与宿主持久化
+各自持有 logger——若想落到同一 sink，把同一个 `*slog.Logger` 实例同时传过去即可；
+核心仍会记录这些实现边界的模型调用、工具调用与 conversation compact/context/append。
 
 ## What the framework gives you by default
 
@@ -347,6 +361,7 @@ files above 2000 lines default to a skeleton.
 | `examples/wasm` | 手工按 guest ABI 汇编的 67 字节 WebAssembly 模块经 `agent.WASM` 装入 |
 | `examples/session` | 一个 agent 的完整生命周期：多轮记忆、事件流、上下文压缩、`Apply` 运行时装工具 |
 | `examples/compact` | 手动压缩：`Compact`（应用策略，预算内不裁）与 `CompactNow`（立即压缩并摘要），以及自定义 `conversation.Conversation` 时自己实现 `Compact` |
+| `examples/logging` | `agent.WithLogger(logger, level)`：使用者自定义 sink，目的地选 stderr 或文件，核心默认零输出 |
 
 ```bash
 go run ./examples/agent_fs
@@ -357,6 +372,7 @@ go run ./examples/mcp             # 需要 python3
 go run ./examples/wasm
 go run ./examples/session
 go run ./examples/compact
+go run ./examples/logging    # 默认写 stderr；GOCEL_LOG_FILE=... 写文件
 ```
 
 环境变量（从 pi 的模型配置取）：

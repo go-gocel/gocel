@@ -8,18 +8,51 @@ import (
 	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"github.com/go-gocel/gocel/internal/obs"
 	"github.com/go-gocel/gocel/internal/toolkit"
 	"github.com/go-gocel/gocel/model"
+	"log/slog"
+	"time"
 )
 
 func runToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Call, registry extension.Registry, cfg *toolExecConfig) (res toolExecResult) {
+	start := time.Now()
+	name, id := toolIdentity(tc)
+	args := ""
+	if tc != nil {
+		args = tc.Function.Arguments
+	}
+	logCall := func(level slog.Level, msg string, extra ...slog.Attr) {
+		attrs := []slog.Attr{
+			slog.Any(obs.KeyTool, name),
+			slog.Any(obs.KeyToolCallID, id),
+			slog.Any(obs.KeyArgs, args),
+		}
+		attrs = append(attrs, extra...)
+		obs.LogRun(runCtx, ctx, level, msg, attrs...)
+	}
 	defer func() {
-		if r := recover(); r != nil {
-			name, id := toolIdentity(tc)
-			res = failedResult(id, name, "tool panicked: "+fmt.Sprint(r),
-				fmt.Errorf("tool %q panicked: %v", name, r))
+		attrs := []slog.Attr{elapsed(start)}
+		if res.Message != nil {
+			attrs = append(attrs,
+				slog.Any(obs.KeyResultBytes, len(res.Message.Content)),
+				slog.Any(obs.KeyResult, res.Message.Content))
+		}
+		attrs = append(attrs, obs.Err(res.Err)...)
+		if res.Err != nil {
+			logCall(slog.LevelWarn, "tool call failed", attrs...)
+		} else {
+			logCall(slog.LevelInfo, "tool call finished", attrs...)
 		}
 	}()
+	defer func() {
+		if r := recover(); r != nil {
+			res = failedResult(id, name, "tool panicked: "+fmt.Sprint(r),
+				fmt.Errorf("tool %q panicked: %v", name, r))
+			logCall(slog.LevelError, "tool call panicked", slog.Any("panic", fmt.Sprint(r)))
+		}
+	}()
+	logCall(slog.LevelInfo, "tool call started")
 
 	// Input guards: a nil call or a nil registry must degrade to an error
 	// payload, never panic (C-series).
@@ -111,6 +144,11 @@ func executeToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Ca
 		Effects: toolkit.EffectiveEffects(selected),
 	}
 	hooks.StampCall(callCtx, callRctx, call)
+	cfg.logTool(callRctx, callCtx, slog.LevelInfo, "tool dispatch started",
+		slog.Any(obs.KeyTool, tc.Function.Name),
+		slog.Any(obs.KeyToolCallID, tc.ID),
+		slog.Any(obs.KeyArgs, tc.Function.Arguments),
+		slog.Any("effects", toolkit.EffectiveEffects(selected)))
 	terminal := func(ctx context.Context, c *extension.Call) (*extension.CallResult, error) {
 		var policy admission.Policy
 		if callRctx != nil && callRctx.Policy() != nil {
@@ -131,15 +169,41 @@ func executeToolCall(ctx context.Context, runCtx runctx.RunContext, tc *model.Ca
 		if !modified {
 			args = c.Args
 		}
+		t0 := time.Now()
 		content, parts, err := runToolResult(ctx, callRctx, selected, args)
+		attrs := []slog.Attr{
+			slog.Any(obs.KeyTool, tc.Function.Name),
+			slog.Any(obs.KeyToolCallID, tc.ID),
+			slog.Any(obs.KeyArgs, args),
+			slog.Any(obs.KeyResultBytes, len(content)),
+			slog.Any(obs.KeyResult, content),
+			slog.Any("parts", len(parts)),
+			slog.Any("modified", modified),
+			obs.Duration(t0),
+		}
+		attrs = append(attrs, obs.Err(err)...)
 		if err != nil {
+			cfg.logTool(callRctx, ctx, slog.LevelError, "tool execution failed", attrs...)
 			return nil, err
 		}
+		cfg.logTool(callRctx, ctx, slog.LevelInfo, "tool execution finished", attrs...)
 		return &extension.CallResult{Content: content, Parts: parts}, nil
 	}
 	callRes, err := dispatchTool(callCtx, callRctx, call, cfg.interceptors, terminal)
 	timedOut := callCtx.Err() == context.DeadlineExceeded
+	if timedOut {
+		cfg.logTool(callRctx, callCtx, slog.LevelWarn, "tool call timed out",
+			slog.Any(obs.KeyTool, tc.Function.Name),
+			slog.Any(obs.KeyToolCallID, tc.ID))
+	}
 	return callRes, timedOut, err
+}
+
+func (cfg *toolExecConfig) logTool(runCtx runctx.RunContext, ctx context.Context, level slog.Level, msg string, attrs ...slog.Attr) {
+	if cfg == nil {
+		return
+	}
+	obs.LogRun(runCtx, ctx, level, msg, attrs...)
 }
 
 // foldToolCallError maps a dispatch error to its structured result. A suspension

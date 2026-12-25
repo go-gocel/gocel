@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/internal/obs"
+	"log/slog"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/go-gocel/gocel/internal/extension/abi"
 )
@@ -211,14 +214,28 @@ func (r *Registry) Specs() []HostSpec {
 // Compile 解析宿主标签并把代码块编译成 Artifact。未知宿主返回明确错误——
 // 调用方必须已注册该宿主（契约优先）——产物不含任何位置也返回错误：既不可
 // 调用也不观察的扩展是编程错误，不是合法扩展（唯一入口 fail-closed）。
-func (r *Registry) Compile(ctx context.Context, runCtx extension.Run, h extension.Host, code []byte) (Artifact, error) {
+func (r *Registry) Compile(ctx context.Context, runCtx extension.Run, h extension.Host, code []byte) (art Artifact, err error) {
+	start := time.Now()
+	defer func() {
+		attrs := []slog.Attr{
+			slog.Any("host", string(h)),
+			slog.Int("code_bytes", len(code)),
+			obs.Duration(start),
+		}
+		attrs = append(attrs, obs.Err(err)...)
+		if err != nil {
+			obs.Log(obs.FromContext(ctx), ctx, slog.LevelWarn, "host compile failed", attrs...)
+			return
+		}
+		obs.Log(obs.FromContext(ctx), ctx, slog.LevelDebug, "host compile finished", attrs...)
+	}()
 	r.mu.RLock()
 	entry, ok := r.hosts[h]
 	r.mu.RUnlock()
 	if !ok {
 		return Artifact{}, fmt.Errorf("host: no compiler registered for %q", h)
 	}
-	art, err := entry.compile(ctx, runCtx, code)
+	art, err = entry.compile(ctx, runCtx, code)
 	if err != nil {
 		return Artifact{}, err
 	}

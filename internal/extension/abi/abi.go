@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/internal/obs"
+	"log/slog"
+	"time"
 )
 
 // ExtCallable describes an external tool independently of its host. It is pure
@@ -181,7 +184,27 @@ func (a *extCallableAdapter) Description() string { return a.ext.Description }
 
 func (a *extCallableAdapter) Schema() map[string]any { return a.ext.Schema }
 
-func (a *extCallableAdapter) Run(ctx context.Context, env extension.Run, argsJSON string) (string, error) {
+func (a *extCallableAdapter) Run(ctx context.Context, env extension.Run, argsJSON string) (out string, err error) {
+	start := time.Now()
+	l := obs.FromContext(ctx)
+	obs.Log(l, ctx, slog.LevelDebug, "extension host invoke started",
+		slog.Any(obs.KeyTool, a.ext.Name),
+		slog.Any("source", string(a.ext.Source)),
+		slog.Int("args_bytes", len(argsJSON)))
+	defer func() {
+		attrs := []slog.Attr{
+			slog.Any(obs.KeyTool, a.ext.Name),
+			slog.Any("source", string(a.ext.Source)),
+			slog.Int(obs.KeyResultBytes, len(out)),
+			obs.Duration(start),
+		}
+		attrs = append(attrs, obs.Err(err)...)
+		if err != nil {
+			obs.Log(l, ctx, slog.LevelWarn, "extension host invoke failed", attrs...)
+		} else {
+			obs.Log(l, ctx, slog.LevelDebug, "extension host invoke finished", attrs...)
+		}
+	}()
 	return a.inv.Invoke(ctx, env, argsJSON)
 }
 

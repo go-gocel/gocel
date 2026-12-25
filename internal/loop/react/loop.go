@@ -8,8 +8,11 @@ import (
 	"github.com/go-gocel/gocel/event"
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"github.com/go-gocel/gocel/internal/obs"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/result"
+	"log/slog"
+	"time"
 )
 
 // React is the generic ReAct agent loop. It drives the model/tool cycle
@@ -44,16 +47,35 @@ var _ Kernel = (*React)(nil)
 //
 // Run 执行 ReAct 循环并返回结果。Result.Messages 携带本轮轨迹(新输入加上
 // 循环产出的一切),而非整段会话--会话仍是持久状态。
-func (s *React) Run(ctx context.Context, runCtx runctx.RunContext, ports loopports.Ports, input *KernelInput) *result.Result {
+func (s *React) Run(ctx context.Context, runCtx runctx.RunContext, ports loopports.Ports, input *KernelInput) (out *result.Result) {
+	start := time.Now()
+	defer func() {
+		attrs := []slog.Attr{obs.Duration(start)}
+		attrs = append(attrs, resultAttrs(out)...)
+		if out != nil && out.Err != nil {
+			logRun(runCtx, ctx, slog.LevelError, "kernel run finished with error", attrs...)
+		} else {
+			logRun(runCtx, ctx, slog.LevelInfo, "kernel run finished", attrs...)
+		}
+	}()
 	if input == nil {
-		return runResult(nil, nil, result.TerminateError, errors.New("react: nil input"))
+		err := errors.New("react: nil input")
+		logRunErr(runCtx, ctx, slog.LevelError, "kernel run rejected nil input", err)
+		return runResult(nil, nil, result.TerminateError, err)
 	}
 	if input.Conversation == nil {
-		return runResult(nil, nil, result.TerminateError, errors.New("react: nil conversation"))
+		err := errors.New("react: nil conversation")
+		logRunErr(runCtx, ctx, slog.LevelError, "kernel run rejected nil conversation", err)
+		return runResult(nil, nil, result.TerminateError, err)
 	}
 	conv := input.Conversation
-
 	maxSteps := input.MaxSteps
+	logRun(runCtx, ctx, slog.LevelInfo, "kernel run started",
+		slog.Any(obs.KeyAgent, input.AgentName),
+		slog.Any(obs.KeyMessageCount, len(input.Input)),
+		slog.Any("max_steps", maxSteps),
+		slog.Any("stream", input.StreamMode),
+		slog.Any("conversation_type", convType(conv)))
 	// Events leave through the single publish endpoint: the run context stamps
 	// run identity and forwards to the execution's bound Channel (D3).
 	emit := func(ctx context.Context, ev *event.Frame) {
@@ -66,6 +88,7 @@ func (s *React) Run(ctx context.Context, runCtx runctx.RunContext, ports looppor
 	// input plus every message the loop appends) and the accumulated usage.
 	cur := &reactCursor{produced: make([]*model.Message, 0, len(input.Input)+4)}
 	if len(input.Input) > 0 {
+		logConversationAppend(runCtx, ctx, "input", conv, len(input.Input))
 		conv.Append(input.Input...)
 		cur.produced = append(cur.produced, input.Input...)
 	}
@@ -84,11 +107,24 @@ func (s *React) Run(ctx context.Context, runCtx runctx.RunContext, ports looppor
 		)
 		ctx, res, done = s.runOneStep(ctx, runCtx, ports, input, conv, emit, cur, step, maxSteps)
 		if done {
+			if res != nil && res.Reason == result.TerminateMaxSteps {
+				logRun(runCtx, ctx, slog.LevelWarn, "step budget exhausted",
+					slog.Any("max_steps", maxSteps))
+			}
 			return res
 		}
 	}
 
+	logRun(runCtx, ctx, slog.LevelWarn, "step budget exhausted",
+		slog.Any("max_steps", maxSteps))
 	return runResult(cur.produced, cur.usage, result.TerminateMaxSteps, nil)
+}
+
+func convType(c conversation.Conversation) string {
+	if c == nil {
+		return "<nil>"
+	}
+	return fmt.Sprintf("%T", c)
 }
 
 // reactCursor carries the loop's mutable accumulators between steps: the run
@@ -121,18 +157,23 @@ func (s *React) runOneStep(
 	step, maxSteps int,
 ) (context.Context, *result.Result, bool) {
 	if ctx.Err() != nil {
+		logRunErr(runCtx, ctx, slog.LevelInfo, "step skipped: context ended", ctx.Err(),
+			slog.Any(obs.KeyStep, step))
 		return ctx, runResult(cur.produced, cur.usage, result.TerminateCanceled, ctx.Err()), true
 	}
 
 	// Step-boundary safe point: consume steering inputs injected on the
 	// channel. Model/tool calls in flight are never split.
 	if err := applySteering(ctx, runCtx, conv, &cur.produced); err != nil {
+		logRunErr(runCtx, ctx, slog.LevelError, "steering input failed", err,
+			slog.Any(obs.KeyStep, step))
 		return ctx, runResult(cur.produced, cur.usage, result.TerminateError, err), true
 	}
 
 	// Apply the window policy, then build the bounded context. Context
 	// returns an isolated copy, so an interceptor rewriting the model call
 	// can never mutate the durable conversation.
+	compactStart := time.Now()
 	if err := conv.Compact(ctx); err != nil {
 		// The context is bounded either way; what was lost is the summary.
 		// Surface it on the stream — a silent fall-back to the elision note
@@ -140,9 +181,24 @@ func (s *React) runOneStep(
 		//
 		// 上下文无论如何都被限定了；丢失的是摘要。把它放到流上——静默回退到省略
 		// 说明会隐藏一笔模型即将付出的代价。
+		logRunErr(runCtx, ctx, slog.LevelWarn, "conversation compact failed", err,
+			slog.Any(obs.KeyStep, step),
+			slog.String("conversation_type", convType(conv)),
+			obs.Duration(compactStart))
 		runCtx.Emit(ctx, event.CompactionFailedFrame(err))
+	} else {
+		logRun(runCtx, ctx, slog.LevelDebug, "conversation compacted",
+			slog.Any(obs.KeyStep, step),
+			slog.String("conversation_type", convType(conv)),
+			obs.Duration(compactStart))
 	}
+	contextStart := time.Now()
 	msgs := conv.Context(ctx)
+	logRun(runCtx, ctx, slog.LevelInfo, "conversation context built",
+		slog.Any(obs.KeyStep, step),
+		slog.Any(obs.KeyMessageCount, len(msgs)),
+		slog.String("conversation_type", convType(conv)),
+		obs.Duration(contextStart))
 
 	// Resume position (P7): a trailing assistant message whose tool calls
 	// have no results yet means a previous run suspended mid-tool-phase.
@@ -154,6 +210,9 @@ func (s *React) runOneStep(
 	// 工具阶段挂起。在再次询问模型前恰好执行缺失的调用——会话是位置的单一来源，
 	// 故已提交的调用不会重跑。
 	if pending := pendingToolCalls(msgs); len(pending) > 0 {
+		logRun(runCtx, ctx, slog.LevelInfo, "resuming pending tool calls",
+			slog.Any(obs.KeyStep, step),
+			slog.Any(obs.KeyCount, len(pending)))
 		return s.runPendingToolPhase(ctx, runCtx, ports, conv, emit, cur, pending)
 	}
 
@@ -171,6 +230,8 @@ func (s *React) runOneStep(
 	})
 
 	if errors.Is(err, runctx.ErrInputSuspended) {
+		logRun(runCtx, ctx, slog.LevelInfo, "run parked awaiting input",
+			slog.Any(obs.KeyStep, step))
 		return ctx, runResult(cur.produced, cur.usage, result.TerminateAwaitingInput, nil), true
 	}
 	// An orderly stop is a control signal, not a failure: the loop halts and
@@ -179,28 +240,35 @@ func (s *React) runOneStep(
 	// 有序停止是控制信号而非失败：循环停下，原因作为中止抵达调用方，区别于
 	// TerminateError。
 	if r := stopResult(cur.produced, cur.usage, err); r != nil {
+		logRunErr(runCtx, ctx, slog.LevelWarn, "run stopped by control signal", err,
+			slog.Any(obs.KeyStep, step))
 		return ctx, r, true
 	}
 	if err != nil {
-		// A context that ended while a call was in flight is a cancellation,
-		// not a failure. The step-entry check above only sees a context that was
-		// already over; this one ended mid-request, so the only evidence left is
-		// the context itself. Reporting it as an error would make an aborted run
-		// indistinguishable from a provider fault, and a retry policy would then
-		// retry a run its caller cancelled.
-		//
-		// 在调用飞行途中结束的上下文是取消，不是失败。上面的步骤入口检查只能看到已经
-		// 结束的上下文；这一个在请求中途结束，故只剩上下文本身作证据。报成错误会使
-		// 中止的运行与 provider 故障不可区分，重试策略随后就会重试调用方已取消的运行。
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return ctx, runResult(cur.produced, cur.usage, result.TerminateCanceled, ctxErr), true
-		}
-		return ctx, runResult(cur.produced, cur.usage, result.TerminateError, err), true
+		r, done := s.mapStepError(ctx, runCtx, cur, err, step)
+		return ctx, r, done
 	}
 	if stepRes != nil {
 		return ctx, stepRes, true
 	}
 	return ctx, nil, false
+}
+
+// mapStepError maps a step failure to its terminal result. A context that
+// ended while a call was in flight is a cancellation, not a failure: only the
+// context itself distinguishes an aborted run from a provider fault.
+//
+// mapStepError 把步骤失败映射为终态结果。在调用飞行途中结束的上下文是取消而非
+// 失败：只有上下文本身能把中止的运行与 provider 故障区分开。
+func (s *React) mapStepError(ctx context.Context, runCtx runctx.RunContext, cur *reactCursor, err error, step int) (*result.Result, bool) {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		logRunErr(runCtx, ctx, slog.LevelInfo, "run canceled during step", ctxErr,
+			slog.Any(obs.KeyStep, step))
+		return runResult(cur.produced, cur.usage, result.TerminateCanceled, ctxErr), true
+	}
+	logRunErr(runCtx, ctx, slog.LevelError, "step failed", err,
+		slog.Any(obs.KeyStep, step))
+	return runResult(cur.produced, cur.usage, result.TerminateError, err), true
 }
 
 // runPendingToolPhase executes the tool calls a suspended run left unresolved,
@@ -221,6 +289,9 @@ func (s *React) runPendingToolPhase(
 	pending []model.Call,
 ) (context.Context, *result.Result, bool) {
 	results, phaseErr := execToolPhase(ctx, runCtx, ports, &model.Message{ToolCalls: pending}, func(ev *event.Frame) { emit(ctx, ev) })
+	logRunErr(runCtx, ctx, slog.LevelInfo, "pending tool phase finished", phaseErr,
+		slog.Any(obs.KeyCount, len(results)))
+	logConversationAppend(runCtx, ctx, "pending_tool_results", conv, len(results))
 	conv.Append(results...)
 	cur.produced = append(cur.produced, results...)
 	if phaseErr == nil {
@@ -256,13 +327,35 @@ func (s *React) runStepBody(
 ) (context.Context, *loopports.StepInfo, *result.Result, error) {
 	stepMsgs := info.Messages
 
+	modelStart := time.Now()
 	resp, usage, modelErr := callModel(ctx, runCtx, ports, stepMsgs, input.InitialGenOpts, input.StreamMode, func(ev *event.Frame) { emit(ctx, ev) })
 	if modelErr != nil {
+		logRunErr(runCtx, ctx, slog.LevelError, "step model call failed", modelErr,
+			slog.Any(obs.KeyStep, step), obs.Duration(modelStart))
 		return ctx, info, nil, fmt.Errorf("step %d: %w", step, modelErr)
 	}
 	if resp == nil {
-		return ctx, info, nil, fmt.Errorf("step %d: empty model response", step)
+		err := fmt.Errorf("step %d: empty model response", step)
+		logRunErr(runCtx, ctx, slog.LevelError, "step model response empty", err,
+			slog.Any(obs.KeyStep, step), obs.Duration(modelStart))
+		return ctx, info, nil, err
 	}
+	attrs := []slog.Attr{
+		slog.Any(obs.KeyStep, step),
+		slog.Any(obs.KeyRole, string(resp.Role)),
+		slog.Any(obs.KeyContentBytes, len(resp.Content)),
+		slog.Any("reasoning_bytes", len(resp.ReasoningContent)),
+		slog.Any("tool_calls", len(resp.ToolCalls)),
+		slog.Any("content", resp.Content),
+		obs.Duration(modelStart),
+	}
+	if usage != nil {
+		attrs = append(attrs,
+			slog.Any(obs.KeyTokens, usage.TotalTokens),
+			slog.Any("prompt_tokens", usage.PromptTokens),
+			slog.Any("completion_tokens", usage.CompletionTokens))
+	}
+	logRun(runCtx, ctx, slog.LevelInfo, "step model response", attrs...)
 	// An assistant message with no content, no tool calls and no content parts
 	// is a provider artefact — e.g. a 200 response with an empty stream — and
 	// must not be committed. The Window already guards against these in Append,
@@ -273,19 +366,30 @@ func (s *React) runStepBody(
 	// 产物——例如空流的 200 响应——不得提交。Window 在 Append 中已防御这一点，但
 	// 在此拒绝它能让调用方拿到可操作的错误，而非静默跳过。
 	if resp.Content == "" && len(resp.ToolCalls) == 0 && len(resp.ContentParts) == 0 {
-		return ctx, info, nil, fmt.Errorf("step %d: empty model response", step)
+		err := fmt.Errorf("step %d: empty model response", step)
+		logRunErr(runCtx, ctx, slog.LevelError, "step model response unusable", err)
+		return ctx, info, nil, err
 	}
 	if usage != nil {
 		cur.usage = accumulateUsage(cur.usage, usage)
 	}
 
+	logConversationAppend(runCtx, ctx, "assistant_response", conv, 1)
 	conv.Append(resp)
 	cur.produced = append(cur.produced, resp)
 	stepMsgs = append(stepMsgs, resp)
 
 	hasToolCalls := len(resp.ToolCalls) > 0
 	if hasToolCalls {
+		logRun(runCtx, ctx, slog.LevelInfo, "tool phase started",
+			slog.Any(obs.KeyStep, step),
+			slog.Any(obs.KeyCount, len(resp.ToolCalls)),
+			slog.Any(obs.KeyNames, callNames(resp.ToolCalls)))
 		results, phaseErr := execToolPhase(ctx, runCtx, ports, resp, func(ev *event.Frame) { emit(ctx, ev) })
+		logRunErr(runCtx, ctx, slog.LevelInfo, "tool phase finished", phaseErr,
+			slog.Any(obs.KeyStep, step),
+			slog.Any(obs.KeyCount, len(results)))
+		logConversationAppend(runCtx, ctx, "tool_results", conv, len(results))
 		conv.Append(results...)
 		cur.produced = append(cur.produced, results...)
 		stepMsgs = append(stepMsgs, results...)
@@ -306,9 +410,19 @@ func (s *React) runStepBody(
 	info.HasToolCalls = hasToolCalls
 
 	if !hasToolCalls {
+		logRun(runCtx, ctx, slog.LevelInfo, "step finished: final answer",
+			slog.Any(obs.KeyStep, step))
 		return ctx, info, runResult(cur.produced, cur.usage, result.TerminateFinished, nil), nil
 	}
 	return ctx, info, nil, nil
+}
+
+func callNames(calls []model.Call) []string {
+	names := make([]string, 0, len(calls))
+	for _, c := range calls {
+		names = append(names, c.Function.Name)
+	}
+	return names
 }
 
 // applySteering drains the execution channel at a step boundary and folds

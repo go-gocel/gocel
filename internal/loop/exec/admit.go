@@ -8,6 +8,8 @@ import (
 	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/hitl"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"github.com/go-gocel/gocel/internal/obs"
+	"log/slog"
 )
 
 // Admit judges a tool call against the run's policy: one admission.Request per effect
@@ -43,11 +45,17 @@ import (
 // 回复——拒绝之。挂起型 resolver 传播 runctx.ErrInputSuspended，使运行停驻并凭待决记录恢复。
 func Admit(ctx context.Context, runCtx runctx.RunContext, policy admission.Policy, provided admission.EffectSet, required admission.EffectSet, args string, of RequestOf) (edited string, modified bool, err error) {
 	if policy == nil {
+		obs.LogRun(runCtx, ctx, slog.LevelWarn, "admission denied: no policy")
 		return "", false, &NotAuthorizedError{Reason: "no policy"}
 	}
 	full := admission.Intersect(admission.Provided(provided), policy)
 	for _, e := range required.Effects() {
 		r := of(e, args)
+		obs.LogRun(runCtx, ctx, slog.LevelInfo, "admission judging effect",
+			slog.Any(obs.KeyTool, r.Tool),
+			slog.Any("effect", e.String()),
+			slog.Any("resource", describeResource(r.Resource)),
+			slog.Any(obs.KeyArgs, args))
 		if unresolved, isUnresolved := r.Resource.(admission.Unresolved); isUnresolved {
 			// Carry the resolver's underlying error: the model reading this
 			// refusal must learn WHY the target could not be named (e.g. the
@@ -56,22 +64,42 @@ func Admit(ctx context.Context, runCtx runctx.RunContext, policy admission.Polic
 			//
 			// 携带解析器的底层错误：读到这条拒绝的模型必须知道目标为何无法指明
 			// （如路径逃逸工作区根），否则它无法自我纠正，只会重试同类调用。
+			obs.LogRun(runCtx, ctx, slog.LevelWarn, "admission unresolved resource",
+				slog.Any(obs.KeyTool, r.Tool),
+				slog.Any("effect", e.String()),
+				slog.Any("reason", describeResource(r.Resource)))
 			return "", false, &NotAuthorizedError{Tool: r.Tool, Reason: r.Tool + " could not name the target of " + r.Effect.String() + ": " + unresolved.Err}
 		}
 		d := full.Decide(r)
+		obs.LogRun(runCtx, ctx, slog.LevelInfo, "admission decision",
+			slog.Any(obs.KeyTool, r.Tool),
+			slog.Any("effect", e.String()),
+			slog.Any("decision", d.Kind),
+			slog.Any(obs.KeyReason, d.Reason))
 		switch d.Kind {
 		case admission.Deny:
 			return "", false, &NotAuthorizedError{Tool: r.Tool, Reason: d.Reason}
 		case admission.Ask:
+			obs.LogRun(runCtx, ctx, slog.LevelInfo, "admission asking human",
+				slog.Any(obs.KeyTool, r.Tool),
+				slog.Any("effect", e.String()))
 			verdict, reply, hasArgs, err := askHuman(ctx, runCtx, r)
 			if err != nil {
 				if errors.Is(err, hitl.ErrInputUnavailable) {
 					// Nobody to ask is a refusal, same shape as "reject":
 					// the call is not authorized, not broken.
+					obs.LogRun(runCtx, ctx, slog.LevelWarn, "admission ask unavailable",
+						append([]slog.Attr{slog.Any(obs.KeyTool, r.Tool)}, obs.Err(err)...)...)
 					return "", false, &NotAuthorizedError{Tool: r.Tool, Reason: "ask: " + err.Error()}
 				}
+				obs.LogRun(runCtx, ctx, slog.LevelWarn, "admission ask failed",
+					append([]slog.Attr{slog.Any(obs.KeyTool, r.Tool)}, obs.Err(err)...)...)
 				return "", false, err // runctx.ErrInputSuspended and transport errors reach the kernel as themselves
 			}
+			obs.LogRun(runCtx, ctx, slog.LevelInfo, "admission human verdict",
+				slog.Any(obs.KeyTool, r.Tool),
+				slog.Any("verdict", verdict),
+				slog.Any("modified", hasArgs))
 			if verdict == InboundApprovalApprove {
 				continue
 			}
