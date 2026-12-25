@@ -17,6 +17,14 @@ type NoticeKind string
 // 情况下被限定。
 const NoticeCompaction NoticeKind = "compaction"
 
+// NoticeModelRetry is a notice about a retryable model call failure: a retry
+// attempt is starting. Err carries the provider's failure message and Meta
+// carries the retry number / max retries so observers can render progress.
+//
+// NoticeModelRetry 是关于可重试模型调用失败的通知：一次重试即将开始。Err 携带
+// 提供方错误消息，Meta 携带当前重试次数/最大重试次数，供观测方展示进度。
+const NoticeModelRetry NoticeKind = "model_retry"
+
 // Notice is a structured asynchronous completion notification. It travels as
 // a FrameMark frame (MarkNotice) on the execution's Channel; strategies decide
 // whether and how to surface it to the model (by default it stays out of the

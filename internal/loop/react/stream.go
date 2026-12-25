@@ -8,7 +8,6 @@ import (
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/obs"
 	"github.com/go-gocel/gocel/model"
-	"github.com/go-gocel/gocel/result"
 	"io"
 	"log/slog"
 	"strings"
@@ -20,28 +19,37 @@ func callModel(ctx context.Context, runCtx runctx.RunContext, ports loopports.Po
 	logRun(runCtx, ctx, slog.LevelDebug, "kernel model call dispatch",
 		slog.Any(obs.KeyMessageCount, len(msgs)),
 		slog.Any("stream", stream))
-	if !stream {
-		resp, usage, err := ports.CallModel(ctx, runCtx, msgs, genOpts...)
-		if err != nil {
-			logRunErr(runCtx, ctx, slog.LevelError, "kernel model call returned error", err, obs.Duration(start))
+	for attempt := 0; ; attempt++ {
+		resp, usage, err := callModelAttempt(ctx, runCtx, ports, msgs, genOpts, stream, send)
+		if err == nil {
+			logRun(runCtx, ctx, slog.LevelDebug, "kernel model call returned",
+				obs.Duration(start),
+				slog.Int("attempt", attempt),
+				slog.Any(obs.KeyContentBytes, len(msgContent(resp))))
+			return stampUsage(resp, usage), usage, nil
+		}
+		if attempt >= maxModelRetries || ctx.Err() != nil || !retryableModelError(err) {
+			logRunErr(runCtx, ctx, slog.LevelError, "kernel model call failed", err,
+				obs.Duration(start), slog.Int("attempt", attempt))
 			return nil, nil, err
 		}
-		logRun(runCtx, ctx, slog.LevelDebug, "kernel model call returned", append([]slog.Attr{obs.Duration(start)}, resultAttrs(&result.Result{Content: msgContent(resp), TokenUsage: usage})...)...)
-		return stampUsage(resp, usage), usage, err
+		emitModelRetry(runCtx, ctx, send, attempt+1, err)
+		if waitErr := waitModelRetry(ctx, attempt+1); waitErr != nil {
+			logRunErr(runCtx, ctx, slog.LevelInfo, "model retry wait canceled", waitErr)
+			return nil, nil, waitErr
+		}
+	}
+}
+
+func callModelAttempt(ctx context.Context, runCtx runctx.RunContext, ports loopports.Ports, msgs []*model.Message, genOpts []model.GenOption, stream bool, send func(*event.Frame)) (*model.Message, *model.TokenUsage, error) {
+	if !stream {
+		return ports.CallModel(ctx, runCtx, msgs, genOpts...)
 	}
 	reader, err := ports.CallModelStream(ctx, runCtx, msgs, genOpts...)
 	if err != nil {
-		logRunErr(runCtx, ctx, slog.LevelError, "kernel stream model call failed to open", err, obs.Duration(start))
 		return nil, nil, err
 	}
-	resp, usage, err := collectStream(ctx, runCtx, reader, send)
-	if err != nil {
-		logRunErr(runCtx, ctx, slog.LevelError, "kernel stream model call failed", err, obs.Duration(start))
-		return nil, nil, err
-	}
-	logRun(runCtx, ctx, slog.LevelDebug, "kernel stream model call returned",
-		append([]slog.Attr{obs.Duration(start)}, resultAttrs(&result.Result{Content: msgContent(resp), TokenUsage: usage})...)...)
-	return stampUsage(resp, usage), usage, nil
+	return collectStream(ctx, runCtx, reader, send)
 }
 
 func msgContent(m *model.Message) string {

@@ -101,10 +101,15 @@ window、内置工具、扩展宿主）。自定义 `ChatModel` / `Conversation`
 - **Changes at run time** — `a.Apply(opts...)` installs further extensions or
   changes the policy, prompt, step budget or resolver; the next turn sees
   them. Model, name and workspace are construction facts and are refused.
+- **Retryable model failures** — retryable `*model.ModelError`s (including
+  HTTP 200 SSE error frames, 408/429/5xx) get 3 retries with backoff; each
+  retry emits a `MarkNotice` frame (`NoticeModelRetry`) on the event stream so
+  consumers can see the retry progress.
 
 默认给你：window 会话策略（预算裁剪 + 模型摘要压缩，手动压缩是契约方法）、
 运行时原子增删工具、事件帧流（人工介入走同一通道）、逐调用副作用准入、
-运行中追加变更（下一轮生效）。
+运行中追加变更（下一轮生效）、可重试模型失败自动重试 3 次并发送
+`NoticeModelRetry` 事件帧。
 
 ## Layout
 
