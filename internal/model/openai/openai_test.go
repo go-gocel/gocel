@@ -643,3 +643,36 @@ func TestGenerate_HTTP200ErrorEnvelopeIsModelError(t *testing.T) {
 		t.Fatalf("ModelError = %+v", me)
 	}
 }
+
+func TestStream_ErrorFrameFlexibleShapes(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		frame     string
+		retryable bool
+		contains  string
+	}{
+		{"string status", `{"error":{"message":"upstream failed","type":"api_error","status":"503"}}`, true, "upstream failed"},
+		{"string error", `{"error":"gateway HTTP 429 rate limited"}`, true, "HTTP 429"},
+		{"string code", `{"error":{"message":"bad gateway","code":"502"}}`, true, "bad gateway"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, _ := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				sse(w, tc.frame)
+			})
+			reader, err := mustNew(t, srv.URL).Stream(context.Background(), []*model.Message{model.NewUserMessage("hi")})
+			if err != nil {
+				t.Fatalf("Stream: %v", err)
+			}
+			_, err = reader.Recv()
+			_ = reader.Close()
+			var me *model.ModelError
+			if !errors.As(err, &me) {
+				t.Fatalf("Recv = %v, want *model.ModelError", err)
+			}
+			if me.Retryable != tc.retryable || !strings.Contains(me.Message, tc.contains) {
+				t.Fatalf("ModelError = %+v, want retryable=%v contains %q", me, tc.retryable, tc.contains)
+			}
+		})
+	}
+}

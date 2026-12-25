@@ -36,6 +36,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/go-gocel/gocel/internal/obs"
+	"github.com/go-gocel/gocel/internal/retry"
 	"github.com/go-gocel/gocel/model"
 	"io"
 	"log/slog"
@@ -189,6 +190,19 @@ func NewTransport(cfg TransportConfig) *Transport {
 	return &Transport{cfg: cfg, client: client}
 }
 
+// maxRetriesFor returns the transport retry budget for ctx. A caller-owned
+// retry policy (set by the React loop) suppresses transport retries so the
+// total attempt budget is not multiplied across layers.
+//
+// maxRetriesFor 返回 ctx 对应的传输重试预算。调用方拥有的重试策略（由 React
+// 循环设置）会抑制传输重试，避免总尝试预算跨层相乘。
+func (t *Transport) maxRetriesFor(ctx context.Context) int {
+	if retry.CallerOwns(ctx) {
+		return 0
+	}
+	return t.cfg.MaxRetries
+}
+
 // exponentialBackoff returns 250ms, 500ms, 1s, ... capped at 8s.
 // exponentialBackoff 返回 250ms、500ms、1s……上限 8s。
 func exponentialBackoff(attempt int) time.Duration {
@@ -209,6 +223,7 @@ func exponentialBackoff(attempt int) time.Duration {
 // *model.ModelError。
 func (t *Transport) Do(ctx context.Context, method, path string, header http.Header, body []byte) ([]byte, int, error) {
 	start := time.Now()
+	maxRetries := t.maxRetriesFor(ctx)
 	logTransport(ctx, slog.LevelDebug, "http request started",
 		slog.Any(obs.KeyModel, t.cfg.Model),
 		slog.Any("method", method),
@@ -242,7 +257,7 @@ func (t *Transport) Do(ctx context.Context, method, path string, header http.Hea
 			return raw, status, nil
 		}
 		lastErr = err
-		if !retryable(err) || attempt >= t.cfg.MaxRetries || ctx.Err() != nil {
+		if !retryable(err) || attempt >= maxRetries || ctx.Err() != nil {
 			logTransport(ctx, slog.LevelWarn, "http request failed",
 				slog.Any(obs.KeyModel, t.cfg.Model),
 				slog.Any("attempt", attempt),
@@ -270,6 +285,7 @@ func (t *Transport) Do(ctx context.Context, method, path string, header http.Hea
 // 已部分消费的生成。
 func (t *Transport) DoStream(ctx context.Context, path string, header http.Header, body []byte) (io.ReadCloser, error) {
 	start := time.Now()
+	maxRetries := t.maxRetriesFor(ctx)
 	logTransport(ctx, slog.LevelDebug, "http stream request started",
 		slog.Any(obs.KeyModel, t.cfg.Model),
 		slog.Any("path", path),
@@ -299,7 +315,7 @@ func (t *Transport) DoStream(ctx context.Context, path string, header http.Heade
 			return rc, nil
 		}
 		lastErr = err
-		if !retryable(err) || attempt >= t.cfg.MaxRetries || ctx.Err() != nil {
+		if !retryable(err) || attempt >= maxRetries || ctx.Err() != nil {
 			logTransport(ctx, slog.LevelWarn, "http stream request failed",
 				slog.Any(obs.KeyModel, t.cfg.Model),
 				slog.Any("attempt", attempt),

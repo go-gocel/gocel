@@ -133,8 +133,8 @@ type chatResponse struct {
 		Message      wireMessage `json:"message"`
 		FinishReason string      `json:"finish_reason"`
 	} `json:"choices"`
-	Usage *wireUsage `json:"usage,omitempty"`
-	Error *wireError `json:"error,omitempty"`
+	Usage *wireUsage      `json:"usage,omitempty"`
+	Error json.RawMessage `json:"error,omitempty"`
 }
 
 // wireError is an OpenAI-compatible error payload. Gateways often wrap an
@@ -149,7 +149,7 @@ type wireError struct {
 	Message string          `json:"message"`
 	Type    string          `json:"type"`
 	Code    json.RawMessage `json:"code,omitempty"`
-	Status  int             `json:"status,omitempty"`
+	Status  json.RawMessage `json:"status,omitempty"`
 }
 
 // streamChunk is one SSE frame of a streaming completion. A chunk may carry
@@ -163,8 +163,8 @@ type streamChunk struct {
 		Delta        wireMessage `json:"delta"`
 		FinishReason string      `json:"finish_reason"`
 	} `json:"choices"`
-	Usage *wireUsage `json:"usage,omitempty"`
-	Error *wireError `json:"error,omitempty"`
+	Usage *wireUsage      `json:"usage,omitempty"`
+	Error json.RawMessage `json:"error,omitempty"`
 }
 
 // wireUsage is the provider's token report.

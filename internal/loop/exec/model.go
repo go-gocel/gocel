@@ -34,11 +34,13 @@ func (rt *Executor) injectTools(ctx context.Context, opts []model.GenOption) []m
 }
 
 // CallModel calls the model with the given messages and generation options.
-// The call runs through the interceptor chain (OnInterceptor) — retry /
-// breaker / limiter live there, not here.
+// The executor itself performs one attempt and runs the interceptor chain
+// (OnInterceptor); retry/breaker/limiter interceptors live there, while the
+// React loop owns the outer retryable-ModelError retry budget and its events.
 //
-// CallModel 用给定消息与生成选项调用模型。调用经过拦截器链
-// （OnInterceptor）——重试/熔断/限流住在那里，不在这里。
+// CallModel 用给定消息与生成选项调用模型。执行器自身只尝试一次并运行拦截器链
+// （OnInterceptor）；重试/熔断/限流拦截器住在链上，而 React 循环拥有外层可重试
+// ModelError 的重试预算与事件。
 func (rt *Executor) CallModel(ctx context.Context, runCtx runctx.RunContext, msgs []*model.Message, opts ...model.GenOption) (*model.Message, *model.TokenUsage, error) {
 	if rt == nil || rt.model == nil {
 		return nil, nil, ErrNilModel

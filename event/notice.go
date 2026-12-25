@@ -18,8 +18,9 @@ type NoticeKind string
 const NoticeCompaction NoticeKind = "compaction"
 
 // NoticeModelRetry is a notice about a retryable model call failure: a retry
-// attempt is starting. Err carries the provider's failure message and Meta
-// carries the retry number / max retries so observers can render progress.
+// attempt is starting. Err carries the provider's failure message; Meta
+// carries attempt, max_retries, and discard_partial_output (true means partial
+// output from the failed attempt must be discarded/replaced by the consumer).
 //
 // NoticeModelRetry 是关于可重试模型调用失败的通知：一次重试即将开始。Err 携带
 // 提供方错误消息，Meta 携带当前重试次数/最大重试次数，供观测方展示进度。

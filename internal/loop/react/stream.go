@@ -7,6 +7,7 @@ import (
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
 	"github.com/go-gocel/gocel/internal/obs"
+	"github.com/go-gocel/gocel/internal/retry"
 	"github.com/go-gocel/gocel/model"
 	"io"
 	"log/slog"
@@ -16,11 +17,12 @@ import (
 
 func callModel(ctx context.Context, runCtx runctx.RunContext, ports loopports.Ports, msgs []*model.Message, genOpts []model.GenOption, stream bool, send func(*event.Frame)) (*model.Message, *model.TokenUsage, error) {
 	start := time.Now()
+	callCtx := retry.WithCallerOwner(ctx)
 	logRun(runCtx, ctx, slog.LevelDebug, "kernel model call dispatch",
 		slog.Any(obs.KeyMessageCount, len(msgs)),
 		slog.Any("stream", stream))
 	for attempt := 0; ; attempt++ {
-		resp, usage, err := callModelAttempt(ctx, runCtx, ports, msgs, genOpts, stream, send)
+		resp, usage, err := callModelAttempt(callCtx, runCtx, ports, msgs, genOpts, stream, send)
 		if err == nil {
 			logRun(runCtx, ctx, slog.LevelDebug, "kernel model call returned",
 				obs.Duration(start),

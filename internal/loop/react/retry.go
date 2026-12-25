@@ -53,6 +53,14 @@ func waitModelRetry(ctx context.Context, attempt int) error {
 	}
 }
 
+// emitModelRetry publishes a retry notice before the next attempt starts. When
+// a stream failed after emitting partial tokens, the notice marks
+// discard_partial_output so consumers can discard/replace the failed
+// attempt's output rather than concatenating a duplicate transcript.
+//
+// emitModelRetry 在下次尝试开始前发布重试通知。当流在已发出部分 token 后失败
+// 时，通知标记 discard_partial_output，使消费方能丢弃/替换失败尝试的输出，而
+// 不是拼接出重复文本。
 func emitModelRetry(runCtx runctx.RunContext, ctx context.Context, send func(*event.Frame), attempt int, err error) {
 	logRun(runCtx, ctx, slog.LevelWarn, "model call retrying",
 		slog.Int("retry", attempt),
@@ -68,8 +76,9 @@ func emitModelRetry(runCtx runctx.RunContext, ctx context.Context, send func(*ev
 		At:     time.Now(),
 		Err:    err.Error(),
 		Meta: map[string]any{
-			"attempt":     attempt,
-			"max_retries": maxModelRetries,
+			"attempt":                attempt,
+			"max_retries":            maxModelRetries,
+			"discard_partial_output": true,
 		},
 	}))
 }

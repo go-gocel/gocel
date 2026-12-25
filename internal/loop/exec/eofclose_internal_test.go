@@ -122,8 +122,9 @@ newline`)
 }
 
 // TestCallModel_ErrorPropagates: a model error surfaces unchanged after
-// exactly one generate attempt — the kernel owns no retry policy (retry is
-// a module built on the interceptor chain).
+// exactly one generate attempt — the executor performs one attempt; outer
+// retryable-ModelError retries live in the React loop and interceptor-level
+// retry modules.
 func TestCallModel_ErrorPropagates(t *testing.T) {
 	m := &countModel{err: errors.New("boom")}
 	rt := NewExecutor(m, nil)

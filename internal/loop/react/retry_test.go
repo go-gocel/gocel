@@ -8,7 +8,10 @@ import (
 	"github.com/go-gocel/gocel/internal/loop/exec"
 	"github.com/go-gocel/gocel/internal/loop/registry"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"github.com/go-gocel/gocel/internal/model/openai"
 	"github.com/go-gocel/gocel/model"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -104,7 +107,7 @@ func TestCallModelRetriesRetryableStreamErrorAndEmitsNotice(t *testing.T) {
 		if n.Status != "retrying" || !strings.Contains(n.Err, "HTTP 503") {
 			t.Fatalf("notice[%d] = %+v", i, n)
 		}
-		if n.Meta["attempt"] != i+1 || n.Meta["max_retries"] != maxModelRetries {
+		if n.Meta["attempt"] != i+1 || n.Meta["max_retries"] != maxModelRetries || n.Meta["discard_partial_output"] != true {
 			t.Fatalf("notice[%d] meta = %+v", i, n.Meta)
 		}
 	}
@@ -218,5 +221,35 @@ func TestReactPublishesRetryNoticeToChannel(t *testing.T) {
 	}
 	if found.Status != "retrying" || !strings.Contains(found.Err, "HTTP 503") {
 		t.Fatalf("retry notice = %+v", found)
+	}
+}
+
+func TestCallModelUnifiesRetryAcrossTransportAndLoop(t *testing.T) {
+	disableRetryBackoff(t)
+	var hits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error":{"message":"upstream HTTP 503","type":"api_error"}}`))
+	}))
+	defer srv.Close()
+
+	provider, err := openai.New(openai.Config{BaseURL: srv.URL, APIKey: "k", Model: "test-model"})
+	if err != nil {
+		t.Fatalf("openai.New: %v", err)
+	}
+	rt := exec.NewExecutor(provider, registry.NewRegistry(nil))
+	var frames []*event.Frame
+	_, _, err = callModel(context.Background(), nil, rt, []*model.Message{model.NewUserMessage("go")}, nil, true, func(f *event.Frame) {
+		frames = append(frames, f)
+	})
+	if err == nil {
+		t.Fatal("callModel = nil error, want retryable 503 failure")
+	}
+	if hits != maxModelRetries+1 {
+		t.Fatalf("HTTP hits = %d, want %d (1 initial + %d retries, no nested transport retries)", hits, maxModelRetries+1, maxModelRetries)
+	}
+	if notices := retryNotices(frames); len(notices) != maxModelRetries {
+		t.Fatalf("retry notices = %d, want %d", len(notices), maxModelRetries)
 	}
 }
