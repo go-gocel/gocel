@@ -353,6 +353,49 @@ files above 2000 lines default to a skeleton.
 500 行：2000 行及以内的文件返回内容（仍按 50KB 截断并给续读 offset），只有超过
 2000 行才默认返回 skeleton。
 
+## v0.10.0 release notes (from v0.9.0)
+
+New diagnostic logging, OpenAI SSE error surfacing, and model-call retries.
+
+**Diagnostic logging.** `agent.WithLogger(l *slog.Logger, level slog.Level)` is
+the single public logging entry. Without it the core emits nothing; the sink
+and format stay user-owned, `Apply` swaps logger and level for the next turn,
+and bundled providers/transport, tools, extension hosts, conversation
+boundaries and session run identity are covered. Custom `ChatModel` /
+`Conversation` implementations and host-owned persistence own their loggers.
+
+**OpenAI error frames.** In-stream SSE `error` frames on HTTP 200 responses
+(and HTTP 200 error envelopes) now surface as `*model.ModelError`, preserving
+the provider message and accepting object/string error shapes and numeric/string
+status/code values. Transient failures such as 408/429/5xx are marked
+retryable instead of surfacing as `empty model response`.
+
+**Retry notices.** Retryable model failures get up to 3 retries with backoff
+(1 initial attempt + 3 retries). The React loop owns the retry budget and
+suppresses transport-internal retries for that call so attempts do not
+multiply across layers. Each retry publishes a `NoticeModelRetry` `MarkNotice`
+frame on the channel carrying `attempt`, `max_retries`, and
+`discard_partial_output` so consumers can replace partial output from the
+failed attempt.
+
+新增诊断日志、OpenAI SSE 错误帧上浮与模型调用重试。
+
+**诊断日志。** `agent.WithLogger(l *slog.Logger, level slog.Level)` 是唯一公开
+日志入口；未配置时核心零输出，落点/格式由使用者决定，`Apply` 可替换 logger 与
+级别并在下一轮生效，覆盖内置 provider/transport、工具、扩展宿主、conversation
+边界与 session 运行身份。自定义 `ChatModel` / `Conversation` 与宿主持久化自行
+持有 logger。
+
+**OpenAI 错误帧。** HTTP 200 流内的 SSE `error` 帧（及 HTTP 200 error 响应体）
+现在返回 `*model.ModelError`，保留提供方消息，兼容对象/字符串错误形态与数字/
+字符串 status/code；408/429/5xx 等瞬时故障标记可重试，不再误报
+`empty model response`。
+
+**重试通知。** 可重试模型失败最多重试 3 次并带退避（首次调用 + 3 次重试）。React
+循环拥有重试预算，并对该次调用抑制 transport 内部重试以避免跨层相乘；每次重试
+在 channel 上发布 `NoticeModelRetry` 通知帧，携带 `attempt`、`max_retries` 与
+`discard_partial_output`，供消费方替换失败尝试的部分输出。
+
 ## Examples
 
 可运行的最小路径，全部用真实模型验证过（模型经环境变量配置）。
