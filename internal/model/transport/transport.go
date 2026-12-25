@@ -459,7 +459,7 @@ func (t *Transport) statusError(status int, raw []byte) *model.ModelError {
 		Code:      model.CodeModelError,
 		Model:     t.cfg.Model,
 		Message:   fmt.Sprintf("HTTP %d: %s", status, extractMessage(raw)),
-		Retryable: retryableStatus(status),
+		Retryable: RetryableStatus(status),
 		Cause:     nil,
 	}
 }
@@ -479,12 +479,14 @@ func (t *Transport) networkError(err error) *model.ModelError {
 	}
 }
 
-// retryableStatus reports whether a status deserves another attempt: rate
+// RetryableStatus reports whether a status deserves another attempt: rate
 // limiting and server-side faults are transient, client errors are not.
+// Dialects use the same classification for HTTP-200 payloads carrying an
+// error status inside the stream.
 //
-// retryableStatus 报告某状态是否值得再试：限流与服务端故障是瞬时的，客户端
-// 错误不是。
-func retryableStatus(status int) bool {
+// RetryableStatus 报告某状态是否值得再试：限流与服务端故障是瞬时的，客户端
+// 错误不是。方言对 HTTP 200 流内部携带错误状态的情况复用同一分类。
+func RetryableStatus(status int) bool {
 	switch status {
 	case http.StatusRequestTimeout, http.StatusTooManyRequests:
 		return true

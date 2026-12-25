@@ -37,6 +37,8 @@ import (
 	"github.com/go-gocel/gocel/model"
 	"io"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -247,6 +249,9 @@ func (p *Provider) Generate(ctx context.Context, msgs []*model.Message, opts ...
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, nil, fmt.Errorf("openai: decode response: %w", err)
 	}
+	if out.Error != nil {
+		return nil, nil, out.Error.toModelError(p.cfg.Model)
+	}
 	if len(out.Choices) == 0 {
 		return nil, nil, errors.New("openai: response has no choices")
 	}
@@ -267,7 +272,7 @@ func (p *Provider) Stream(ctx context.Context, msgs []*model.Message, opts ...mo
 	if err != nil {
 		return nil, err
 	}
-	return newStreamReader(rc), nil
+	return newStreamReader(rc, p.cfg.Model), nil
 }
 
 // encode builds the request body for one call. Streaming always asks for usage
@@ -329,8 +334,9 @@ func (p *Provider) encode(msgs []*model.Message, opts []model.GenOption, stream 
 // 在 [DONE] 哨兵或响应体结束时结束，取先到者。读取按帧进行，故提前停止的调用方
 // 不会读完剩余响应体。
 type streamReader struct {
-	body io.ReadCloser
-	sc   *transport.SSEScanner
+	body  io.ReadCloser
+	sc    *transport.SSEScanner
+	model string
 
 	// doneCh is created once and closed when the stream ends or is closed, so
 	// a caller can select on completion instead of blocking in Recv.
@@ -349,10 +355,11 @@ var _ model.StreamReader = (*streamReader)(nil)
 //
 // newStreamReader 包裹一个打开的响应体。读取器与完成 channel 在此创建，使调用方
 // 能观察到的每个字段在首次 Recv 前都已初始化。
-func newStreamReader(body io.ReadCloser) *streamReader {
+func newStreamReader(body io.ReadCloser, model string) *streamReader {
 	return &streamReader{
 		body:   body,
 		sc:     transport.NewSSEScanner(body),
+		model:  model,
 		doneCh: make(chan struct{}),
 	}
 }
@@ -375,7 +382,7 @@ func (r *streamReader) Recv() (*model.Message, error) {
 			r.finish()
 			return nil, io.EOF
 		}
-		chunk, err := decodeChunk(data)
+		chunk, err := decodeChunk(data, r.model)
 		if err != nil {
 			r.finish()
 			return nil, err
@@ -392,10 +399,13 @@ func (r *streamReader) Recv() (*model.Message, error) {
 //
 // decodeChunk 把一个 SSE 载荷映射为规范分片；帧不携带调用方所需内容时（空增量、
 // 结束标记）返回 nil。
-func decodeChunk(data string) (*model.Message, error) {
+func decodeChunk(data, modelName string) (*model.Message, error) {
 	var chunk streamChunk
 	if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 		return nil, fmt.Errorf("openai: decode stream chunk: %w", err)
+	}
+	if chunk.Error != nil {
+		return nil, chunk.Error.toModelError(modelName)
 	}
 	if chunk.Usage != nil {
 		// A usage-only chunk carries the call's token report; it travels on
@@ -418,6 +428,64 @@ func decodeChunk(data string) (*model.Message, error) {
 	msg := delta.toProtocol()
 	msg.Role = model.RoleAssistant
 	return msg, nil
+}
+
+// httpStatusPattern extracts the upstream HTTP status a gateway embeds in an
+// error message (for example "HTTP 503").
+//
+// httpStatusPattern 提取网关嵌在错误消息里的上游 HTTP 状态（如 "HTTP 503"）。
+var httpStatusPattern = regexp.MustCompile(`(?i)HTTP\s+([0-9]{3})`)
+
+// toModelError maps a wire error payload onto the shared model error contract.
+// The provider's original message is preserved verbatim; retryability is
+// classified from explicit status/code first, then error type, then a status
+// embedded in the message.
+//
+// toModelError 把线错误载荷映射到共享模型错误契约。提供方原始消息原样保留；
+// 可重试性先按显式 status/code，再按错误 type，最后按消息中内嵌的 HTTP 状态判断。
+func (e *wireError) toModelError(modelName string) *model.ModelError {
+	message := strings.TrimSpace(e.Message)
+	if message == "" {
+		message = strings.TrimSpace(e.Type)
+	}
+	if message == "" {
+		message = "upstream stream error"
+	}
+	return &model.ModelError{
+		Code:      model.CodeModelError,
+		Model:     modelName,
+		Message:   message,
+		Retryable: e.retryable(),
+	}
+}
+
+func (e *wireError) retryable() bool {
+	if status, ok := e.status(); ok {
+		return transport.RetryableStatus(status)
+	}
+	switch strings.ToLower(strings.TrimSpace(e.Type)) {
+	case "api_error", "server_error", "overloaded_error", "rate_limit_error", "service_unavailable_error", "timeout_error":
+		return true
+	}
+	return false
+}
+
+func (e *wireError) status() (int, bool) {
+	if e.Status >= 400 && e.Status < 600 {
+		return e.Status, true
+	}
+	if raw := strings.TrimSpace(string(e.Code)); raw != "" {
+		candidate := strings.Trim(raw, `"`)
+		if n, err := strconv.Atoi(candidate); err == nil && n >= 400 && n < 600 {
+			return n, true
+		}
+	}
+	if m := httpStatusPattern.FindStringSubmatch(e.Message); len(m) == 2 {
+		if n, err := strconv.Atoi(m[1]); err == nil {
+			return n, true
+		}
+	}
+	return 0, false
 }
 
 // finish marks the stream complete and closes Done.

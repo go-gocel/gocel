@@ -134,6 +134,22 @@ type chatResponse struct {
 		FinishReason string      `json:"finish_reason"`
 	} `json:"choices"`
 	Usage *wireUsage `json:"usage,omitempty"`
+	Error *wireError `json:"error,omitempty"`
+}
+
+// wireError is an OpenAI-compatible error payload. Gateways often wrap an
+// upstream HTTP failure (for example "HTTP 503") inside an HTTP 200 body or an
+// SSE frame; message and type are the fields they reliably send, while code
+// and status vary across compatible implementations.
+//
+// wireError 是 OpenAI 兼容错误载荷。网关常把上游 HTTP 失败（如 "HTTP 503"）
+// 包在 HTTP 200 响应体或 SSE 帧里；message 与 type 是稳定字段，code/status 在
+// 兼容实现间不统一。
+type wireError struct {
+	Message string          `json:"message"`
+	Type    string          `json:"type"`
+	Code    json.RawMessage `json:"code,omitempty"`
+	Status  int             `json:"status,omitempty"`
 }
 
 // streamChunk is one SSE frame of a streaming completion. A chunk may carry
@@ -148,6 +164,7 @@ type streamChunk struct {
 		FinishReason string      `json:"finish_reason"`
 	} `json:"choices"`
 	Usage *wireUsage `json:"usage,omitempty"`
+	Error *wireError `json:"error,omitempty"`
 }
 
 // wireUsage is the provider's token report.

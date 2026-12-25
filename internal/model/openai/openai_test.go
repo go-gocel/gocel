@@ -514,3 +514,132 @@ func drainUsage(t *testing.T, reader model.StreamReader) *model.TokenUsage {
 	}
 	return got
 }
+
+// TestStream_ErrorFrameIsModelError pins issue #3: an OpenAI-compatible gateway
+// can return HTTP 200 and carry the real upstream failure in an SSE error frame.
+// The decoder must surface that frame as a retryable *model.ModelError with the
+// provider's original message instead of ending the stream cleanly and letting
+// the loop report an empty response.
+//
+// TestStream_ErrorFrameIsModelError 锁定 issue #3：兼容网关可以返回 HTTP 200，
+// 却把真实上游故障放在 SSE error 帧里。解码器必须把它上浮为可重试的
+// *model.ModelError 并保留提供方原始消息，而非正常结束流、让循环误报空响应。
+func TestStream_ErrorFrameIsModelError(t *testing.T) {
+	srv, _ := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = fmt.Fprint(w, ": keepalive\n\n")
+		sse(w, `{"choices":[{"delta":{"content":"","role":"assistant"},"finish_reason":null,"index":0}]}`)
+		sse(w, `{"error":{"message":"书生端砚: HTTP 503\nmagpie: refused with no details","type":"api_error"}}`)
+	})
+	reader, err := mustNew(t, srv.URL).Stream(context.Background(), []*model.Message{model.NewUserMessage("hi")})
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	defer reader.Close()
+	for {
+		_, err := reader.Recv()
+		if err == nil {
+			continue
+		}
+		if errors.Is(err, io.EOF) {
+			t.Fatal("stream ended cleanly, want the in-stream error")
+		}
+		var me *model.ModelError
+		if !errors.As(err, &me) {
+			t.Fatalf("err = %v, want *model.ModelError", err)
+		}
+		if me.Code != model.CodeModelError || me.Model != "test-model" {
+			t.Fatalf("ModelError = %+v", me)
+		}
+		if !strings.Contains(me.Message, "HTTP 503") || !strings.Contains(me.Message, "书生端砚") {
+			t.Fatalf("Message lost provider detail: %q", me.Message)
+		}
+		if !me.Retryable {
+			t.Fatal("HTTP 503 in-stream error must be retryable")
+		}
+		return
+	}
+}
+
+// TestStream_ErrorFrameAfterContentSurfacesError pins that a partial stream
+// followed by an error frame fails rather than looking like a complete answer.
+//
+// TestStream_ErrorFrameAfterContentSurfacesError 锁定：已有部分内容后出现错误帧
+// 仍必须失败，不能看起来像完整答案。
+func TestStream_ErrorFrameAfterContentSurfacesError(t *testing.T) {
+	srv, _ := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		sse(w, `{"choices":[{"delta":{"content":"partial"}}]}`)
+		sse(w, `{"error":{"message":"upstream failed HTTP 502","type":"api_error"}}`)
+	})
+	reader, err := mustNew(t, srv.URL).Stream(context.Background(), []*model.Message{model.NewUserMessage("hi")})
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	defer reader.Close()
+	first, err := reader.Recv()
+	if err != nil {
+		t.Fatalf("first Recv: %v", err)
+	}
+	if first == nil || first.Content != "partial" {
+		t.Fatalf("first chunk = %+v, want partial content", first)
+	}
+	_, err = reader.Recv()
+	var me *model.ModelError
+	if !errors.As(err, &me) {
+		t.Fatalf("second Recv = %v, want *model.ModelError", err)
+	}
+	if !me.Retryable || !strings.Contains(me.Message, "HTTP 502") {
+		t.Fatalf("ModelError = %+v", me)
+	}
+}
+
+// TestStream_ErrorFrameNonRetryable pins that explicit 4xx statuses stay
+// non-retryable even when a gateway labels the frame with api_error.
+//
+// TestStream_ErrorFrameNonRetryable 锁定：即使网关把帧标为 api_error，显式 4xx
+// 状态仍不可重试。
+func TestStream_ErrorFrameNonRetryable(t *testing.T) {
+	for _, frame := range []string{
+		`{"error":{"message":"bad request HTTP 400","type":"invalid_request_error"}}`,
+		`{"error":{"message":"denied","type":"api_error","code":401}}`,
+	} {
+		srv, _ := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			sse(w, frame)
+		})
+		reader, err := mustNew(t, srv.URL).Stream(context.Background(), []*model.Message{model.NewUserMessage("hi")})
+		if err != nil {
+			t.Fatalf("Stream: %v", err)
+		}
+		_, err = reader.Recv()
+		_ = reader.Close()
+		var me *model.ModelError
+		if !errors.As(err, &me) {
+			t.Fatalf("Recv = %v, want *model.ModelError", err)
+		}
+		if me.Retryable {
+			t.Fatalf("frame %s classified retryable, want non-retryable (%+v)", frame, me)
+		}
+	}
+}
+
+// TestGenerate_HTTP200ErrorEnvelopeIsModelError pins the same error contract on
+// the non-streaming path when a gateway returns HTTP 200 with an error body.
+//
+// TestGenerate_HTTP200ErrorEnvelopeIsModelError 锁定非流式路径同一错误契约：
+// 网关返回 HTTP 200 但响应体携带 error 时也必须上浮模型错误。
+func TestGenerate_HTTP200ErrorEnvelopeIsModelError(t *testing.T) {
+	srv, _ := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"error":{"message":"upstream HTTP 503","type":"api_error"}}`))
+	})
+	_, _, err := mustNew(t, srv.URL).Generate(context.Background(), []*model.Message{model.NewUserMessage("hi")})
+	var me *model.ModelError
+	if !errors.As(err, &me) {
+		t.Fatalf("err = %v, want *model.ModelError", err)
+	}
+	if !me.Retryable || !strings.Contains(me.Message, "HTTP 503") {
+		t.Fatalf("ModelError = %+v", me)
+	}
+}
