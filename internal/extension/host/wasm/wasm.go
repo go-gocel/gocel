@@ -6,7 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/internal/obs"
+	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/go-gocel/gocel/internal/extension/abi"
 	"github.com/go-gocel/gocel/internal/extension/host"
@@ -52,7 +55,25 @@ func (in *instance) close() error {
 // invoke and on_event.
 //
 // call 按 invoke 与 on_event 共享的双缓冲 ABI 运行一个导出函数。
-func (in *instance) call(ctx context.Context, fnName, argJSON string) (string, error) {
+func (in *instance) call(ctx context.Context, fnName, argJSON string) (out string, err error) {
+	start := time.Now()
+	obs.Log(obs.FromContext(ctx), ctx, slog.LevelDebug, "wasm call started",
+		slog.Any("function", fnName),
+		slog.Int("args_bytes", len(argJSON)))
+	defer func() {
+		attrs := []slog.Attr{
+			slog.Any("function", fnName),
+			slog.Int("args_bytes", len(argJSON)),
+			slog.Int(obs.KeyResultBytes, len(out)),
+			obs.Duration(start),
+		}
+		attrs = append(attrs, obs.Err(err)...)
+		if err != nil {
+			obs.Log(obs.FromContext(ctx), ctx, slog.LevelWarn, "wasm call failed", attrs...)
+		} else {
+			obs.Log(obs.FromContext(ctx), ctx, slog.LevelDebug, "wasm call finished", attrs...)
+		}
+	}()
 	fn := in.mod.ExportedFunction(fnName)
 	if fn == nil {
 		return "", fmt.Errorf("wasm: %q not exported", fnName)
@@ -82,11 +103,11 @@ func (in *instance) call(ctx context.Context, fnName, argJSON string) (string, e
 	if resultLen > resultCap {
 		return "", fmt.Errorf("wasm: result length %d exceeds capacity %d", resultLen, resultCap)
 	}
-	out, ok := mem.Read(resultPtr, resultLen)
+	raw, ok := mem.Read(resultPtr, resultLen)
 	if !ok {
 		return "", fmt.Errorf("wasm: read result out of range")
 	}
-	return string(out), nil
+	return string(raw), nil
 }
 
 // Invoker implements abi.ExtInvoker over a single instantiated wasm module.

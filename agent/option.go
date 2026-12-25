@@ -1,12 +1,15 @@
 package agent
 
 import (
+	"context"
+
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/conversation"
 	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/hitl"
 	"github.com/go-gocel/gocel/model"
 	"github.com/go-gocel/gocel/workspace"
+	"log/slog"
 )
 
 type Option func(*agentConfig)
@@ -43,6 +46,56 @@ func WithModel(m model.ChatModel) Option {
 // 脚本），由 agent 用既有工具读取执行，下次 New 时安装。
 func WithExtension(exts ...extension.Extension) Option {
 	return func(c *agentConfig) { c.extensions = append(c.extensions, exts...) }
+}
+
+// WithLogger installs the diagnostic slog logger and the minimum level the
+// core emits. The core never writes to a file or standard output on its own:
+// without WithLogger nothing is emitted (a discard logger). The sink owns
+// destination and format; the level parameter drops records below level
+// before they reach the sink.
+//
+// Logger is runtime state: Apply may replace both logger and level, and the
+// next turn sees them. A nil logger is rejected at New/Apply.
+//
+// WithLogger 安装诊断 slog logger 与核心发出的最低级别。核心自身不向文件或标准
+// 输出写日志：未提供时零输出（丢弃 logger）。落点拥有目的地与格式；level 参数在
+// 记录到达落点前丢弃低于 level 的记录。
+//
+// logger 是运行时状态：Apply 可替换 logger 与级别，下一轮生效。nil logger 在
+// New/Apply 被拒绝。
+func WithLogger(l *slog.Logger, level slog.Level) Option {
+	return func(c *agentConfig) {
+		c.logger = withMinLevel(l, level)
+	}
+}
+
+// minLevelHandler drops records below min before delegating to next.
+type minLevelHandler struct {
+	next slog.Handler
+	min  slog.Level
+}
+
+func (h minLevelHandler) Enabled(ctx context.Context, l slog.Level) bool {
+	return l >= h.min && h.next.Enabled(ctx, l)
+}
+
+func (h minLevelHandler) Handle(ctx context.Context, r slog.Record) error {
+	return h.next.Handle(ctx, r)
+}
+
+func (h minLevelHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return minLevelHandler{next: h.next.WithAttrs(attrs), min: h.min}
+}
+
+func (h minLevelHandler) WithGroup(name string) slog.Handler {
+	return minLevelHandler{next: h.next.WithGroup(name), min: h.min}
+}
+
+func withMinLevel(l *slog.Logger, min slog.Level) *slog.Logger {
+	if l == nil {
+		return nil
+	}
+	return slog.New(minLevelHandler{next: l.Handler(), min: min})
 }
 
 // WithWorkspace sets the filesystem sandbox.

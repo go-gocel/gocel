@@ -5,14 +5,21 @@ import (
 	"github.com/go-gocel/gocel/event"
 	loopports "github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"github.com/go-gocel/gocel/internal/obs"
 	"github.com/go-gocel/gocel/model"
+	"log/slog"
 )
 
 func execToolPhase(ctx context.Context, runCtx runctx.RunContext, ports loopports.Ports, resp *model.Message, send func(*event.Frame)) ([]*model.Message, error) {
 	calls := make([]*model.Call, len(resp.ToolCalls))
+	names := make([]string, 0, len(resp.ToolCalls))
 	for i := range resp.ToolCalls {
 		calls[i] = &resp.ToolCalls[i]
+		names = append(names, resp.ToolCalls[i].Function.Name)
 	}
+	logRun(runCtx, ctx, slog.LevelInfo, "executing tool calls",
+		slog.Any(obs.KeyCount, len(calls)),
+		slog.Any(obs.KeyNames, names))
 	if send != nil {
 		for _, tc := range calls {
 			send(event.ToolCallFrame(tc.Function.Name, tc.Function.Arguments, tc.ID))
@@ -25,11 +32,17 @@ func execToolPhase(ctx context.Context, runCtx runctx.RunContext, ports loopport
 		}
 	}
 	if controlErr != nil {
+		logRunErr(runCtx, ctx, slog.LevelWarn, "tool phase control signal", controlErr,
+			slog.Any(obs.KeyCount, len(results)))
 		return results, controlErr
 	}
 	if runCtx != nil && runCtx.Phase() == runctx.PhaseAwaitingInput {
+		logRun(runCtx, ctx, slog.LevelInfo, "tool phase suspended awaiting input",
+			slog.Any(obs.KeyCount, len(results)))
 		return results, runctx.ErrInputSuspended
 	}
+	logRun(runCtx, ctx, slog.LevelInfo, "tool phase completed",
+		slog.Any(obs.KeyCount, len(results)))
 	return results, nil
 }
 

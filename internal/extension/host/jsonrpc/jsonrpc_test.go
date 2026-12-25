@@ -2,9 +2,12 @@ package jsonrpc
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/go-gocel/gocel/internal/obs"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -238,4 +241,21 @@ func processAlive(pid int) bool {
 		return false
 	}
 	return data[i+2] != 'Z'
+}
+
+func TestJSONRPCInvokeLogsThroughContext(t *testing.T) {
+	t.Setenv("GO_WANT_JSONRPC_HELPER", "1")
+	art, err := Compiler(context.Background(), nil, helperCode(t, "invoke"))
+	if err != nil {
+		t.Fatalf("Compiler: %v", err)
+	}
+	defer art.Callables[0].Inv.(abi.CloseableInvoker).Close()
+	var buf bytes.Buffer
+	ctx := obs.ContextWithLogger(context.Background(), slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	if _, err := art.Callables[0].Inv.Invoke(ctx, nil, `{"a":1}`); err != nil {
+		t.Fatalf("Invoke: %v", err)
+	}
+	if !strings.Contains(buf.String(), "jsonrpc request finished") {
+		t.Fatalf("jsonrpc diagnostics missing: %q", buf.String())
+	}
 }

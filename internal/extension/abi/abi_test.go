@@ -1,9 +1,13 @@
 package abi
 
 import (
+	"bytes"
 	"context"
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/internal/obs"
+	"log/slog"
+	"strings"
 	"testing"
 )
 
@@ -55,5 +59,20 @@ func TestParseEffectsUsesCanonicalVocabulary(t *testing.T) {
 	}
 	if _, err := ParseEffects([]string{"read", "nonsense"}); err == nil {
 		t.Fatal("an unknown effect name must be rejected, not silently ignored")
+	}
+}
+
+func TestAdaptCallableLogsHostInvocationThroughContext(t *testing.T) {
+	var buf bytes.Buffer
+	ctx := obs.ContextWithLogger(context.Background(), slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	tl := AdaptCallable(ExtCallable{Name: "echo", Source: "lua"}, invokerFunc(func(_ context.Context, args string) (string, error) {
+		return args, nil
+	}))
+	if _, err := tl.Run(ctx, nil, `{"a":1}`); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "extension host invoke started") || !strings.Contains(out, "extension host invoke finished") {
+		t.Fatalf("host invocation diagnostics missing from context logger output: %q", out)
 	}
 }

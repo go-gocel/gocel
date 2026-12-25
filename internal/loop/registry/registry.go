@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/internal/obs"
+	"log/slog"
 	"sort"
 	"sync"
 )
@@ -37,7 +39,7 @@ func NewRegistry(callables []extension.Callable) *Registry {
 
 // Add registers a tool under its name, failing if the name is taken.
 // Add 以工具名注册，名称已存在时报错。
-func (r *Registry) Add(_ context.Context, tool extension.Callable) error {
+func (r *Registry) Add(ctx context.Context, tool extension.Callable) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if _, ok := r.tools[tool.Name()]; ok {
@@ -46,6 +48,7 @@ func (r *Registry) Add(_ context.Context, tool extension.Callable) error {
 	r.tools[tool.Name()] = tool
 	r.cached = false
 	r.schemaTokens = 0
+	obs.Log(obs.FromContext(ctx), ctx, slog.LevelInfo, "tool registered", slog.Any("tool", tool.Name()))
 	return nil
 }
 
@@ -56,7 +59,7 @@ func (r *Registry) Add(_ context.Context, tool extension.Callable) error {
 //
 // Apply 在单个临界区内 upsert 全部工具并移除全部名字：读者只能看到旧集合或
 // 新集合，绝不会看到混合。它是会话原子（重）装扩展的集合替换原语。
-func (r *Registry) Apply(_ context.Context, upsert []extension.Callable, remove []string) error {
+func (r *Registry) Apply(ctx context.Context, upsert []extension.Callable, remove []string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, t := range upsert {
@@ -70,12 +73,15 @@ func (r *Registry) Apply(_ context.Context, upsert []extension.Callable, remove 
 	}
 	r.cached = false
 	r.schemaTokens = 0
+	obs.Log(obs.FromContext(ctx), ctx, slog.LevelInfo, "tool set applied",
+		slog.Any("upsert", len(upsert)),
+		slog.Any("remove", len(remove)))
 	return nil
 }
 
 // Remove unregisters the named tool, failing if unknown.
 // Remove 注销指定名称的工具，未知时报错。
-func (r *Registry) Remove(_ context.Context, name string) error {
+func (r *Registry) Remove(ctx context.Context, name string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if _, ok := r.tools[name]; !ok {
@@ -84,6 +90,7 @@ func (r *Registry) Remove(_ context.Context, name string) error {
 	delete(r.tools, name)
 	r.cached = false
 	r.schemaTokens = 0
+	obs.Log(obs.FromContext(ctx), ctx, slog.LevelInfo, "tool removed", slog.Any("tool", name))
 	return nil
 }
 

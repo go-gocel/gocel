@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/internal/obs"
+	"log/slog"
 	"sync"
+	"time"
 )
 
 // Set is the live collection of installed extensions. It owns the whole
@@ -24,11 +27,12 @@ import (
 // Set 不自持任何会话状态：它不知道自己在服务哪个会话，不做持久化，也不观测帧。
 // 那些属于组装它的一方。
 type Set struct {
-	mu     sync.Mutex
-	reg    extension.Registry
-	hooks  extension.Registrar
-	byName map[string]*entry
-	order  []string
+	mu           sync.Mutex
+	reg          extension.Registry
+	hooks        extension.Registrar
+	loggerSource func() *slog.Logger
+	byName       map[string]*entry
+	order        []string
 }
 
 var (
@@ -52,18 +56,37 @@ type entry struct {
 //
 // NewSet 在给定原语之上构建空集合。两者皆必需：无 registry 的集合无法使可调用
 // 可见，无 registrar 的集合无法挂载拦截器。
-func NewSet(reg extension.Registry, hooks extension.Registrar) (*Set, error) {
+func NewSet(reg extension.Registry, hooks extension.Registrar, loggerSource ...func() *slog.Logger) (*Set, error) {
 	if reg == nil {
 		return nil, errors.New("ext: NewSet: nil Registry")
 	}
 	if hooks == nil {
 		return nil, errors.New("ext: NewSet: nil Registrar")
 	}
+	var src func() *slog.Logger
+	if len(loggerSource) > 0 {
+		src = loggerSource[0]
+	}
 	return &Set{
-		reg:    reg,
-		hooks:  hooks,
-		byName: make(map[string]*entry),
+		reg:          reg,
+		hooks:        hooks,
+		loggerSource: src,
+		byName:       make(map[string]*entry),
 	}, nil
+}
+
+// log emits one set diagnostic through the context logger, falling back to
+// the assembly's current run logger for background callbacks (such as host
+// catalog reload) whose context carries none.
+//
+// log 经上下文的 logger 发出一条集合诊断；上下文没有时回退到组装层当前运行
+// logger，覆盖宿主目录重载等无 logger 上下文的后台回调。
+func (s *Set) log(ctx context.Context, level slog.Level, msg string, attrs ...slog.Attr) {
+	l := obs.FromContext(ctx)
+	if l == nil && s.loggerSource != nil {
+		l = s.loggerSource()
+	}
+	obs.Log(l, ctx, level, msg, attrs...)
 }
 
 // BindRegistrar replaces the registrar the set hands to extensions. It is the
@@ -131,12 +154,31 @@ func (s *Set) Install(ctx context.Context, ext extension.Extension) (err error) 
 	if name == "" {
 		return errors.New("ext: Install: extension name must not be empty")
 	}
+	start := time.Now()
+	var installedNames []string
+	replaced := false
+	defer func() {
+		attrs := []slog.Attr{
+			slog.Any(obs.KeyExtension, name),
+			slog.Any(obs.KeyNames, installedNames),
+			slog.Any("replaced", replaced),
+			slog.Any(obs.KeyDuration, time.Since(start).String()),
+		}
+		if err != nil {
+			attrs = append(attrs, slog.Any(obs.KeyError, err.Error()))
+			s.log(ctx, slog.LevelWarn, "extension install failed", attrs...)
+			return
+		}
+		s.log(ctx, slog.LevelInfo, "extension installed", attrs...)
+	}()
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	old := s.byName[name]
+	replaced = old != nil
 	tools, names := collectCallables(ext.Callables())
+	installedNames = names
 
 	// Callable ownership. The set is the one owner of the extension→callable
 	// membership, so it is the one place that can refuse a silent cross-extension
@@ -196,7 +238,20 @@ func (s *Set) Install(ctx context.Context, ext extension.Extension) (err error) 
 // Uninstall 按名移除扩展。与 Install 一样在单点提交：先移除可调用位置，然后——
 // 不会失败地——摘钩、删条目并释放扩展。移除前的失败使集合保持原样。释放错误在
 // 移除提交后上报（扩展已移除，其资源泄漏）。
-func (s *Set) Uninstall(ctx context.Context, name string) error {
+func (s *Set) Uninstall(ctx context.Context, name string) (err error) {
+	start := time.Now()
+	defer func() {
+		attrs := []slog.Attr{
+			slog.Any(obs.KeyExtension, name),
+			slog.Any(obs.KeyDuration, time.Since(start).String()),
+		}
+		if err != nil {
+			attrs = append(attrs, slog.Any(obs.KeyError, err.Error()))
+			s.log(ctx, slog.LevelWarn, "extension uninstall failed", attrs...)
+			return
+		}
+		s.log(ctx, slog.LevelInfo, "extension uninstalled", attrs...)
+	}()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -227,7 +282,22 @@ func (s *Set) Uninstall(ctx context.Context, name string) error {
 //
 // ReplaceExtensionCallables 原子替换已装扩展的可调用成员。它是消费者侧的 reload 汇点：宿主推送刷新
 // 后的目录，集合丢弃扩展不再暴露的工具并更新其权威描述。仍暴露的工具原地重插入。
-func (s *Set) ReplaceExtensionCallables(ctx context.Context, name string, callables []extension.Callable) error {
+func (s *Set) ReplaceExtensionCallables(ctx context.Context, name string, callables []extension.Callable) (err error) {
+	start := time.Now()
+	var newNames []string
+	defer func() {
+		attrs := []slog.Attr{
+			slog.Any(obs.KeyExtension, name),
+			slog.Any(obs.KeyNames, newNames),
+			slog.Any(obs.KeyDuration, time.Since(start).String()),
+		}
+		if err != nil {
+			attrs = append(attrs, slog.Any(obs.KeyError, err.Error()))
+			s.log(ctx, slog.LevelWarn, "extension callables refresh failed", attrs...)
+			return
+		}
+		s.log(ctx, slog.LevelInfo, "extension callables refreshed", attrs...)
+	}()
 	s.mu.Lock()
 	e := s.byName[name]
 	if e == nil {
@@ -236,6 +306,7 @@ func (s *Set) ReplaceExtensionCallables(ctx context.Context, name string, callab
 	}
 	stale := staleCallables(e, namesOf(callables))
 	fresh, names := collectCallables(callables)
+	newNames = names
 	// Same ownership rule as Install, at the same point: before the registry
 	// is touched, under the lock that reads the authoritative membership.
 	//

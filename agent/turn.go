@@ -9,8 +9,11 @@ import (
 	"github.com/go-gocel/gocel/internal/loop/ports"
 	react "github.com/go-gocel/gocel/internal/loop/react"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"github.com/go-gocel/gocel/internal/obs"
 	"github.com/go-gocel/gocel/internal/session"
 	"github.com/go-gocel/gocel/result"
+	"log/slog"
+	"time"
 )
 
 // ── Turn execution ────────────────────────────────────────────────────────
@@ -45,7 +48,18 @@ func (a *Agent) RunTurn(ctx context.Context, conv conversation.Conversation, inp
 //
 // run 用 agent 的逐轮对象在 conv 上驱动一轮，全部对象由同一份配置快照 cfg 构建。
 func (a *Agent) run(ctx context.Context, cfg agentConfig, conv conversation.Conversation, input Input) *result.Result {
+	start := time.Now()
+	runCtx := a.newRunContext(cfg)
+	ctx = obs.ContextWithLogger(ctx, runCtx.Logger())
+	obs.LogRun(runCtx, ctx, slog.LevelInfo, "turn started",
+		slog.Any(obs.KeyAgent, a.name),
+		slog.Any(obs.KeyMessageCount, len(input.Messages)),
+		slog.Any("max_steps", input.MaxSteps),
+		slog.Any("stream", input.StreamMode),
+		slog.Any("system_prompt_chars", len(input.SystemPrompt)))
 	conv.SetSystemPrompt(input.SystemPrompt)
+	obs.LogRun(runCtx, ctx, slog.LevelDebug, "conversation system prompt set",
+		slog.Any(obs.KeyContentBytes, len(input.SystemPrompt)))
 
 	kernelInput := &react.KernelInput{
 		AgentName:    a.name,
@@ -54,7 +68,29 @@ func (a *Agent) run(ctx context.Context, cfg agentConfig, conv conversation.Conv
 		MaxSteps:     input.MaxSteps,
 		StreamMode:   input.StreamMode,
 	}
-	return a.kernel.Run(ctx, a.newRunContext(cfg), a.newPorts(), kernelInput)
+	res := a.kernel.Run(ctx, runCtx, a.newPorts(), kernelInput)
+	attrs := []slog.Attr{
+		slog.Any(obs.KeyAgent, a.name),
+		obs.Duration(start),
+	}
+	if res != nil {
+		attrs = append(attrs,
+			slog.Any(obs.KeyReason, res.Reason.String()),
+			slog.Any(obs.KeyContentBytes, len(res.Content)),
+			slog.Any("trace_messages", len(res.Messages)))
+		if res.TokenUsage != nil {
+			attrs = append(attrs, slog.Any(obs.KeyTokens, res.TokenUsage.TotalTokens))
+		}
+		attrs = append(attrs, obs.Err(res.Err)...)
+		if res.Err != nil {
+			obs.LogRun(runCtx, ctx, slog.LevelError, "turn finished with error", attrs...)
+		} else {
+			obs.LogRun(runCtx, ctx, slog.LevelInfo, "turn finished", attrs...)
+		}
+	} else {
+		obs.LogRun(runCtx, ctx, slog.LevelError, "turn finished with nil result", attrs...)
+	}
+	return res
 }
 
 // newPorts builds this turn's Ports from the session pieces the agent holds.
@@ -81,6 +117,7 @@ func (a *Agent) newRunContext(cfg agentConfig) runctx.RunContext {
 		Workspace:  cfg.workspace,
 		State:      a.state,
 		Channel:    a.channel,
+		Logger:     cfg.logger,
 	},
 		runctx.WithSampler(exec.NewSampler(cfg.model, a.hooks)),
 		runctx.WithPolicy(cfg.policy),

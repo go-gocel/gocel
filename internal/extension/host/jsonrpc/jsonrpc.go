@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/internal/obs"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/go-gocel/gocel/internal/extension/abi"
 	"github.com/go-gocel/gocel/internal/extension/host"
@@ -152,7 +155,23 @@ func Compiler(ctx context.Context, _ extension.Run, code []byte) (host.Artifact,
 
 // call performs one JSON-RPC round trip and returns the raw result.
 // call 执行一次 JSON-RPC 往返并返回原始结果。
-func (i *invoker) call(ctx context.Context, method string, params any) (json.RawMessage, error) {
+func (i *invoker) call(ctx context.Context, method string, params any) (raw json.RawMessage, err error) {
+	start := time.Now()
+	obs.Log(obs.FromContext(ctx), ctx, slog.LevelDebug, "jsonrpc request started",
+		slog.Any("method", method))
+	defer func() {
+		attrs := []slog.Attr{
+			slog.Any("method", method),
+			slog.Int(obs.KeyResultBytes, len(raw)),
+			obs.Duration(start),
+		}
+		attrs = append(attrs, obs.Err(err)...)
+		if err != nil {
+			obs.Log(obs.FromContext(ctx), ctx, slog.LevelWarn, "jsonrpc request failed", attrs...)
+		} else {
+			obs.Log(obs.FromContext(ctx), ctx, slog.LevelDebug, "jsonrpc request finished", attrs...)
+		}
+	}()
 	i.mu.Lock()
 	if i.closed {
 		i.mu.Unlock()

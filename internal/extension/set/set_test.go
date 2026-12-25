@@ -1,10 +1,12 @@
 package set_test
 
 import (
+	"bytes"
 	"context"
 	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/registry"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -142,5 +144,24 @@ func TestSetReplaceExtensionCallablesRejectsForeignCallableName(t *testing.T) {
 	}
 	if got := byName["one"]; len(got) != 1 || got[0] != "a" {
 		t.Fatalf("rejected reload stole from one: one=%v", got)
+	}
+}
+
+func TestSetUsesLoggerSourceForBackgroundRefresh(t *testing.T) {
+	var buf bytes.Buffer
+	l := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	reg := registry.NewRegistry(nil)
+	s, err := set.NewSet(reg, hooks.NewHooks(nil), func() *slog.Logger { return l })
+	if err != nil {
+		t.Fatalf("NewSet: %v", err)
+	}
+	if err := s.Install(context.Background(), &setExtension{name: "one", tools: []extension.Callable{setCallable{name: "a"}}}); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	if err := s.ReplaceExtensionCallables(context.Background(), "one", []extension.Callable{setCallable{name: "b"}}); err != nil {
+		t.Fatalf("ReplaceExtensionCallables: %v", err)
+	}
+	if !strings.Contains(buf.String(), "extension callables refreshed") {
+		t.Fatalf("background refresh did not use the logger source: %q", buf.String())
 	}
 }

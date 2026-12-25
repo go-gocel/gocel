@@ -6,7 +6,10 @@ import (
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/state"
+	"github.com/go-gocel/gocel/internal/obs"
 	"github.com/go-gocel/gocel/model"
+	"log/slog"
+	"time"
 )
 
 // Executor is the thin per-turn Ports implementation. It borrows the
@@ -85,7 +88,19 @@ func (rt *Executor) CountTokens(ctx context.Context, msgs []*model.Message, opts
 	if rt == nil || rt.model == nil {
 		return 0, ErrNilModel
 	}
-	return rt.model.CountTokens(ctx, msgs, opts...)
+	start := time.Now()
+	rt.logRun(nil, ctx, slog.LevelDebug, "token count started",
+		slog.Any(obs.KeyModel, modelName(rt.model)),
+		slog.Any(obs.KeyMessageCount, len(msgs)))
+	n, err := rt.model.CountTokens(ctx, msgs, opts...)
+	attrs := []slog.Attr{slog.Any(obs.KeyModel, modelName(rt.model)), slog.Any(obs.KeyTokens, n), elapsed(start)}
+	attrs = append(attrs, obs.Err(err)...)
+	if err != nil {
+		rt.logRun(nil, ctx, slog.LevelWarn, "token count failed", attrs...)
+	} else {
+		rt.logRun(nil, ctx, slog.LevelDebug, "token count finished", attrs...)
+	}
+	return n, err
 }
 
 // ListTools returns the tools registered in this contract.
@@ -93,7 +108,9 @@ func (rt *Executor) ListTools(ctx context.Context) []extension.Callable {
 	if rt == nil || rt.tools == nil {
 		return nil
 	}
-	return rt.tools.List(ctx)
+	list := rt.tools.List(ctx)
+	rt.logRun(nil, ctx, slog.LevelDebug, "tools listed", slog.Any(obs.KeyCount, len(list)))
+	return list
 }
 
 // ── Registration (extcontract.Registrar) ──────────────────────────────────

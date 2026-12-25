@@ -6,10 +6,13 @@ import (
 	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"github.com/go-gocel/gocel/internal/obs"
 	"github.com/go-gocel/gocel/internal/toolkit"
 	"github.com/go-gocel/gocel/model"
 	"io"
+	"log/slog"
 	"sync/atomic"
+	"time"
 )
 
 // ── Execution methods ───────────────────────────────────────────────────
@@ -40,23 +43,58 @@ func (rt *Executor) CallModel(ctx context.Context, runCtx runctx.RunContext, msg
 	if rt == nil || rt.model == nil {
 		return nil, nil, ErrNilModel
 	}
+	if runCtx != nil {
+		ctx = obs.ContextWithLogger(ctx, runCtx.Logger())
+	}
 
+	start := time.Now()
 	opts = rt.injectTools(ctx, opts)
+	var gen model.GenConfig
+	gen.Apply(opts)
+	rt.logRun(runCtx, ctx, slog.LevelInfo, "model call started",
+		slog.Any(obs.KeyModel, modelName(rt.model)),
+		slog.Any(obs.KeyMessageCount, len(msgs)),
+		slog.Any("tools", len(gen.Tools)),
+		slog.Any("stream", false))
+	rt.logMessages(runCtx, ctx, "model_request", msgs)
 
 	call := &extension.Call{Kind: extension.CallKindModel, Messages: msgs, Opts: opts}
 	hooks.StampCall(ctx, runCtx, call)
 	terminal := func(ctx context.Context, c *extension.Call) (*extension.CallResult, error) {
+		if runCtx != nil {
+			ctx = obs.ContextWithLogger(ctx, runCtx.Logger())
+		}
+		t0 := time.Now()
 		resp, usage, err := rt.model.Generate(ctx, c.Messages, c.Opts...)
+		attrs := []slog.Attr{
+			slog.Any(obs.KeyModel, modelName(rt.model)),
+			slog.Any("call_kind", "generate"),
+			obs.Duration(t0),
+		}
+		attrs = append(attrs, messageSummary(resp)...)
+		attrs = append(attrs, usageAttrs(usage)...)
+		attrs = append(attrs, obs.Err(err)...)
 		if err != nil {
+			rt.logRun(runCtx, ctx, slog.LevelError, "model provider generate failed", attrs...)
 			return nil, err
 		}
+		rt.logRun(runCtx, ctx, slog.LevelInfo, "model provider generate finished", attrs...)
 		return &extension.CallResult{Message: resp, Usage: usage}, nil
 	}
 	res, err := toolkit.DispatchCall(runCtx, rt.hooks.Interceptors(), terminal)(ctx, call)
 	if err != nil {
+		rt.logRun(runCtx, ctx, slog.LevelError, "model call failed",
+			append([]slog.Attr{
+				slog.Any(obs.KeyModel, modelName(rt.model)),
+				slog.Any(obs.KeyMessageCount, len(msgs)),
+				obs.Duration(start),
+			}, obs.Err(err)...)...)
 		return nil, nil, err
 	}
 	if res == nil {
+		rt.logRun(runCtx, ctx, slog.LevelWarn, "model call returned nil result",
+			slog.Any(obs.KeyModel, modelName(rt.model)),
+			obs.Duration(start))
 		return nil, nil, nil
 	}
 	return res.Message, res.Usage, nil
@@ -71,24 +109,60 @@ func (rt *Executor) CallModelStream(ctx context.Context, runCtx runctx.RunContex
 	if rt == nil || rt.model == nil {
 		return nil, ErrNilModel
 	}
+	if runCtx != nil {
+		ctx = obs.ContextWithLogger(ctx, runCtx.Logger())
+	}
 
+	start := time.Now()
 	opts = rt.injectTools(ctx, opts)
+	var gen model.GenConfig
+	gen.Apply(opts)
+	rt.logRun(runCtx, ctx, slog.LevelInfo, "model call started",
+		slog.Any(obs.KeyModel, modelName(rt.model)),
+		slog.Any(obs.KeyMessageCount, len(msgs)),
+		slog.Any("tools", len(gen.Tools)),
+		slog.Any("stream", true))
+	rt.logMessages(runCtx, ctx, "model_request_stream", msgs)
 
 	call := &extension.Call{Kind: extension.CallKindModel, Messages: msgs, Opts: opts, Streaming: true}
 	hooks.StampCall(ctx, runCtx, call)
 	terminal := func(ctx context.Context, c *extension.Call) (*extension.CallResult, error) {
+		if runCtx != nil {
+			ctx = obs.ContextWithLogger(ctx, runCtx.Logger())
+		}
+		t0 := time.Now()
 		raw, err := rt.model.Stream(ctx, c.Messages, c.Opts...)
+		attrs := []slog.Attr{
+			slog.Any(obs.KeyModel, modelName(rt.model)),
+			slog.Any("call_kind", "stream_open"),
+			obs.Duration(t0),
+		}
+		attrs = append(attrs, obs.Err(err)...)
 		if err != nil {
+			rt.logRun(runCtx, ctx, slog.LevelError, "model provider stream open failed", attrs...)
 			return nil, err
 		}
+		rt.logRun(runCtx, ctx, slog.LevelInfo, "model provider stream opened", attrs...)
 		return &extension.CallResult{Reader: &eofCloseReader{raw: raw}}, nil
 	}
 	res, err := toolkit.DispatchCall(runCtx, rt.hooks.Interceptors(), terminal)(ctx, call)
 	if err != nil {
+		rt.logRun(runCtx, ctx, slog.LevelError, "stream model call failed",
+			append([]slog.Attr{
+				slog.Any(obs.KeyModel, modelName(rt.model)),
+				slog.Any(obs.KeyMessageCount, len(msgs)),
+				obs.Duration(start),
+			}, obs.Err(err)...)...)
 		return nil, err
 	}
 	if res == nil || res.Reader == nil {
-		return nil, errors.New("interceptor chain returned no stream reader")
+		err := errors.New("interceptor chain returned no stream reader")
+		rt.logRun(runCtx, ctx, slog.LevelError, "stream model call returned no reader",
+			append([]slog.Attr{
+				slog.Any(obs.KeyModel, modelName(rt.model)),
+				obs.Duration(start),
+			}, obs.Err(err)...)...)
+		return nil, err
 	}
 	return res.Reader, nil
 }

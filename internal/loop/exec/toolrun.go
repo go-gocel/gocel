@@ -3,7 +3,9 @@ package exec
 import (
 	"context"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"github.com/go-gocel/gocel/internal/obs"
 	"github.com/go-gocel/gocel/model"
+	"log/slog"
 	"time"
 )
 
@@ -14,6 +16,16 @@ import (
 // execTools 在拦截器链下并发执行一批工具调用，受每个工具声明的 TimeoutMs 预算约束。
 // 它返回工具消息，外加运行的控制信号（若拦截器停止了批次，见 stopFromResults）。
 func (rt *Executor) execTools(ctx context.Context, runCtx runctx.RunContext, toolCalls []*model.Call) ([]*model.Message, error) {
+	start := time.Now()
+	names := make([]string, 0, len(toolCalls))
+	for _, tc := range toolCalls {
+		if tc != nil {
+			names = append(names, tc.Function.Name)
+		}
+	}
+	rt.logRun(runCtx, ctx, slog.LevelInfo, "tool batch started",
+		slog.Any(obs.KeyCount, len(toolCalls)),
+		slog.Any(obs.KeyNames, names))
 	timeoutOf := func(toolName string) time.Duration {
 		if tl := rt.tools.Get(ctx, toolName); tl != nil {
 			if ms := tl.Meta().TimeoutMs; ms > 0 {
@@ -25,7 +37,19 @@ func (rt *Executor) execTools(ctx context.Context, runCtx runctx.RunContext, too
 	results := execToolsConcurrentResults(ctx, runCtx, toolCalls, rt.tools,
 		withCallTimeout(timeoutOf),
 		withInterceptors(rt.hooks.Interceptors()))
-	return toolResultMessages(results), stopFromResults(results)
+	msgs, controlErr := toolResultMessages(results), stopFromResults(results)
+	attrs := []slog.Attr{
+		slog.Any(obs.KeyCount, len(results)),
+		slog.Any("messages", len(msgs)),
+		obs.Duration(start),
+	}
+	attrs = append(attrs, obs.Err(controlErr)...)
+	if controlErr != nil {
+		rt.logRun(runCtx, ctx, slog.LevelWarn, "tool batch stopped by control signal", attrs...)
+	} else {
+		rt.logRun(runCtx, ctx, slog.LevelInfo, "tool batch finished", attrs...)
+	}
+	return msgs, controlErr
 }
 
 // ExecTools executes a batch of tool calls and returns the resulting tool

@@ -8,6 +8,7 @@ import (
 	"github.com/go-gocel/gocel/extension"
 	"github.com/go-gocel/gocel/internal/loop/state"
 	"github.com/go-gocel/gocel/workspace"
+	"log/slog"
 )
 
 // Phase is the lifecycle state of a run. A run is normally running; it enters
@@ -89,6 +90,13 @@ type RunContext interface {
 	// 模型调用能力。它随 RunContext（唯一显式的 per-run 载体）传递，故不经
 	// context.Context 走私任何能力。运行未接模型时为 nil。
 	Sampler() extension.Sampler
+
+	// Logger returns the run's diagnostic logger. It is never nil; a run built
+	// without one gets 无输出 logger, so call sites never nil-check.
+	//
+	// Logger 返回运行的诊断 logger。它永不为 nil；未配置时得到 无输出 logger，
+	// 故调用点无需 nil 检查。
+	Logger() *slog.Logger
 
 	// Emit publishes one frame on this run's channel, stamping the identity
 	// fields a producer cannot know (invocation, run path, executing call id)

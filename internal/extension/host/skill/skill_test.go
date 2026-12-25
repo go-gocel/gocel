@@ -1,12 +1,15 @@
 package skill
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"github.com/go-gocel/gocel/admission"
 	"github.com/go-gocel/gocel/channel"
 	"github.com/go-gocel/gocel/event"
 	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/internal/obs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -224,4 +227,21 @@ func (r fakeRun) Sampler() extension.Sampler              { return nil }
 
 func newRunContext(ch channel.Channel, ws workspace.Workspace, smp extension.Sampler) extension.Run {
 	return fakeRun{ws: ws}
+}
+
+func TestSkillInvokeLogsThroughContext(t *testing.T) {
+	root := t.TempDir()
+	writeSkill(t, root, "pdf", "pdf-report", "Generate PDF reports", "Step 1.")
+	art, err := Compiler(context.Background(), nil, spec(t, root))
+	if err != nil {
+		t.Fatalf("Compiler: %v", err)
+	}
+	var buf bytes.Buffer
+	ctx := obs.ContextWithLogger(context.Background(), slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	if _, err := art.Callables[0].Inv.Invoke(ctx, nil, "{}"); err != nil {
+		t.Fatalf("Invoke: %v", err)
+	}
+	if !strings.Contains(buf.String(), "skill invoke finished") {
+		t.Fatalf("skill diagnostics missing: %q", buf.String())
+	}
 }

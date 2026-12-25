@@ -6,6 +6,9 @@ import (
 	"github.com/go-gocel/gocel/internal/loop/hooks"
 	"github.com/go-gocel/gocel/internal/loop/ports"
 	"github.com/go-gocel/gocel/internal/loop/runctx"
+	"github.com/go-gocel/gocel/internal/obs"
+	"log/slog"
+	"time"
 )
 
 // RunStep runs one loop step inside its lifecycle: it injects the step cursor
@@ -29,7 +32,13 @@ func (rt *Executor) RunStep(
 	if info != nil {
 		step = info.StepIndex
 	}
+	start := time.Now()
 	ctx = hooks.WithStep(ctx, step)
+	rt.logRun(runCtx, ctx, slog.LevelInfo, "step started",
+		slog.Any(obs.KeyAgent, stepAgentName(info)),
+		slog.Any(obs.KeyStep, step),
+		slog.Any("max_steps", stepMaxSteps(info)),
+		slog.Any(obs.KeyMessageCount, stepMessageCount(info)))
 	if runCtx != nil {
 		runCtx.Emit(ctx, event.StepStartFrame(stepAgentName(info), step, stepMaxSteps(info)))
 	}
@@ -40,6 +49,19 @@ func (rt *Executor) RunStep(
 		}
 		if runCtx != nil {
 			runCtx.Emit(ctx, event.StepEndFrame(stepAgentName(endInfo), step, stepHasToolCalls(endInfo)))
+		}
+		attrs := []slog.Attr{
+			slog.Any(obs.KeyAgent, stepAgentName(endInfo)),
+			slog.Any(obs.KeyStep, step),
+			slog.Any("has_tool_calls", stepHasToolCalls(endInfo)),
+			slog.Any(obs.KeyMessageCount, stepMessageCount(endInfo)),
+			obs.Duration(start),
+		}
+		attrs = append(attrs, obs.Err(err)...)
+		if err != nil {
+			rt.logRun(runCtx, ctx, slog.LevelWarn, "step finished with error", attrs...)
+		} else {
+			rt.logRun(runCtx, ctx, slog.LevelInfo, "step finished", attrs...)
 		}
 	}()
 
@@ -69,4 +91,11 @@ func stepHasToolCalls(info *ports.StepInfo) bool {
 		return false
 	}
 	return info.HasToolCalls
+}
+
+func stepMessageCount(info *ports.StepInfo) int {
+	if info == nil {
+		return 0
+	}
+	return len(info.Messages)
 }

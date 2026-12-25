@@ -112,6 +112,85 @@ func TestPublicPackagesImportNoInternalPackage(t *testing.T) {
 	}
 }
 
+// TestWithLoggerIsTheOnlyLoggerEntry enforces the single-entry contract:
+// agent.WithLogger is the only way to configure core logging. No other
+// exported WithLogger/WithLogLevel/SetLogger symbol exists, and no public
+// config struct exposes a Logger field.
+//
+// TestWithLoggerIsTheOnlyLoggerEntry 强制唯一入口契约：agent.WithLogger 是配置核心
+// 日志的唯一方式。不存在其他导出的 WithLogger/WithLogLevel/SetLogger 符号，公开配置
+// 结构体也不暴露 Logger 字段。
+func TestWithLoggerIsTheOnlyLoggerEntry(t *testing.T) {
+	root := moduleRootDir(t)
+	publicDirs := make(map[string]bool, len(publicPackages))
+	for _, name := range publicPackages {
+		publicDirs[name] = true
+	}
+	withLoggerCount := 0
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if strings.HasPrefix(d.Name(), ".") && p != root {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return nil
+		}
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, p, nil, 0)
+		if err != nil {
+			return err
+		}
+		pkgName := f.Name.Name
+		rel := strings.TrimPrefix(p, root+"/")
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.FuncDecl:
+				if x.Recv != nil && x.Name.Name == "SetLogger" {
+					t.Errorf("%s:%d: exported SetLogger method is a second logger entry", rel, fset.Position(x.Pos()).Line)
+				}
+				if x.Recv == nil && x.Name.Name == "WithLogger" {
+					if pkgName != "agent" {
+						t.Errorf("%s:%d: WithLogger outside agent is a second logger entry", rel, fset.Position(x.Pos()).Line)
+					} else {
+						withLoggerCount++
+					}
+				}
+				if x.Recv == nil && x.Name.Name == "WithLogLevel" {
+					t.Errorf("%s:%d: WithLogLevel is a forbidden second logger entry", rel, fset.Position(x.Pos()).Line)
+				}
+			case *ast.TypeSpec:
+				if !x.Name.IsExported() {
+					return true
+				}
+				st, ok := x.Type.(*ast.StructType)
+				if !ok || !publicDirs[path.Base(filepath.Dir(p))] {
+					return true
+				}
+				for _, field := range st.Fields.List {
+					for _, name := range field.Names {
+						if name.Name == "Logger" {
+							t.Errorf("%s:%d: public struct %s exposes Logger field", rel, fset.Position(name.Pos()).Line, x.Name.Name)
+						}
+					}
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if withLoggerCount != 1 {
+		t.Fatalf("found %d agent.WithLogger definitions, want exactly 1", withLoggerCount)
+	}
+}
+
 // ── helpers ───────────────────────────────────────────────────────────────
 
 // findInternalType walks typ recursively and returns a description of the

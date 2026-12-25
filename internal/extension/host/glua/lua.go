@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/go-gocel/gocel/extension"
+	"github.com/go-gocel/gocel/internal/obs"
+	"log/slog"
 	"strconv"
 	"sync"
+	"time"
 
 	glua "github.com/yuin/gopher-lua"
 
@@ -67,7 +70,23 @@ func (i *Invoker) Close() error { return i.in.close() }
 //
 // Invoke 用解码后的 JSON 参数运行脚本的 `invoke`，并把结果作为字符串返回
 // （非字符串结果会被 JSON 编码）。
-func (i *Invoker) Invoke(ctx context.Context, _ extension.Run, argsJSON string) (string, error) {
+func (i *Invoker) Invoke(ctx context.Context, _ extension.Run, argsJSON string) (out string, err error) {
+	start := time.Now()
+	obs.Log(obs.FromContext(ctx), ctx, slog.LevelDebug, "lua invoke started",
+		slog.Int("args_bytes", len(argsJSON)))
+	defer func() {
+		attrs := []slog.Attr{
+			slog.Int("args_bytes", len(argsJSON)),
+			slog.Int(obs.KeyResultBytes, len(out)),
+			obs.Duration(start),
+		}
+		attrs = append(attrs, obs.Err(err)...)
+		if err != nil {
+			obs.Log(obs.FromContext(ctx), ctx, slog.LevelWarn, "lua invoke failed", attrs...)
+		} else {
+			obs.Log(obs.FromContext(ctx), ctx, slog.LevelDebug, "lua invoke finished", attrs...)
+		}
+	}()
 	in := i.in
 	in.mu.Lock()
 	defer in.mu.Unlock()
