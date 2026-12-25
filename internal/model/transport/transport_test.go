@@ -3,6 +3,7 @@ package transport
 import (
 	"context"
 	"errors"
+	"github.com/go-gocel/gocel/internal/retry"
 	"github.com/go-gocel/gocel/model"
 	"io"
 	"net/http"
@@ -279,5 +280,34 @@ func TestSSEScan_ReadsDataLines(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("frame %d = %q, want %q", i, got[i], want[i])
 		}
+	}
+}
+
+// TestTransport_CallerOwnedRetrySuppressesInternalRetries pins the single
+// retry-owner contract: when the loop marks the call as caller-owned, transport
+// performs one HTTP attempt so retry budgets do not multiply across layers.
+//
+// TestTransport_CallerOwnedRetrySuppressesInternalRetries 锁定单一重试拥有者契约：
+// 循环把调用标记为调用方拥有时，传输只发起一次 HTTP 尝试，避免重试预算跨层相乘。
+func TestTransport_CallerOwnedRetrySuppressesInternalRetries(t *testing.T) {
+	var hits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error":{"message":"upstream HTTP 503"}}`))
+	}))
+	defer srv.Close()
+
+	tr := NewTransport(TransportConfig{
+		BaseURL: srv.URL, APIKey: "k", MaxRetries: 2,
+		backoff: func(int) time.Duration { return 0 },
+	})
+	ctx := retry.WithCallerOwner(context.Background())
+	_, _, err := tr.Do(ctx, http.MethodPost, "", nil, []byte(`{}`))
+	if err == nil {
+		t.Fatal("Do = nil error, want 503 failure")
+	}
+	if hits != 1 {
+		t.Fatalf("hits = %d, want 1 (transport retries suppressed under caller-owned policy)", hits)
 	}
 }

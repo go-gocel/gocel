@@ -249,8 +249,8 @@ func (p *Provider) Generate(ctx context.Context, msgs []*model.Message, opts ...
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, nil, fmt.Errorf("openai: decode response: %w", err)
 	}
-	if out.Error != nil {
-		return nil, nil, out.Error.toModelError(p.cfg.Model)
+	if werr := parseWireError(out.Error); werr != nil {
+		return nil, nil, werr.toModelError(p.cfg.Model)
 	}
 	if len(out.Choices) == 0 {
 		return nil, nil, errors.New("openai: response has no choices")
@@ -404,8 +404,8 @@ func decodeChunk(data, modelName string) (*model.Message, error) {
 	if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 		return nil, fmt.Errorf("openai: decode stream chunk: %w", err)
 	}
-	if chunk.Error != nil {
-		return nil, chunk.Error.toModelError(modelName)
+	if werr := parseWireError(chunk.Error); werr != nil {
+		return nil, werr.toModelError(modelName)
 	}
 	if chunk.Usage != nil {
 		// A usage-only chunk carries the call's token report; it travels on
@@ -428,6 +428,30 @@ func decodeChunk(data, modelName string) (*model.Message, error) {
 	msg := delta.toProtocol()
 	msg.Role = model.RoleAssistant
 	return msg, nil
+}
+
+// parseWireError decodes the many shapes gateways use for an error value:
+// a normal object, a bare string, or any other non-null payload (kept as its
+// trimmed JSON text so the original detail is not lost).
+//
+// parseWireError 解码网关错误值的多种形态：常规对象、裸字符串，或其他非 null
+// 载荷（保留去掉空白的 JSON 文本，避免丢失原始细节）。
+func parseWireError(raw json.RawMessage) *wireError {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return nil
+	}
+	if strings.HasPrefix(trimmed, "{") {
+		var e wireError
+		if err := json.Unmarshal([]byte(trimmed), &e); err == nil {
+			return &e
+		}
+	}
+	var text string
+	if err := json.Unmarshal([]byte(trimmed), &text); err == nil {
+		return &wireError{Message: text}
+	}
+	return &wireError{Message: trimmed}
 }
 
 // httpStatusPattern extracts the upstream HTTP status a gateway embeds in an
@@ -471,14 +495,11 @@ func (e *wireError) retryable() bool {
 }
 
 func (e *wireError) status() (int, bool) {
-	if e.Status >= 400 && e.Status < 600 {
-		return e.Status, true
+	if n, ok := parseStatusValue(e.Status); ok && n >= 400 && n < 600 {
+		return n, true
 	}
-	if raw := strings.TrimSpace(string(e.Code)); raw != "" {
-		candidate := strings.Trim(raw, `"`)
-		if n, err := strconv.Atoi(candidate); err == nil && n >= 400 && n < 600 {
-			return n, true
-		}
+	if n, ok := parseStatusValue(e.Code); ok && n >= 400 && n < 600 {
+		return n, true
 	}
 	if m := httpStatusPattern.FindStringSubmatch(e.Message); len(m) == 2 {
 		if n, err := strconv.Atoi(m[1]); err == nil {
@@ -486,6 +507,18 @@ func (e *wireError) status() (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+func parseStatusValue(raw json.RawMessage) (int, bool) {
+	text := strings.TrimSpace(string(raw))
+	if text == "" || text == "null" {
+		return 0, false
+	}
+	n, err := strconv.Atoi(strings.Trim(text, `"`))
+	if err != nil {
+		return 0, false
+	}
+	return n, true
 }
 
 // finish marks the stream complete and closes Done.
