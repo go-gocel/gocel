@@ -81,7 +81,7 @@ func emitModelRetry(runCtx runctx.RunContext, ctx context.Context, send func(*ev
 		Err:    err.Error(),
 		Meta: map[string]any{
 			"attempt":                attempt,
-			"max_retries":            maxModelRetries,
+			"max_retries":            maxRetries,
 			"discard_partial_output": true,
 		},
 	}))
