@@ -23,7 +23,8 @@ const NoticeCompaction NoticeKind = "compaction"
 // output from the failed attempt must be discarded/replaced by the consumer).
 //
 // NoticeModelRetry 是关于可重试模型调用失败的通知：一次重试即将开始。Err 携带
-// 提供方错误消息，Meta 携带当前重试次数/最大重试次数，供观测方展示进度。
+// 提供方错误消息；Meta 携带 attempt、max_retries 与 discard_partial_output
+// （为 true 时消费方应丢弃/替换失败尝试的部分输出），供观测方展示与清理进度。
 const NoticeModelRetry NoticeKind = "model_retry"
 
 // Notice is a structured asynchronous completion notification. It travels as

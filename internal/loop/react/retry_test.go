@@ -247,3 +247,23 @@ func TestCallModelUnifiesRetryAcrossTransportAndLoop(t *testing.T) {
 		t.Fatalf("retry notices = %d, want %d", len(notices), maxModelRetries)
 	}
 }
+
+func TestCallModelRetryNoticeUsesPolicyMaxRetries(t *testing.T) {
+	m := &flakyStreamModel{failTimes: 1, err: &model.ModelError{
+		Code: model.CodeModelError, Model: "m", Message: "upstream HTTP 503", Retryable: true,
+	}}
+	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
+	var frames []*event.Frame
+	if _, _, err := callModelWithPolicy(context.Background(), nil, rt, []*model.Message{model.NewUserMessage("go")}, nil, true, func(f *event.Frame) {
+		frames = append(frames, f)
+	}, modelRetryPolicy{maxRetries: 1, backoff: func(int) time.Duration { return 0 }}); err != nil {
+		t.Fatalf("callModel: %v", err)
+	}
+	notices := retryNotices(frames)
+	if len(notices) != 1 {
+		t.Fatalf("retry notices = %d, want 1", len(notices))
+	}
+	if notices[0].Meta["max_retries"] != 1 || notices[0].Meta["attempt"] != 1 {
+		t.Fatalf("notice meta = %+v, want attempt=1 max_retries=1", notices[0].Meta)
+	}
+}
