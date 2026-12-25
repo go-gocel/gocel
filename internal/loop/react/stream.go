@@ -16,6 +16,10 @@ import (
 )
 
 func callModel(ctx context.Context, runCtx runctx.RunContext, ports loopports.Ports, msgs []*model.Message, genOpts []model.GenOption, stream bool, send func(*event.Frame)) (*model.Message, *model.TokenUsage, error) {
+	return callModelWithPolicy(ctx, runCtx, ports, msgs, genOpts, stream, send, defaultModelRetryPolicy)
+}
+
+func callModelWithPolicy(ctx context.Context, runCtx runctx.RunContext, ports loopports.Ports, msgs []*model.Message, genOpts []model.GenOption, stream bool, send func(*event.Frame), policy modelRetryPolicy) (*model.Message, *model.TokenUsage, error) {
 	start := time.Now()
 	callCtx := retry.WithCallerOwner(ctx)
 	logRun(runCtx, ctx, slog.LevelDebug, "kernel model call dispatch",
@@ -30,13 +34,13 @@ func callModel(ctx context.Context, runCtx runctx.RunContext, ports loopports.Po
 				slog.Any(obs.KeyContentBytes, len(msgContent(resp))))
 			return stampUsage(resp, usage), usage, nil
 		}
-		if attempt >= maxModelRetries || ctx.Err() != nil || !retryableModelError(err) {
+		if attempt >= policy.maxRetries || ctx.Err() != nil || !retryableModelError(err) {
 			logRunErr(runCtx, ctx, slog.LevelError, "kernel model call failed", err,
 				obs.Duration(start), slog.Int("attempt", attempt))
 			return nil, nil, err
 		}
-		emitModelRetry(runCtx, ctx, send, attempt+1, err)
-		if waitErr := waitModelRetry(ctx, attempt+1); waitErr != nil {
+		emitModelRetry(runCtx, ctx, send, attempt+1, policy.maxRetries, err)
+		if waitErr := waitModelRetry(ctx, attempt+1, policy.backoff); waitErr != nil {
 			logRunErr(runCtx, ctx, slog.LevelInfo, "model retry wait canceled", waitErr)
 			return nil, nil, waitErr
 		}

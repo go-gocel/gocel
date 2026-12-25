@@ -18,16 +18,20 @@ import (
 // 总尝试次数 = maxModelRetries + 1。
 const maxModelRetries = 3
 
-// modelRetryBackoff returns the wait before retry n (1-based). Tests may
-// replace it to avoid sleeping.
-//
-// modelRetryBackoff 返回第 n 次重试（从 1 起）前的等待。测试可替换它以避免睡眠。
-var modelRetryBackoff = func(attempt int) time.Duration {
-	d := 250 * time.Millisecond << uint(attempt-1)
-	if d > 2*time.Second {
-		d = 2 * time.Second
-	}
-	return d
+type modelRetryPolicy struct {
+	maxRetries int
+	backoff    func(attempt int) time.Duration
+}
+
+var defaultModelRetryPolicy = modelRetryPolicy{
+	maxRetries: maxModelRetries,
+	backoff: func(attempt int) time.Duration {
+		d := 250 * time.Millisecond << uint(attempt-1)
+		if d > 2*time.Second {
+			d = 2 * time.Second
+		}
+		return d
+	},
 }
 
 func retryableModelError(err error) bool {
@@ -35,11 +39,11 @@ func retryableModelError(err error) bool {
 	return errors.As(err, &me) && me.Retryable
 }
 
-func waitModelRetry(ctx context.Context, attempt int) error {
+func waitModelRetry(ctx context.Context, attempt int, backoff func(int) time.Duration) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	d := modelRetryBackoff(attempt)
+	d := backoff(attempt)
 	if d <= 0 {
 		return nil
 	}
@@ -61,10 +65,10 @@ func waitModelRetry(ctx context.Context, attempt int) error {
 // emitModelRetry 在下次尝试开始前发布重试通知。当流在已发出部分 token 后失败
 // 时，通知标记 discard_partial_output，使消费方能丢弃/替换失败尝试的输出，而
 // 不是拼接出重复文本。
-func emitModelRetry(runCtx runctx.RunContext, ctx context.Context, send func(*event.Frame), attempt int, err error) {
+func emitModelRetry(runCtx runctx.RunContext, ctx context.Context, send func(*event.Frame), attempt, maxRetries int, err error) {
 	logRun(runCtx, ctx, slog.LevelWarn, "model call retrying",
 		slog.Int("retry", attempt),
-		slog.Int("max_retries", maxModelRetries),
+		slog.Int("max_retries", maxRetries),
 		slog.Any(obs.KeyError, err.Error()))
 	if send == nil {
 		return
