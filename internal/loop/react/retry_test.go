@@ -63,11 +63,11 @@ func (m *flakyGenerateModel) Stream(context.Context, []*model.Message, ...model.
 	return nil, errors.New("flakyGenerateModel: Stream not expected")
 }
 
-func disableRetryBackoff(t *testing.T) {
-	t.Helper()
-	old := modelRetryBackoff
-	modelRetryBackoff = func(int) time.Duration { return 0 }
-	t.Cleanup(func() { modelRetryBackoff = old })
+func fastRetryPolicy() modelRetryPolicy {
+	return modelRetryPolicy{
+		maxRetries: maxModelRetries,
+		backoff:    func(int) time.Duration { return 0 },
+	}
 }
 
 func retryNotices(frames []*event.Frame) []*event.Notice {
@@ -81,15 +81,14 @@ func retryNotices(frames []*event.Frame) []*event.Notice {
 }
 
 func TestCallModelRetriesRetryableStreamErrorAndEmitsNotice(t *testing.T) {
-	disableRetryBackoff(t)
 	m := &flakyStreamModel{failTimes: 2, err: &model.ModelError{
 		Code: model.CodeModelError, Model: "m", Message: "upstream HTTP 503", Retryable: true,
 	}}
 	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
 	var frames []*event.Frame
-	resp, _, err := callModel(context.Background(), nil, rt, []*model.Message{model.NewUserMessage("go")}, nil, true, func(f *event.Frame) {
+	resp, _, err := callModelWithPolicy(context.Background(), nil, rt, []*model.Message{model.NewUserMessage("go")}, nil, true, func(f *event.Frame) {
 		frames = append(frames, f)
-	})
+	}, fastRetryPolicy())
 	if err != nil {
 		t.Fatalf("callModel: %v", err)
 	}
@@ -114,15 +113,14 @@ func TestCallModelRetriesRetryableStreamErrorAndEmitsNotice(t *testing.T) {
 }
 
 func TestCallModelStopsAfterThreeRetries(t *testing.T) {
-	disableRetryBackoff(t)
 	m := &flakyStreamModel{failTimes: 10, err: &model.ModelError{
 		Code: model.CodeModelError, Model: "m", Message: "upstream HTTP 503", Retryable: true,
 	}}
 	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
 	var frames []*event.Frame
-	_, _, err := callModel(context.Background(), nil, rt, []*model.Message{model.NewUserMessage("go")}, nil, true, func(f *event.Frame) {
+	_, _, err := callModelWithPolicy(context.Background(), nil, rt, []*model.Message{model.NewUserMessage("go")}, nil, true, func(f *event.Frame) {
 		frames = append(frames, f)
-	})
+	}, fastRetryPolicy())
 	if err == nil {
 		t.Fatal("callModel = nil error, want retryable failure after budget exhausted")
 	}
@@ -139,15 +137,14 @@ func TestCallModelStopsAfterThreeRetries(t *testing.T) {
 }
 
 func TestCallModelDoesNotRetryNonRetryableError(t *testing.T) {
-	disableRetryBackoff(t)
 	m := &flakyStreamModel{failTimes: 10, err: &model.ModelError{
 		Code: model.CodeModelError, Model: "m", Message: "bad request HTTP 400", Retryable: false,
 	}}
 	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
 	var frames []*event.Frame
-	_, _, err := callModel(context.Background(), nil, rt, []*model.Message{model.NewUserMessage("go")}, nil, true, func(f *event.Frame) {
+	_, _, err := callModelWithPolicy(context.Background(), nil, rt, []*model.Message{model.NewUserMessage("go")}, nil, true, func(f *event.Frame) {
 		frames = append(frames, f)
-	})
+	}, fastRetryPolicy())
 	if err == nil {
 		t.Fatal("callModel = nil error, want permanent failure")
 	}
@@ -160,15 +157,14 @@ func TestCallModelDoesNotRetryNonRetryableError(t *testing.T) {
 }
 
 func TestCallModelRetriesRetryableGenerateError(t *testing.T) {
-	disableRetryBackoff(t)
 	m := &flakyGenerateModel{failTimes: 1, err: &model.ModelError{
 		Code: model.CodeModelError, Model: "m", Message: "upstream HTTP 502", Retryable: true,
 	}}
 	rt := exec.NewExecutor(m, registry.NewRegistry(nil))
 	var frames []*event.Frame
-	resp, _, err := callModel(context.Background(), nil, rt, []*model.Message{model.NewUserMessage("go")}, nil, false, func(f *event.Frame) {
+	resp, _, err := callModelWithPolicy(context.Background(), nil, rt, []*model.Message{model.NewUserMessage("go")}, nil, false, func(f *event.Frame) {
 		frames = append(frames, f)
-	})
+	}, fastRetryPolicy())
 	if err != nil {
 		t.Fatalf("callModel: %v", err)
 	}
@@ -181,7 +177,6 @@ func TestCallModelRetriesRetryableGenerateError(t *testing.T) {
 }
 
 func TestReactPublishesRetryNoticeToChannel(t *testing.T) {
-	disableRetryBackoff(t)
 	m := &flakyStreamModel{failTimes: 1, err: &model.ModelError{
 		Code: model.CodeModelError, Model: "m", Message: "upstream HTTP 503", Retryable: true,
 	}}
@@ -225,7 +220,6 @@ func TestReactPublishesRetryNoticeToChannel(t *testing.T) {
 }
 
 func TestCallModelUnifiesRetryAcrossTransportAndLoop(t *testing.T) {
-	disableRetryBackoff(t)
 	var hits int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits++
@@ -240,9 +234,9 @@ func TestCallModelUnifiesRetryAcrossTransportAndLoop(t *testing.T) {
 	}
 	rt := exec.NewExecutor(provider, registry.NewRegistry(nil))
 	var frames []*event.Frame
-	_, _, err = callModel(context.Background(), nil, rt, []*model.Message{model.NewUserMessage("go")}, nil, true, func(f *event.Frame) {
+	_, _, err = callModelWithPolicy(context.Background(), nil, rt, []*model.Message{model.NewUserMessage("go")}, nil, true, func(f *event.Frame) {
 		frames = append(frames, f)
-	})
+	}, fastRetryPolicy())
 	if err == nil {
 		t.Fatal("callModel = nil error, want retryable 503 failure")
 	}
